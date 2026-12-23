@@ -25,6 +25,7 @@
     "lint:fix": "biome check --write .",
     "typecheck": "SKIP_ENV_VALIDATION=1 next typegen && tsc --noEmit",
     "test": "bun test",
+    "check": "bash scripts/check.sh",
     "start": "node .next/standalone/server.js"
   },
   "dependencies": {

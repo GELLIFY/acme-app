@@ -1,13 +1,16 @@
 import "@/load-env";
 
 import { reset, seed } from "drizzle-seed";
+import { env } from "@/env";
 import { auth } from "@/libs/better-auth/auth";
 import { db } from ".";
+import { assertLocalDatabase } from "./assert-local-database";
 import { schema } from "./schema";
 import { account, user } from "./schema/auth-schema";
 import { todoTable } from "./schema/todos";
 
 async function main() {
+  assertLocalDatabase(env.DATABASE_URL);
   await reset(db, schema);
 
   // create a default user for seeding

@@ -1,9 +1,37 @@
 import { describe, expect, test } from "bun:test";
 import { Hono } from "hono";
 import { testClient } from "hono/testing";
+import { auth } from "@/libs/better-auth/auth";
+import { expandRoles } from "@/libs/better-auth/permissions";
 import { requestWithCookies } from "../../../../tests/http";
 import type { Context } from "../init";
 import { withAuth } from "./auth";
+
+// Created before each test by src/tests/testing-db.ts
+const userId = "00000000-0000-0000-0000-000000000000";
+
+/** Sign up a real user and return its id with the signed session cookie. */
+async function signUp() {
+  const { headers, response } = await auth.api.signUpEmail({
+    body: {
+      email: "session@example.com",
+      name: "Session User",
+      password: "a-long-test-password",
+    },
+    returnHeaders: true,
+  });
+  const cookie = headers
+    .getSetCookie()
+    .map((value) => value.split(";")[0] ?? "")
+    .find((value) => value.includes("session_token="));
+  if (!cookie) throw new Error("Sign up did not set a session cookie");
+
+  const separator = cookie.indexOf("=");
+  return {
+    userId: response.user.id,
+    cookies: { [cookie.slice(0, separator)]: cookie.slice(separator + 1) },
+  };
+}
 
 describe("withAuth middleware", () => {
   const createProtectedApp = () => {
@@ -17,7 +45,19 @@ describe("withAuth middleware", () => {
     return app;
   };
 
-  test.todo("authenticates using a session cookie", async () => {});
+  test("authenticates using a session cookie", async () => {
+    const session = await signUp();
+
+    const res = await createProtectedApp().request(
+      requestWithCookies("/secure", session.cookies),
+    );
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      userId: session.userId,
+      permissions: expandRoles("user"),
+    });
+  });
 
   test("enters the session branch for the plain cookie name", async () => {
     const app = createProtectedApp();
@@ -41,11 +81,37 @@ describe("withAuth middleware", () => {
     expect(await res.text()).toBe("Invalid or expired session token");
   });
 
-  test.todo("authenticates using an API key header", async () => {});
+  test("authenticates using an API key header", async () => {
+    const { key } = await auth.api.createApiKey({ body: { userId } });
 
-  test.todo("returns 401 when API key is invalid", async () => {});
+    const res = await createProtectedApp().request("/secure", {
+      headers: { "x-api-key": key },
+    });
 
-  test.todo("falls back to test bindings when credentials are missing", async () => {});
+    expect(res.status).toBe(200);
+    // The key's own permissions, not everything its owner can do
+    expect(await res.json()).toEqual({
+      userId,
+      permissions: { todo: ["create"] },
+    });
+  });
+
+  test("returns 401 when API key is invalid", async () => {
+    const res = await createProtectedApp().request("/secure", {
+      headers: { "x-api-key": "not-a-real-key" },
+    });
+
+    expect(res.status).toBe(401);
+  });
+
+  test("ignores identity passed through bindings when credentials are missing", async () => {
+    const res = await createProtectedApp().request("/secure", undefined, {
+      userId,
+      permissions: expandRoles("admin"),
+    });
+
+    expect(res.status).toBe(401);
+  });
 
   test("returns 401 when no credentials are provided", async () => {
     const app = createProtectedApp();

@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# The checks a change has to pass. CI runs these same commands on every PR.
+#
+#   scripts/check.sh              run everything
+#   scripts/check.sh lint test    run only these (lint, typecheck, test, build)
+#
+# Works from a fresh clone: it needs Node, pnpm and bun, but no .env and no
+# database, because the tests use an in-memory one.
+set -uo pipefail
+cd "$(dirname "$0")/.." || exit 1
+
+# Fake values, so a check never uses the real keys in your .env
+export CI=true
+export SKIP_ENV_VALIDATION=1
+export NEXT_TELEMETRY_DISABLED=1
+export DATABASE_URL="postgres://check:check@localhost:5432/check"
+export BETTER_AUTH_SECRET="fake-secret-for-checks-only-0123456789"
+export BETTER_AUTH_URL="http://localhost:3000"
+export RESEND_API_KEY="re_fake_key_for_checks"
+# Skipping env validation also skips the defaults in src/env.ts
+export OTEL_TRACES_SAMPLER_ARG="0.05"
+
+[ $# -gt 0 ] || set -- lint typecheck test build
+for name in "$@"; do
+  case "$name" in
+    lint | typecheck | test | build) ;;
+    *) echo "Unknown check: $name (use lint, typecheck, test or build)" >&2; exit 1 ;;
+  esac
+done
+
+for tool in node pnpm bun; do
+  command -v "$tool" >/dev/null || { echo "Missing tool: $tool" >&2; exit 1; }
+done
+
+logs=$(mktemp -d)
+trap 'rm -rf "$logs"' EXIT
+
+if ! pnpm install --frozen-lockfile >"$logs/install" 2>&1; then
+  cat "$logs/install"
+  echo "FAILED: install"
+  exit 1
+fi
+
+run() {
+  if pnpm run "$1" >"$logs/$1" 2>&1; then touch "$logs/$1.ok"; fi
+}
+
+# Typecheck and build both write to .next, so they take turns. The rest runs
+# at the same time.
+next_checks=()
+for name in "$@"; do
+  case "$name" in
+    typecheck | build) next_checks+=("$name") ;;
+    *) run "$name" & ;;
+  esac
+done
+for name in ${next_checks[@]+"${next_checks[@]}"}; do run "$name"; done
+wait
+
+failed=()
+for name in "$@"; do
+  [ -e "$logs/$name.ok" ] && continue
+  failed+=("$name")
+  echo "=== $name ==="
+  cat "$logs/$name"
+done
+
+echo
+for name in "$@"; do
+  if [ -e "$logs/$name.ok" ]; then echo "ok      $name"; else echo "FAILED  $name"; fi
+done
+[ ${#failed[@]} -eq 0 ]
