@@ -1,8 +1,10 @@
 import { describe, expect, it } from "bun:test";
+import { createServer } from "node:net";
 import {
-  appName,
   databaseName,
-  fallbackPort,
+  findFreePort,
+  hostName,
+  preferredPort,
   resolveBranch,
 } from "./worktree";
 
@@ -21,29 +23,46 @@ describe("databaseName", () => {
   });
 });
 
-describe("appName", () => {
-  it("maps main to acme", () => {
-    expect(appName("main")).toBe("acme");
+describe("hostName", () => {
+  it("maps main to localhost", () => {
+    expect(hostName("main")).toBe("localhost");
   });
 
   it("slugifies special characters", () => {
-    expect(appName("feat/My-Thing!")).toBe("acme-feat-my-thing");
+    expect(hostName("feat/My-Thing!")).toBe("acme-feat-my-thing.localhost");
+  });
+
+  it("keeps the label within the 63 characters DNS allows", () => {
+    const [label] = hostName(`feat/${"a".repeat(100)}`).split(".");
+    expect(label?.length).toBeLessThanOrEqual(63);
   });
 });
 
-describe("fallbackPort", () => {
+describe("preferredPort", () => {
   it("maps main to 3000", () => {
-    expect(fallbackPort("main")).toBe(3000);
+    expect(preferredPort("main")).toBe(3000);
   });
 
   it("maps other branches into [3001, 4000]", () => {
-    const port = fallbackPort("feat/my-thing");
+    const port = preferredPort("feat/my-thing");
     expect(port).toBeGreaterThanOrEqual(3001);
     expect(port).toBeLessThanOrEqual(4000);
   });
 
   it("is deterministic for the same branch", () => {
-    expect(fallbackPort("feat/my-thing")).toBe(fallbackPort("feat/my-thing"));
+    expect(preferredPort("feat/my-thing")).toBe(preferredPort("feat/my-thing"));
+  });
+});
+
+describe("findFreePort", () => {
+  it("skips a port that is in use", async () => {
+    const server = createServer();
+    await new Promise<void>((resolve) => server.listen(0, resolve));
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("no port");
+
+    expect(await findFreePort(address.port)).toBeGreaterThan(address.port);
+    server.close();
   });
 });
 

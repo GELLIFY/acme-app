@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: accepted, web tier replaced by ADR-0002
 ---
 
 # Standard Postgres with a database-per-worktree for local parallelism

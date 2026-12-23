@@ -3,9 +3,9 @@ const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 /**
  * Throw unless the connection string points at a database on this machine.
  *
- * Call it before anything that wipes data: `DATABASE_URL` can come from
- * `.env.local`, `.env` or the shell, so it may point at a shared database.
- * To wipe a remote one on purpose, set `ALLOW_DB_RESET_HOST` to its exact host.
+ * Call it before anything that wipes data or rewrites tables: `DATABASE_URL` can
+ * come from `.env.local`, `.env` or the shell, so it may point at a shared database.
+ * To change a remote one on purpose, set `ALLOW_DB_RESET_HOST` to its exact host.
  */
 export function assertLocalDatabase(
   connectionString: string,
@@ -18,7 +18,7 @@ export function assertLocalDatabase(
   if (LOCAL_HOSTS.has(host) || (host && host === allowedHost)) return;
 
   throw new Error(
-    `Refusing to reset the database on "${host || "an unspecified host"}": it is not local. ` +
+    `Refusing to change the database on "${host || "an unspecified host"}": it is not local. ` +
       "Set ALLOW_DB_RESET_HOST to that exact host if you really mean it.",
   );
 }

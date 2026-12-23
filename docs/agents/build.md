@@ -22,11 +22,15 @@ This repo uses pnpm (packageManager pinned in package.json).
 2. The `predev` hook derives a database name from the current branch (`main_<branch>`),
    creates it in the shared Postgres if missing, runs `db:migrate` + `db:seed` on first
    creation, and writes `DATABASE_URL` + `BETTER_AUTH_URL` into `.env.local`.
-3. The dev server runs through [portless](https://github.com/vercel-labs/portless),
-   which assigns a free port and serves the app at `https://<branch-derived-name>.localhost`.
+3. The dev server takes a free port and prints its address: `http://localhost:3000` on
+   `main`, `http://acme-<branch>.localhost:<port>` on any other branch.
 
-Use the URL printed by `pnpm dev`. In the normal portless path, the app is not
-served at `localhost:3000`.
+Use the URL printed by `pnpm dev`, not plain `localhost` with the same port: sign-in only
+accepts the printed address. Browsers send every `*.localhost` name to this machine, so
+there is nothing to set up. The name per branch keeps the logins apart, because cookies
+ignore the port.
+
+A cloud session runs the same commands on its own machine, with its own Postgres.
 
 This lets multiple worktrees (e.g. one per agent/issue) run concurrently with no port
 or data collisions. Override the Postgres base with `POSTGRES_BASE_URL`.
@@ -43,6 +47,9 @@ sessions) are ready with zero manual steps:
   `pnpm install` when `node_modules` is missing — a no-op in the main checkout and any
   already-installed worktree, and near-instant otherwise thanks to
   `enableGlobalVirtualStore` (symlinks into the shared global store).
+- **The database is chosen.** The same hook writes the branch's `DATABASE_URL` to
+  `.env.local`, so the `db:*` commands never touch the shared `main` database.
+  `pnpm dev` or `pnpm db:push` then creates it.
 - **Env precedence:** `next dev` loads `.env` (shared secrets, copied in) and then
   `.env.local` (branch-specific `DATABASE_URL` + `BETTER_AUTH_URL`, written by `predev`);
   `.env.local` wins. So a worktree is fully provisioned the first time you run `pnpm dev`.
@@ -51,21 +58,9 @@ Worktrees created manually with `git worktree add` (outside Claude Code) skip th
 `.worktreeinclude` copy, but `provision-db.ts`'s `bootstrapEnvFile()` fallback seeds
 `.env` from the primary worktree on first `pnpm dev`, so they self-heal too.
 
-### One-time machine setup: portless proxy
-
-The portless proxy binds port 443 and **must be started once per machine** before
-`pnpm dev` — it cannot self-start headless (it needs sudo and a TTY):
-
-```
-sudo portless proxy start --https
-```
-
-Without portless installed, `pnpm dev` falls back to a plain `next dev` on a
-deterministic per-branch port (`http://localhost:<deterministic-branch-port>`).
-
 ## Other useful scripts
 
-- Database: `pnpm db:generate`, `pnpm db:migrate`, `pnpm db:push`, `pnpm db:studio`, `pnpm db:seed` (see `docs/agents/database.md` before using these)
+- Database: `pnpm db:generate`, `pnpm db:migrate`, `pnpm db:push`, `pnpm db:reset`, `pnpm db:studio`, `pnpm db:seed` (see `docs/agents/database.md` before using these)
 - Auth schema generation: `pnpm auth:generate`
 - Email dev server: `pnpm email:dev` (port 3001)
 - Clean build artifacts: `pnpm clean`
