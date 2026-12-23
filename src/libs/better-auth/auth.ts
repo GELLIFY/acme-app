@@ -20,12 +20,10 @@ import { ac, adminRole, userRole } from "./permissions";
 
 export const auth = betterAuth({
   appName: "Acme App",
-  experimental: {
-    joins: true,
-  },
   advanced: {
     database: {
       generateId: "uuid",
+      joins: true,
     },
   },
   database: drizzleAdapter(db, {

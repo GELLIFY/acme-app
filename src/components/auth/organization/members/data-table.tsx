@@ -3,8 +3,8 @@
 import {
   type ColumnDef,
   flexRender,
-  getCoreRowModel,
-  useReactTable,
+  type RowData,
+  useTable,
 } from "@tanstack/react-table";
 
 import {
@@ -17,24 +17,25 @@ import {
 } from "@/components/ui/table";
 import { useUserQuery } from "@/hooks/use-user";
 import { useScopedI18n } from "@/shared/locales/client";
+import { features } from "./columns";
 
-interface DataTableProps<TData, TValue> {
-  columns: ColumnDef<TData, TValue>[];
+interface DataTableProps<TData extends RowData> {
+  columns: ColumnDef<typeof features, TData>[];
   data: TData[];
 }
 
-export function DataTable<TData, TValue>({
+export function DataTable<TData extends RowData>({
   columns,
   data,
-}: DataTableProps<TData, TValue>) {
+}: DataTableProps<TData>) {
   const t = useScopedI18n("organization");
 
   const { data: user } = useUserQuery();
 
-  const table = useReactTable({
+  const table = useTable({
+    features,
     data,
     columns,
-    getCoreRowModel: getCoreRowModel(),
     meta: { userId: user.id },
   });
 
@@ -66,7 +67,7 @@ export function DataTable<TData, TValue>({
                 key={row.id}
                 data-state={row.getIsSelected() && "selected"}
               >
-                {row.getVisibleCells().map((cell) => (
+                {row.getAllCells().map((cell) => (
                   <TableCell key={cell.id}>
                     {flexRender(cell.column.columnDef.cell, cell.getContext())}
                   </TableCell>
