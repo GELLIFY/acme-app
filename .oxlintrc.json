@@ -11,6 +11,19 @@
     "src/server/db/migrations"
   ],
   "rules": {
+    // On by default in Biome, but not in Oxlint
+    "eqeqeq": ["error", "always", { "null": "ignore" }],
+    "no-fallthrough": "error",
+    "no-redeclare": "error",
+    "no-var": "error",
+    "array-callback-return": "error",
+    "typescript/ban-ts-comment": "error",
+    "typescript/prefer-optional-chain": "error",
+    "react/button-has-type": "error",
+    "react/jsx-no-target-blank": "error",
+    "react/jsx-no-useless-fragment": "error",
+    "react/rules-of-hooks": "error",
+
     "typescript/no-explicit-any": "error",
     "prefer-const": "error",
     "prefer-template": "error",
@@ -35,6 +48,11 @@
     "shadcn/no-raw-colors": "warn"
   },
   "overrides": [
+    {
+      // TanStack Table renders `cell` and `header` as components, so hooks work there
+      "files": ["src/components/**/columns.tsx"],
+      "rules": { "react/rules-of-hooks": "off" }
+    },
     {
       // Email clients don't get the app's theme
       "files": ["src/emails/**"],
