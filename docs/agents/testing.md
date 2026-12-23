@@ -12,8 +12,7 @@
 - UI unit tests use Happy DOM and Testing Library helpers from
   `src/tests/happydom.ts`, `src/tests/testing-library.ts`, and
   `src/tests/test-utils.tsx`.
-- For UI/UX work, run the dev server and test the changed flows by navigating
-  the app with `agent-browser`; use the URL printed by `pnpm dev`.
+- To try a change in the running app, follow the `verify` skill.
 - Fix failing tests or type errors before merge.
 - Add or update tests near changed code where practical.
 - Prefer the smallest relevant test type for the change.
