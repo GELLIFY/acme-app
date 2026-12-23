@@ -1,0 +1,32 @@
+# Changes to these files need a review from the owner.
+# Created a repo from this template? Replace @matteobadini with your own team.
+# GitHub enforces this only through branch rules, which private repos don't
+# have on the Free plan.
+
+# What decides whether a change passes
+/.github/                     @matteobadini
+/biome.json                   @matteobadini
+/bunfig.toml                  @matteobadini
+/package.json                 @matteobadini
+/pnpm-workspace.yaml          @matteobadini
+/renovate.json                @matteobadini
+/tsconfig.json                @matteobadini
+/src/tests/                   @matteobadini
+
+# What coding agents are told and allowed to do
+/.agents/                     @matteobadini
+/.claude/                     @matteobadini
+/.mcp.json                    @matteobadini
+/AGENTS.md                    @matteobadini
+/CLAUDE.md                    @matteobadini
+/skills-lock.json             @matteobadini
+
+# Risky paths: auth, permissions, database, env
+/src/app/api/auth/            @matteobadini
+/src/env.ts                   @matteobadini
+/src/libs/better-auth/        @matteobadini
+/src/proxy.ts                 @matteobadini
+/src/server/api/rest/middleware/  @matteobadini
+/src/server/api/trpc/init.ts      @matteobadini
+/src/server/api/trpc/middleware/  @matteobadini
+/src/server/db/               @matteobadini
