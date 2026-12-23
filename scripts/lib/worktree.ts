@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
+import { connect } from "node:net";
 import { basename } from "node:path";
 
 const MAIN_BRANCHES = new Set(["main", "master"]);
@@ -69,16 +69,29 @@ export function preferredPort(branch: string): number {
   return 3001 + hash;
 }
 
-/** First free port from `port` up. */
-export async function findFreePort(port: number): Promise<number> {
-  const free = await new Promise<boolean>((resolve, reject) => {
-    const server = createServer();
-    server.once("error", (error: NodeJS.ErrnoException) =>
-      error.code === "EADDRINUSE" ? resolve(false) : reject(error),
-    );
-    server.listen(port, () => server.close(() => resolve(true)));
+function isPortTaken(host: string, port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = connect(port, host);
+    const done = (taken: boolean) => {
+      socket.destroy();
+      resolve(taken);
+    };
+    socket.once("connect", () => done(true));
+    // Refused, or this machine has no IPv6
+    socket.once("error", () => done(false));
   });
-  return free ? port : findFreePort(port + 1);
+}
+
+/**
+ * First port from `port` up that nothing answers on. It connects instead of trying
+ * to listen, because bun can't listen on every address without IPv6 (cloud sessions).
+ */
+export async function findFreePort(port: number): Promise<number> {
+  const taken = await Promise.all([
+    isPortTaken("127.0.0.1", port),
+    isPortTaken("::1", port),
+  ]);
+  return taken.includes(true) ? findFreePort(port + 1) : port;
 }
 
 /** Merge keys into .env.local, preserving any other lines already there. */

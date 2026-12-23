@@ -57,7 +57,7 @@ describe("preferredPort", () => {
 describe("findFreePort", () => {
   it("skips a port that is in use", async () => {
     const server = createServer();
-    await new Promise<void>((resolve) => server.listen(0, resolve));
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("no port");
 

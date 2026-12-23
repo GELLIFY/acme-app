@@ -56,11 +56,15 @@ async function dropDatabase(name: string): Promise<void> {
   }
 }
 
-function run(args: string[], dbUrl: string): boolean {
-  const result = spawnSync("pnpm", args, {
+// Not through pnpm: in cloud sessions its launcher has no `#!` line and bun can't start it
+function run([command = "", ...args]: string[], dbUrl: string): boolean {
+  const result = spawnSync(command, args, {
     stdio: "inherit",
     env: { ...process.env, DATABASE_URL: dbUrl },
   });
+  if (result.error) {
+    console.error(`[provision] could not run ${command}: ${result.error.message}`);
+  }
   return result.status === 0;
 }
 
@@ -86,13 +90,13 @@ async function main(): Promise<void> {
   );
 
   const steps: string[][] = [];
-  if (created) steps.push(["db:migrate"]);
+  if (created) steps.push(["drizzle-kit", "migrate"]);
   if (push) {
     const pushFlags = flags.filter((flag) => flag !== "--push");
-    steps.push(["exec", "drizzle-kit", "push", ...pushFlags]);
+    steps.push(["drizzle-kit", "push", ...pushFlags]);
   }
   // Last, because the seed needs the tables to match the schema
-  if (created) steps.push(["db:seed"]);
+  if (created) steps.push(["bun", "src/server/db/seed.ts"]);
 
   for (const step of steps) {
     if (run(step, url)) continue;
@@ -100,8 +104,8 @@ async function main(): Promise<void> {
       // Or the next run would find it and skip the missing steps
       await dropDatabase(name);
       console.error(
-        "[provision] setup failed, so the new database was removed. If the schema " +
-          "is ahead of the migrations, run `pnpm db:generate` or `pnpm db:push` first.",
+        "[provision] setup failed, so the new database was removed. If a column or " +
+          "table is missing, the schema is ahead of the migrations: run `pnpm db:generate` or `pnpm db:push` first.",
       );
     }
     process.exit(1);
