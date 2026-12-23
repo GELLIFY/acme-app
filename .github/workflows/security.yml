@@ -1,0 +1,58 @@
+name: Security
+
+on:
+  pull_request:
+  schedule:
+    - cron: "0 6 * * 1" # Mondays, 06:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Blocks only vulnerabilities the PR introduces, not the existing backlog
+  dependency_review:
+    if: ${{ github.event_name == 'pull_request' }}
+    name: Dependency review
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Review dependency changes
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+
+  signatures:
+    name: Package signatures
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install dependencies & tooling
+        uses: ./.github/workflows/setup
+      - name: Verify registry signatures
+        run: pnpm audit signatures
+
+  # Full audit of what is already installed: weekly or on demand, never on PRs
+  audit:
+    if: ${{ github.event_name != 'pull_request' }}
+    name: Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install dependencies & tooling
+        uses: ./.github/workflows/setup
+      - name: Audit dependencies
+        run: pnpm audit --audit-level=high

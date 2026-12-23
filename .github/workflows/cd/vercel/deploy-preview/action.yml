@@ -1,4 +1,5 @@
 name: Deploy Preview on Vercel
+description: "Build and deploy a preview to Vercel"
 
 inputs:
   VERCEL_TOKEN:
@@ -20,7 +21,9 @@ runs:
       shell: bash
 
     - name: Pull Vercel Environment Information
-      run: vercel pull --yes --environment=preview --git-branch="${{ inputs.GIT_BRANCH }}" --token=${{ inputs.VERCEL_TOKEN }}
+      env:
+        GIT_BRANCH: ${{ inputs.GIT_BRANCH }}
+      run: vercel pull --yes --environment=preview --git-branch="$GIT_BRANCH" --token=${{ inputs.VERCEL_TOKEN }}
       shell: bash
 
     - name: Build Project Artifacts
@@ -29,5 +32,8 @@ runs:
 
     - name: Deploy Preview to Vercel
       id: deploy
-      run: echo preview_url=$(vercel deploy --prebuilt --token=${{ inputs.VERCEL_TOKEN }}) >> $GITHUB_OUTPUT
+      # Assign first: inside `echo $(...)` a failed deploy would not fail the step
+      run: |
+        preview_url=$(vercel deploy --prebuilt --token=${{ inputs.VERCEL_TOKEN }})
+        echo "preview_url=$preview_url" >> "$GITHUB_OUTPUT"
       shell: bash
