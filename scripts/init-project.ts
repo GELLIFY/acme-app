@@ -1,0 +1,77 @@
+/**
+ * Turns a copy of the template into a named project, then removes itself.
+ * Usage: pnpm init:project "My Product" @GELLIFY/my-team "What it does."
+ */
+import { execFileSync } from "node:child_process";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+
+import { parseArgs, rename } from "./lib/init-project";
+
+function git(...args: string[]): string {
+  return execFileSync("git", args, { encoding: "utf8" }).trim();
+}
+
+function fail(message: string): never {
+  console.error(`[init] ${message}`);
+  process.exit(1);
+}
+
+const project = parseArgs(process.argv.slice(2));
+if (typeof project === "string") fail(project);
+
+if (/GELLIFY\/acme-app(\.git)?$/i.test(git("remote", "-v").split(/\s+/)[1] ?? "")) {
+  fail("This is the template itself. Run it in a repo created from it.");
+}
+if (git("status", "--porcelain")) {
+  fail("Commit your changes first, so you can review and undo this one.");
+}
+
+function biome(...args: string[]): boolean {
+  try {
+    execFileSync("pnpm", ["exec", "biome", ...args], { stdio: "inherit" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+if (!biome("--version")) fail("Run `pnpm install` first.");
+
+// Applied migrations must not change, and the guide describes the template
+const files = git(
+  "ls-files",
+  "-z",
+  "--",
+  "*.ts",
+  "*.tsx",
+  "*.md",
+  "*.json",
+  ".github/CODEOWNERS",
+  ":!.agents",
+  ":!src/server/db/migrations",
+  ":!docs/new-project.md",
+  ":!scripts/init-project.ts",
+  ":!scripts/lib/init-project*",
+).split("\0");
+
+for (const file of files.filter(Boolean)) {
+  const before = readFileSync(file, "utf8");
+  const after = rename(file, before, project);
+  if (after !== before) writeFileSync(file, after);
+}
+
+// A longer or shorter name can change where lines wrap
+if (!biome("check", "--write", ".")) {
+  fail("Formatting failed. Undo with `git restore .`, then try again.");
+}
+
+// Last, so a failure above leaves the script in place
+for (const file of [
+  "scripts/init-project.ts",
+  "scripts/lib/init-project.ts",
+  "scripts/lib/init-project.test.ts",
+]) {
+  rmSync(file);
+}
+
+console.log(`[init] Renamed to ${project.name} (${project.slug}).`);
+console.log("[init] Review with `git diff`, then follow docs/new-project.md.");
