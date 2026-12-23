@@ -14,10 +14,9 @@
   },
   "packageRules": [
     {
-      "description": "Ignore nodejs",
+      "description": "Update Node.js everywhere at once (package.json, .nvmrc, Dockerfile), only after approval",
       "matchPackageNames": ["node"],
-      "matchManagers": ["npm"],
-      "matchDepTypes": ["engines"],
+      "groupName": "node",
       "dependencyDashboardApproval": true
     },
     {
