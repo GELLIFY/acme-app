@@ -1,34 +1,40 @@
 # AGENTS.md
 
-## Project overview
+Starting point for GELLIFY products. **Replace this paragraph** with what the product does and
+who uses it, and add your own rules below as you need them.
 
-Acme App is a Next.js 16 full-stack app built with TypeScript, tRPC, Hono, Drizzle, Better Auth and Shadcn.
+## Docs
 
-## Essentials
+- Running the app, worktrees, cloud sessions: `docs/agents/build.md`
+- Schema, migrations, seed: `docs/agents/database.md`
+- Tests: `docs/agents/testing.md`
+- Past decisions: `docs/adr/`. Product terms: `GLOSSARY.md`, once the team creates it.
 
-- Package manager: pnpm (scripts in package.json)
-- For setup, dev server, build, and local URLs, read `docs/agents/build.md`.
-- For database schema, Drizzle migrations, and seed data, read `docs/agents/database.md`.
-- For unit, integration, and UI unit testing, read `docs/agents/testing.md`.
-- For domain language and decisions, read `GLOSSARY.md` and relevant ADRs in `docs/adr/`.
+## Code
 
-## Agent skills
+- Business logic goes in `src/server/domains/<name>`, because the tRPC and REST APIs share it.
+- Queries on user data filter by `userId`. Nothing else keeps users out of each other's data.
+- REST routes mounted before `protectedMiddleware` are public.
+- UI text goes in every file in `src/shared/locales`.
+- New environment variables go in both `src/env.ts` and `.env.example`.
 
-- Development workflow (specs, tickets, TDD, code review): the `mattpocock-skills` plugin, enabled for this repo in `.claude/settings.json`. If unsure which skill fits, use `/ask-matt`.
-- UI and library skills live in `.agents/skills/`, linked from `.claude/skills/` and pinned in `skills-lock.json`. Update them with `pnpm dlx skills update -p`.
+## Finishing a change
 
-### Domain docs
+- Run `pnpm check`, the same checks as CI. If the app behaves differently, also follow the
+  `verify` skill, because the checks don't open the app.
+- On someone's machine, commit and push only when asked. In a cloud session, commit and push
+  the session's branch when done, unless told not to: unpushed work is lost with the machine.
+- Open a pull request only when asked. A person merges it.
+- Use [Conventional Commits](https://www.conventionalcommits.org).
+- If a permission rule refuses a command, say what you needed instead of working around it.
 
-Single-context: `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+## Skills
 
+- Planning, TDD and code review: the `mattpocock-skills` plugin, if it is available.
+- UI and libraries: `.agents/skills/`. Update with `pnpm dlx skills update -p`, not by hand.
 <!-- intent-skills:start -->
-## Skill Loading
-
-Before substantial work:
-- Skill check: run `pnpm dlx @tanstack/intent@0.5.7 list`, or use skills already listed in context.
-- Skill guidance: if one local skill clearly matches the task, run `pnpm dlx @tanstack/intent@0.5.7 load <package>#<skill>` and follow the returned `SKILL.md`.
-- Monorepos: when working across packages, run the skill check from the workspace root and prefer the local skill for the package being changed.
-- Multiple matches: prefer the most specific local skill for the package or concern you are changing; load additional skills only when the task spans multiple packages or concerns.
+- tRPC and TanStack: run `pnpm dlx @tanstack/intent@0.5.7 list` for guides that match the
+  installed version, then `load <package>#<skill>`.
 <!-- intent-skills:end -->
 
 <!-- BEGIN:nextjs-agent-rules -->
