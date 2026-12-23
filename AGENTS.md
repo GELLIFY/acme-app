@@ -10,19 +10,16 @@ Acme App is a Next.js 16 full-stack app built with TypeScript, tRPC, Hono, Drizz
 - For setup, dev server, build, and local URLs, read `docs/agents/build.md`.
 - For database schema, Drizzle migrations, and seed data, read `docs/agents/database.md`.
 - For unit, integration, and UI unit testing, read `docs/agents/testing.md`.
-- For domain language and decisions, read `CONTEXT.md` and relevant ADRs in `docs/adr/`.
+- For domain language and decisions, read `GLOSSARY.md` and relevant ADRs in `docs/adr/`.
 
 ## Agent skills
 
+- Development workflow (specs, tickets, TDD, code review): the `mattpocock-skills` plugin, enabled for this repo in `.claude/settings.json`. If unsure which skill fits, use `/ask-matt`.
+- UI and library skills live in `.agents/skills/`, linked from `.claude/skills/` and pinned in `skills-lock.json`. Update them with `pnpm dlx skills update -p`.
+
 ### Domain docs
 
-Single-context: `CONTEXT.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
-
-### Product design
-
-For UI/UX/copy/visual decisions and the "estratto-conto" ledger idiom, load the `product-design`
-skill (`.agents/skills/product-design/`) — it is the canonical base documentation for product design
-(STANDARDS, surfaces, exemplars). Set a request-mode first; Review is flag-only.
+Single-context: `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
 
 <!-- intent-skills:start -->
 ## Skill Loading
