@@ -24,8 +24,8 @@ pnpm dev
   so no real email goes out.
 - The first run on a branch creates, migrates and seeds its own database. The seeded
   login is in `docs/agents/database.md`.
-- In a cloud session, put Node 24 first with `export PATH="/opt/node24/bin:$PATH"`.
-  If Docker isn't running, start it with `dockerd` in the background.
+- In a cloud session, a hook puts Node 24 first and starts Docker. If Docker isn't
+  running, see `/tmp/dockerd.log`.
 
 `curl <url>/api/health` returns `{"status":"ok"}` when the app reaches its database.
 
@@ -34,7 +34,8 @@ pnpm dev
 Go through the changed part, then try something that should fail, such as bad input,
 no login, or another user's data.
 
-- **UI:** use a browser tool, such as `agent-browser` or the built-in browser.
+- **UI:** use a browser tool, such as `agent-browser`, the built-in browser, or
+  Playwright, which cloud sessions have.
   Reload after saving something, because the todo list shows new items before the
   server confirms them.
 - **REST API:** `curl <url>/api/rest/...`. Without a session cookie or an
