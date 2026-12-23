@@ -29,7 +29,8 @@ so the explicit `DATABASE_URL` that `provision-db.ts` injects is preserved.
 
 ## Seed data
 
-`pnpm db:seed` resets and seeds local data. It creates a default credential user:
+`pnpm db:seed` resets and seeds local data. It refuses to run against a database
+that is not on this machine, unless `ALLOW_DB_RESET_HOST` names its exact host. It creates a default credential user:
 
 - Email: `matteo.badini@gellify.com`
 - Password: `password`
