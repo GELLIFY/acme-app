@@ -12,7 +12,6 @@ Before you begin, make sure you have the following:
 - [`pnpm`↗](https://pnpm.io) ➡️ package manager (version pinned in `package.json`)
 - [`docker`↗](https://www.docker.com/) ➡️ runs the local Postgres database via `docker-compose.yml`
 - [`bun`↗](https://bun.sh/) ➡️ test runner (`pnpm test` runs `bun test`)
-- [`portless`↗](https://github.com/vercel-labs/portless) (optional) ➡️ serves each worktree at its own `https://<branch>.localhost` URL
 
 ## Getting started
 
@@ -50,24 +49,13 @@ pnpm dev
 
 On first run for a branch, the `predev` hook creates the branch database, applies
 migrations (`pnpm db:migrate`) and seeds it (`pnpm db:seed`). Use the URL printed
-by `pnpm dev` — in the portless path the app is **not** served at `localhost:3000`.
+by `pnpm dev`: `http://localhost:3000` on `main`, and an address of its own on any
+other branch, such as `http://acme-feat-login.localhost:3412`.
 
 The seed creates a default local login:
 
 - Email: `matteo.badini@gellify.com`
 - Password: `password`
-
-### One-time machine setup: portless proxy
-
-If you use portless, its proxy binds port 443 and must be started once per machine
-before `pnpm dev` (it needs sudo and a TTY, so it cannot self-start):
-
-```sh
-sudo portless proxy start --https
-```
-
-Without portless installed, `pnpm dev` falls back to a plain `next dev` on a
-deterministic per-branch port.
 
 ## More
 

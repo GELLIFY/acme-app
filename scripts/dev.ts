@@ -1,33 +1,25 @@
 import { spawn } from "node:child_process";
 
 import {
-  appName,
   currentBranch,
-  fallbackPort,
-  hasPortless,
+  findFreePort,
+  hostName,
+  preferredPort,
   upsertEnvLocal,
 } from "./lib/worktree";
 
 const branch = currentBranch();
+const port = await findFreePort(preferredPort(branch));
+const url = `http://${hostName(branch)}:${port}`;
 
-let command: string;
-let args: string[];
-const env: NodeJS.ProcessEnv = { ...process.env };
+upsertEnvLocal({ BETTER_AUTH_URL: url });
+console.log(`[dev] ${url}`);
 
-if (hasPortless()) {
-  const name = appName(branch);
-  upsertEnvLocal({ BETTER_AUTH_URL: `https://${name}.localhost` });
-  command = "portless";
-  args = [name, "next", "dev"];
-  console.log(`[dev] portless → https://${name}.localhost`);
-} else {
-  const port = fallbackPort(branch);
-  env.PORT = String(port);
-  upsertEnvLocal({ BETTER_AUTH_URL: `http://localhost:${port}` });
-  command = "next";
-  args = ["dev"];
-  console.log(`[dev] portless not found → http://localhost:${port}`);
-}
-
-const child = spawn(command, args, { stdio: "inherit", env });
+const child = spawn("next", ["dev"], {
+  stdio: "inherit",
+  // bun has already loaded .env into process.env, and that wins over .env.local
+  // in `next dev`. So the URL has to be set here too, or the first run on a
+  // branch rejects every sign-in with "Invalid origin".
+  env: { ...process.env, PORT: String(port), BETTER_AUTH_URL: url },
+});
 child.on("exit", (code: number | null) => process.exit(code ?? 0));

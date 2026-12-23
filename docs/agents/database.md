@@ -10,21 +10,32 @@ Use these rules before changing schema, migrations, or seed data.
 - Commit the generated SQL migration and migration metadata with the schema change.
 - Apply migrations with `pnpm db:migrate`.
 
-## Avoid db push
+## Trying out a schema with db push
 
-`pnpm db:push` is a last resort — do not use it for normal schema work. The
-`predev` first-time worktree provisioning path runs `pnpm db:migrate` (not push),
-so a fresh branch database is built by applying the committed migration files
-exactly as production is. This also validates a branch's new migration against an
-empty database before it merges.
+`pnpm db:push` applies the schema straight to this branch's own database, creating
+and seeding it first if needed. Use it freely to try out a schema. It always targets the
+branch database, whatever `DATABASE_URL` says, and refuses one that is not on this
+machine. `drizzle-kit push` on its own skips both.
+
+A push that would lose data, such as dropping a column, asks for confirmation. Agents
+can't answer it: the push then prints an error, changes nothing and still exits 0. Use
+`pnpm db:push --force` for those.
+
+Push records no migration, so before you commit:
+
+1. `pnpm db:generate` to write the migration.
+2. `pnpm db:reset` to rebuild the database from the migrations and seed. Without it,
+   `pnpm db:migrate` fails on tables that push already created. The dev server can
+   keep running, but you have to sign in again.
 
 ## Env loading for db tooling
 
 `drizzle-kit` (migrate/push/studio) and the `bun`-run seed scripts load env through
 `src/load-env.ts`, which mirrors `next dev` precedence: `.env.local` overrides
-`.env`. This is what makes `pnpm db:migrate` / `db:seed` / `db:studio` target the
-**current worktree's** branch database (written to `.env.local` by `predev`)
-rather than the shared `main` database in `.env`. Real `process.env` still wins,
+`.env`, even though drizzle-kit loads `.env` by itself first. This is what makes
+`pnpm db:migrate` / `db:seed` / `db:studio` target the **current worktree's** branch
+database (written to `.env.local` by `predev`, and by the `SessionStart` hook in Claude
+sessions) rather than the shared `main` database in `.env`. Real `process.env` still wins,
 so the explicit `DATABASE_URL` that `provision-db.ts` injects is preserved.
 
 ## Seed data
