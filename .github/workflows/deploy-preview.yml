@@ -16,10 +16,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  code_quality:
-    name: Code quality
-    uses: ./.github/workflows/ci.yml
-
   provision_and_migrate:
     if: ${{ !startsWith(github.head_ref, 'renovate/') }}
     name: Provision & Migrate
@@ -30,25 +26,20 @@ jobs:
       id-token: write
       issues: write
     outputs:
-      current_branch: ${{ steps.branch_name.outputs.current_branch }}
       branch_id: ${{ steps.create_branch.outputs.branch_id }}
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install dependencies & tooling
         uses: ./.github/workflows/setup
 
-      - name: Get branch name
-        id: branch_name
-        uses: tj-actions/branch-names@5250492686b253f06fa55861556d1027b067aeb5 # v9
-
       - name: Create Neon Branch
         id: create_branch
-        uses: neondatabase/create-branch-action@fb620d43d4c565abaf088b848a4e28e5c4ea4d9c # v6
+        uses: neondatabase/create-branch-action@fb620d43d4c565abaf088b848a4e28e5c4ea4d9c # 6.3.1
         with:
           project_id: ${{ vars.NEON_PROJECT_ID }}
           # parent: main # optional (defaults to your primary branch)
-          branch_name: preview/pr-${{ github.event.number }}-${{ steps.branch_name.outputs.current_branch }}
+          branch_name: preview/pr-${{ github.event.number }}-${{ github.head_ref }}
           database: neondb
           role: neondb_owner
           api_key: ${{ secrets.NEON_API_KEY }}
@@ -60,8 +51,10 @@ jobs:
           echo "::add-mask::${{ steps.create_branch.outputs.password }}"
 
       - name: Push database URL to Vercel (scoped to this branch)
+        env:
+          GIT_BRANCH: ${{ github.head_ref }}
         run: |
-          echo "${{ steps.create_branch.outputs.db_url_pooled }}" | pnpm dlx vercel env add DATABASE_URL preview "${{ steps.branch_name.outputs.current_branch }}" --force --no-sensitive --token=${{ secrets.VERCEL_TOKEN }}
+          echo "${{ steps.create_branch.outputs.db_url_pooled }}" | pnpm dlx vercel env add DATABASE_URL preview "$GIT_BRANCH" --force --no-sensitive --token=${{ secrets.VERCEL_TOKEN }}
 
       - name: Apply Migrations
         run: |
@@ -71,10 +64,10 @@ jobs:
           pnpm run db:migrate
 
       - name: Post Schema Diff Comment to PR
-        uses: neondatabase/schema-diff-action@80cfa8521628e890015b60f5291a7738926617dc # v1
+        uses: neondatabase/schema-diff-action@80cfa8521628e890015b60f5291a7738926617dc # v1.0.1
         with:
           project_id: ${{ vars.NEON_PROJECT_ID }}
-          compare_branch: preview/pr-${{ github.event.number }}-${{ steps.branch_name.outputs.current_branch }}
+          compare_branch: preview/pr-${{ github.event.number }}-${{ github.head_ref }}
           database: neondb
           github-token: ${{ secrets.GITHUB_TOKEN }}
           base_branch: main
@@ -92,7 +85,7 @@ jobs:
       id-token: write
       issues: write
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install dependencies & tooling
         uses: ./.github/workflows/setup
@@ -102,10 +95,10 @@ jobs:
         uses: ./.github/workflows/cd/vercel/deploy-preview
         with:
           VERCEL_TOKEN: ${{ secrets.vercel_token }}
-          GIT_BRANCH: ${{ needs.provision_and_migrate.outputs.current_branch }}
+          GIT_BRANCH: ${{ github.head_ref }}
 
       - name: Comment on Pull Request
-        uses: thollander/actions-comment-pull-request@24bffb9b452ba05a4f3f77933840a6a841d1b32b # v3
+        uses: thollander/actions-comment-pull-request@24bffb9b452ba05a4f3f77933840a6a841d1b32b # v3.0.1
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           message: |
