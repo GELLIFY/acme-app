@@ -1,5 +1,5 @@
+import { handle } from "@hono/vercel";
 import { OpenAPIHono } from "@hono/zod-openapi";
-import { handle } from "hono/vercel";
 
 import type { Context } from "@/server/api/rest/init";
 import { routers } from "@/server/api/rest/init";

@@ -1,4 +1,16 @@
-import type { ColumnDef } from "@tanstack/react-table";
+import {
+  type ColumnDef,
+  columnFilteringFeature,
+  columnVisibilityFeature,
+  createFilteredRowModel,
+  createPaginatedRowModel,
+  createSortedRowModel,
+  rowPaginationFeature,
+  rowSelectionFeature,
+  rowSortingFeature,
+  sortFn_datetime,
+  tableFeatures,
+} from "@tanstack/react-table";
 import type { UserWithRole } from "better-auth/plugins";
 import { format } from "date-fns";
 import {
@@ -44,7 +56,19 @@ import {
 import { authClient } from "@/libs/better-auth/auth-client";
 import { ROLES, type Role } from "@/libs/better-auth/permissions";
 
-export const columns: ColumnDef<UserWithRole>[] = [
+export const features = tableFeatures({
+  columnFilteringFeature,
+  columnVisibilityFeature,
+  rowPaginationFeature,
+  rowSelectionFeature,
+  rowSortingFeature,
+  filteredRowModel: createFilteredRowModel(),
+  paginatedRowModel: createPaginatedRowModel(),
+  sortedRowModel: createSortedRowModel(),
+  sortFns: { datetime: sortFn_datetime },
+});
+
+export const columns: ColumnDef<typeof features, UserWithRole>[] = [
   {
     accessorKey: "name",
     header: "User",
