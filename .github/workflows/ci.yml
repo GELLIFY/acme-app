@@ -2,17 +2,13 @@ name: CI
 
 on:
   pull_request:
-  # Reused by deploy-production.yml as the gate before migrations and deploy
-  workflow_call:
 
 permissions:
   contents: read
 
-# Literal prefix: in a called workflow `github.workflow` is the caller's name,
-# so using it here would clash with the caller's own concurrency group.
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   lint:
