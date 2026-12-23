@@ -1,8 +1,22 @@
 import { config } from "dotenv";
 
-// Mirror next dev's env precedence for CLI tooling (drizzle-kit, bun seed):
-// .env.local (per-worktree, written by predev) overrides .env (shared
-// secrets). Real process.env always wins — dotenv never overwrites
-// existing variables — so the DATABASE_URL injected by provision-db.ts
-// is preserved.
-config({ path: [".env.local", ".env"], quiet: true });
+// Give CLI tooling (drizzle-kit, bun seed) the env precedence of `next dev`:
+// the shell wins, then .env.local (per branch), then .env (shared secrets).
+//
+// drizzle-kit has already copied .env into process.env by the time this runs,
+// so a value equal to the one in .env counts as coming from that file. Without
+// this, its commands would use the shared database instead of the branch's own.
+const read = (path: string) =>
+  config({ path, processEnv: {}, quiet: true }).parsed ?? {};
+
+const shared = read(".env");
+
+for (const [key, value] of Object.entries({
+  ...shared,
+  ...read(".env.local"),
+})) {
+  const current = process.env[key];
+  if (current === undefined || current === shared[key]) {
+    process.env[key] = value;
+  }
+}
