@@ -3,6 +3,3 @@ blockExoticSubdeps: true
 enableGlobalVirtualStore: false
 
 minimumReleaseAge: 0
-
-patchedDependencies:
-  typescript@7.0.2: patches/typescript@7.0.2.patch

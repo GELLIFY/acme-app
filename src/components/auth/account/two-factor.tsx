@@ -134,7 +134,7 @@ function TwoFactorAuthForm({
     if (result.error) {
       toast.error(result.error.message || "Failed to enable 2FA");
     }
-    setTwoFactorData(result.data);
+    setTwoFactorData(result.data?.method === "totp" ? result.data : null);
     form.reset();
   }
 

@@ -27,7 +27,8 @@ function createLoggerProvider() {
     url: env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT,
   });
 
-  const batchProcessor = new BatchLogRecordProcessor(exporter, {
+  const batchProcessor = new BatchLogRecordProcessor({
+    exporter,
     maxExportBatchSize: 20,
     scheduledDelayMillis: 5000,
     exportTimeoutMillis: 30000,

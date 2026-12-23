@@ -4,22 +4,18 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { reset } from "drizzle-seed";
 import { user } from "@/server/db/schema/auth-schema";
-import { db } from "../server/db";
 import { schema } from "../server/db/schema";
 
-let client: PGlite;
+const client = new PGlite();
+const db = drizzle({
+  client,
+  schema,
+  logger: false,
+  casing: "snake_case",
+});
 
 // Replace the database with a new in-memory database
-await mock.module("../server/db", () => {
-  client = new PGlite();
-  const db = drizzle({
-    client,
-    schema,
-    logger: false,
-    casing: "snake_case",
-  });
-  return { client, db };
-});
+await mock.module("../server/db", () => ({ client, db }));
 
 // Apply migrations before each test
 beforeEach(async () => {

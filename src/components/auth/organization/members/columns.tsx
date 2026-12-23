@@ -1,7 +1,11 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import type { ColumnDef } from "@tanstack/react-table";
+import {
+  type ColumnDef,
+  rowSelectionFeature,
+  tableFeatures,
+} from "@tanstack/react-table";
 import { MoreHorizontalIcon } from "lucide-react";
 import { useTransition } from "react";
 import { toast } from "sonner";
@@ -36,7 +40,9 @@ import { useScopedI18n } from "@/shared/locales/client";
 // You can use a Zod schema here if you want.
 export type Member = RouterOutput["organization"]["listMembers"]["members"][0];
 
-export const columns: ColumnDef<Member>[] = [
+export const features = tableFeatures({ rowSelectionFeature });
+
+export const columns: ColumnDef<typeof features, Member>[] = [
   {
     accessorKey: "user.name",
     header: () => {

@@ -1,13 +1,19 @@
-// biome-ignore lint/correctness/noUnusedImports: import is needed
-import type { RouterOutput } from "~/server/api/trpc/routers/_app";
+import type { CellData, RowData, TableFeatures } from "@tanstack/react-table";
 
 declare module "@tanstack/react-table" {
-  interface TableMeta<TData extends RowData> {
+  interface TableMeta<
+    in out TFeatures extends TableFeatures,
+    in out TData extends RowData,
+  > {
     // Add custom table properties here
     userId?: string | null;
   }
 
-  interface ColumnMeta<_TData extends RowData, _TValue> {
+  interface ColumnMeta<
+    in out TFeatures extends TableFeatures,
+    in out TData extends RowData,
+    TValue extends CellData = CellData,
+  > {
     className?: string;
   }
 }
