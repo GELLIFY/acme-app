@@ -3,8 +3,7 @@
 GELLIFY's starting point for new products, built with Next.js, TypeScript, tRPC, Hono, Drizzle,
 Better Auth and shadcn/ui. More at [gellify.dev](https://gellify.dev).
 
-> Starting a product from this template? Replace this page with your own, and put your team in
-> [`.github/CODEOWNERS`](.github/CODEOWNERS).
+> Starting a product from this template? Follow [`docs/new-project.md`](docs/new-project.md).
 
 ## Getting started
 

@@ -1,0 +1,56 @@
+# Starting a project from this template
+
+Delete this file when you are done.
+
+## 1. Name it
+
+Create the repo with **Use this template** on GitHub, clone it, then run this with your product's
+name, its code owner and one sentence about it:
+
+```sh
+pnpm install
+pnpm init:project "My Product" @GELLIFY/my-team "What it does and who uses it."
+```
+
+The code owner must have write access to the repo. Use a GitHub team with at least two people,
+because nobody can approve their own pull request. The script changes the name, then removes
+itself. Look at the diff, commit and push it.
+
+It leaves two things to you: emails need a sender address verified in Resend, and database
+tables keep the `acme_` prefix.
+
+## 2. Turn off the old deploys
+
+The template still has workflows that deploy to Vercel. They fail without its keys, so turn them
+off until the project has its own deploy:
+
+```sh
+gh workflow disable deploy-preview.yml
+gh workflow disable deploy-production.yml
+gh workflow disable cleanup-preview.yml
+```
+
+## 3. Protect `main`
+
+In the GitHub repo, open **Settings → Branches** and add a rule for `main`:
+
+- Require a pull request, with one approval and a review from code owners. Dismiss approvals
+  when new commits are pushed.
+- Require the checks `Lint`, `Typecheck`, `Test` and `Build`. GitHub lists them only after they
+  have passed once, so open a first pull request and wait for CI. Pick these exact names, not
+  the ones that start with `Code quality /`.
+- Require conversations to be resolved.
+
+**Private repos can't have these rules while GELLIFY is on GitHub's Free plan.** Checks still run
+there, but nothing stops a merge without them. Agree in the team to merge only with green checks
+and an approval.
+
+## 4. Set up Claude
+
+- **On your computer:** run `claude plugin install mattpocock-skills@claude-plugins-official --scope project`
+  once per clone.
+- **In the cloud:** add the same plugin to your account at
+  [claude.ai/customize/plugins](https://claude.ai/customize/plugins). Installing it on your
+  computer doesn't carry over.
+- **After committing, before pushing:** run `/code-review` and fix what holds up. It follows
+  `REVIEW.md`, so add what matters most in your product there.

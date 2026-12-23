@@ -22,6 +22,9 @@ who uses it, and add your own rules below as you need them.
 
 - Run `pnpm check`, the same checks as CI. If the app behaves differently, also follow the
   `verify` skill, because the checks don't open the app.
+- After committing and before pushing code, run the built-in `/code-review` and fix what holds
+  up. It skips new files that aren't in git yet. One round is enough, and docs or small fixes
+  don't need it.
 - On someone's machine, commit and push only when asked. In a cloud session, commit and push
   the session's branch when done, unless told not to: unpushed work is lost with the machine.
 - Open a pull request only when asked. A person merges it.

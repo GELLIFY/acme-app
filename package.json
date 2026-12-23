@@ -27,6 +27,7 @@
     "typecheck": "SKIP_ENV_VALIDATION=1 next typegen && tsc --noEmit",
     "test": "bun test",
     "check": "bash scripts/check.sh",
+    "init:project": "bun scripts/init-project.ts",
     "start": "node .next/standalone/server.js"
   },
   "dependencies": {
