@@ -23,7 +23,7 @@ pnpm dev
 - Export the two fake values even if a `.env` exists. They take priority over it,
   so no real email goes out.
 - The first run on a branch creates, migrates and seeds its own database. The seeded
-  login is in `docs/agents/database.md`.
+  login is at the top of `src/server/db/seed.ts`.
 - In a cloud session, a hook puts Node 24 first and starts Docker. If Docker isn't
   running, see `/tmp/dockerd.log`.
 
