@@ -1,0 +1,44 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "react", "nextjs", "jsx-a11y"],
+  "jsPlugins": ["@shadcn/lint"],
+  "categories": { "correctness": "error" },
+  "options": { "typeAware": true },
+  "ignorePatterns": [
+    ".agents",
+    ".claude",
+    "src/components/ui",
+    "src/server/db/migrations"
+  ],
+  "rules": {
+    "typescript/no-explicit-any": "error",
+    "prefer-const": "error",
+    "prefer-template": "error",
+    "unicorn/import-style": [
+      "error",
+      {
+        "extendDefaultStyles": false,
+        "styles": { "zod": { "namespace": true } }
+      }
+    ],
+    "unicorn/no-array-for-each": "warn",
+    "unicorn/prefer-array-flat-map": "error",
+    "react/exhaustive-deps": "off",
+    // React Compiler rules, new here: make them errors once the code is clean
+    "react/purity": "warn",
+    "react/refs": "warn",
+    "react/set-state-in-effect": "warn",
+    "jsx-a11y/click-events-have-key-events": "off",
+    "jsx-a11y/no-autofocus": ["error", { "ignoreNonDOM": true }],
+    "shadcn/no-inline-styles": "error",
+    "shadcn/no-unknown-classes": "error",
+    "shadcn/no-raw-colors": "warn"
+  },
+  "overrides": [
+    {
+      // Email clients don't get the app's theme
+      "files": ["src/emails/**"],
+      "rules": { "shadcn/no-raw-colors": "off" }
+    }
+  ]
+}

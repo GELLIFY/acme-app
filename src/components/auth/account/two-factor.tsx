@@ -106,7 +106,7 @@ function TwoFactorAuthForm({
         },
         onSuccess: () => {
           onSuccessfullyDisabled();
-          queryClient.invalidateQueries({
+          void queryClient.invalidateQueries({
             queryKey: trpc.user.me.queryKey(),
           });
 
@@ -139,8 +139,8 @@ function TwoFactorAuthForm({
   }
 
   const onSubmit = async (data: z.infer<typeof twoFactorSchema>) => {
-    if (twoFactorEnabled) handleDisable2FA(data);
-    else handleEnable2FA(data);
+    if (twoFactorEnabled) void handleDisable2FA(data);
+    else void handleEnable2FA(data);
   };
 
   return (
@@ -206,7 +206,7 @@ function VerifyToptForm({
             toast.error(error.error.message || "Failed to verify code");
           },
           onSuccess: () => {
-            queryClient.invalidateQueries({
+            void queryClient.invalidateQueries({
               queryKey: trpc.user.me.queryKey(),
             });
             setSuccessfullyEnabled(true);
@@ -345,11 +345,7 @@ export function TwoFactor() {
         </Empty>
       </CardContent>
       <CardFooter className="border-t text-muted-foreground text-sm justify-between gap-4">
-        <Link
-          href="#"
-          className="gap-2 items-center"
-          style={{ display: "ruby" }}
-        >
+        <Link href="#" className="[display:ruby] gap-2 items-center">
           {t("info")} <ArrowUpRightIcon className="size-4" />
         </Link>
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>

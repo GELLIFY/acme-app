@@ -76,7 +76,7 @@ export const auth = betterAuth({
       cancelPendingInvitationsOnReInvite: true,
       async sendInvitationEmail(data) {
         const inviteLink = `https://example.com/accept-invitation/${data.id}`;
-        sendOrganizationInvitationEmail({
+        await sendOrganizationInvitationEmail({
           email: data.email,
           invitedByUsername: data.inviter.user.name,
           invitedByEmail: data.inviter.user.email,

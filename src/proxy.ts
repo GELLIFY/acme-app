@@ -1,6 +1,6 @@
 import { getSessionCookie } from "better-auth/cookies";
-import { type NextRequest, NextResponse } from "next/server";
 import { createI18nMiddleware } from "next-international/middleware";
+import { type NextRequest, NextResponse } from "next/server";
 
 const LOCALES = ["en", "it"] as const;
 

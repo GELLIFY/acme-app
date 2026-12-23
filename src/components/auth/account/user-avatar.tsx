@@ -31,7 +31,7 @@ export function UserAvatar() {
   const updateUserMutation = useMutation(
     trpc.user.update.mutationOptions({
       onSuccess: () => {
-        queryClient.invalidateQueries({
+        void queryClient.invalidateQueries({
           queryKey: trpc.user.me.queryKey(),
         });
       },
@@ -70,7 +70,7 @@ export function UserAvatar() {
               accept="image/*"
               ref={fileInputRef}
               type="file"
-              style={{ display: "none" }}
+              className="hidden"
               multiple={false}
               onChange={async (e) => {
                 const file = e.target.files?.[0] ?? null;

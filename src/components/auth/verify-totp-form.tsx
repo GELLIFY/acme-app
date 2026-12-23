@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
-import type z from "zod";
+import type * as z from "zod";
 import { authClient } from "@/libs/better-auth/auth-client";
 import { browserLogger as logger } from "@/libs/logger/browser-logger";
 import { useScopedI18n } from "@/shared/locales/client";

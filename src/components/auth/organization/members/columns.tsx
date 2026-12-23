@@ -105,7 +105,7 @@ export const columns: ColumnDef<typeof features, Member>[] = [
             return;
           }
 
-          queryClient.invalidateQueries({
+          void queryClient.invalidateQueries({
             queryKey: trpc.organization.listMembers.queryKey({
               organizationId: activeOrganizationId,
             }),
@@ -163,7 +163,7 @@ export const columns: ColumnDef<typeof features, Member>[] = [
             return;
           }
 
-          queryClient.invalidateQueries({
+          void queryClient.invalidateQueries({
             queryKey: trpc.organization.listMembers.queryKey({
               organizationId: activeOrganizationId,
             }),

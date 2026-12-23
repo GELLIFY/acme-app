@@ -190,11 +190,7 @@ export function PasskeyManagement({ passkeys }: { passkeys: Passkey[] }) {
         )}
       </CardContent>
       <CardFooter className="border-t text-muted-foreground text-sm justify-between gap-4">
-        <Link
-          href="#"
-          className="gap-2 items-center"
-          style={{ display: "ruby" }}
-        >
+        <Link href="#" className="[display:ruby] gap-2 items-center">
           {t("info")} <ArrowUpRightIcon className="size-4" />
         </Link>
         <Dialog

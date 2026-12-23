@@ -5,7 +5,8 @@
 
 # What decides whether a change passes
 /.github/                     @matteobadini @IvanCompagnoni
-/biome.json                   @matteobadini @IvanCompagnoni
+/.oxfmtrc.json                @matteobadini @IvanCompagnoni
+/.oxlintrc.json               @matteobadini @IvanCompagnoni
 /bunfig.toml                  @matteobadini @IvanCompagnoni
 /package.json                 @matteobadini @IvanCompagnoni
 /pnpm-workspace.yaml          @matteobadini @IvanCompagnoni

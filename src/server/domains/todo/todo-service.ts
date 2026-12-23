@@ -1,7 +1,7 @@
 import "server-only";
 
 import { and, desc, eq, ilike } from "drizzle-orm";
-import type z from "zod";
+import type * as z from "zod";
 
 import type { DBClient } from "@/server/db";
 import type { DB_TodoType } from "@/server/db/schema/todos";

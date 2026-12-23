@@ -1,10 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": [
-    "config:best-practices",
-    "schedule:nonOfficeHours",
-    "customManagers:biomeVersions"
-  ],
+  "extends": ["config:best-practices", "schedule:nonOfficeHours"],
   "enabled": true,
   "branchConcurrentLimit": 3,
   "rangeStrategy": "pin",
@@ -38,7 +34,10 @@
       "description": "Automerge quality related devDependencies checked by CI",
       "matchDepTypes": ["devDependencies"],
       "matchPackageNames": [
-        "@biomejs/biome",
+        "oxlint",
+        "oxlint-tsgolint",
+        "oxfmt",
+        "@shadcn/lint",
         "@types/bun",
         "@electric-sql/pglite",
         "@testing-library/*",

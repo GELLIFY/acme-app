@@ -7,7 +7,8 @@ const MAIN_BRANCHES = new Set(["main", "master"]);
 
 /** Base Postgres connection (without a database) for the shared local instance. */
 const POSTGRES_BASE_URL =
-  process.env.POSTGRES_BASE_URL ?? "postgres://postgres:postgres@localhost:5432";
+  process.env.POSTGRES_BASE_URL ??
+  "postgres://postgres:postgres@localhost:5432";
 
 /** Branch for naming purposes; detached HEAD falls back to the worktree dir name. */
 export function resolveBranch(gitBranch: string, worktreeDir: string): string {
@@ -29,10 +30,7 @@ function slug(branch: string, separator: string): string {
   return branch
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, separator)
-    .replace(
-      new RegExp(`^\\${separator}+|\\${separator}+$`, "g"),
-      "",
-    );
+    .replace(new RegExp(`^\\${separator}+|\\${separator}+$`, "g"), "");
 }
 
 /** Database name inside the shared Postgres for this worktree. */

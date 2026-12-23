@@ -1,4 +1,4 @@
-import type z from "zod";
+import type * as z from "zod";
 import { auth } from "@/libs/better-auth/auth";
 import type {
   listInvitationsSchema,

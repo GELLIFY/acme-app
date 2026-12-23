@@ -31,7 +31,7 @@ export default async function TodoPage(props: PageProps<"/[locale]/todo">) {
 
   // prefetch data on the server, they will be hydated on the client
   const queryClient = getQueryClient();
-  queryClient.prefetchQuery(trpc.todo.get.queryOptions({ ...filter }));
+  void queryClient.prefetchQuery(trpc.todo.get.queryOptions({ ...filter }));
 
   return (
     <HydrateClient>

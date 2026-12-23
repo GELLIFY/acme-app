@@ -17,7 +17,7 @@ export function ImpersonationIndicator() {
         onClick={() =>
           authClient.admin.stopImpersonating(undefined, {
             onSuccess: () => {
-              refetch();
+              void refetch();
               router.push("/admin");
             },
           })

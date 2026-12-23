@@ -37,7 +37,7 @@ export async function POST(request: NextRequest) {
 
       // Enrich with server-side context
       const enrichedContext = {
-        ...(context ?? {}),
+        ...context,
         source: "browser", // Flag this log as coming from the client
         userAgent: request.headers.get("user-agent"),
         referer: request.headers.get("referer"),

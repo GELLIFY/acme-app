@@ -3,7 +3,10 @@ import { index, uniqueIndex } from "drizzle-orm/pg-core";
 import { createTable } from "./_table";
 
 export const user = createTable("user", (d) => ({
-  id: d.uuid("id").default(sql`pg_catalog.gen_random_uuid()`).primaryKey(),
+  id: d
+    .uuid("id")
+    .default(sql`pg_catalog.gen_random_uuid()`)
+    .primaryKey(),
   createdAt: d.timestamp("created_at").defaultNow().notNull(),
   updatedAt: d
     .timestamp("updated_at")
@@ -25,7 +28,10 @@ export const user = createTable("user", (d) => ({
 export const session = createTable(
   "session",
   (d) => ({
-    id: d.uuid("id").default(sql`pg_catalog.gen_random_uuid()`).primaryKey(),
+    id: d
+      .uuid("id")
+      .default(sql`pg_catalog.gen_random_uuid()`)
+      .primaryKey(),
     createdAt: d.timestamp("created_at").defaultNow().notNull(),
     updatedAt: d
       .timestamp("updated_at")
@@ -50,7 +56,10 @@ export const session = createTable(
 export const account = createTable(
   "account",
   (d) => ({
-    id: d.uuid("id").default(sql`pg_catalog.gen_random_uuid()`).primaryKey(),
+    id: d
+      .uuid("id")
+      .default(sql`pg_catalog.gen_random_uuid()`)
+      .primaryKey(),
     createdAt: d.timestamp("created_at").defaultNow().notNull(),
     updatedAt: d
       .timestamp("updated_at")
@@ -78,7 +87,10 @@ export const account = createTable(
 export const verification = createTable(
   "verification",
   (d) => ({
-    id: d.uuid("id").default(sql`pg_catalog.gen_random_uuid()`).primaryKey(),
+    id: d
+      .uuid("id")
+      .default(sql`pg_catalog.gen_random_uuid()`)
+      .primaryKey(),
     createdAt: d.timestamp("created_at").defaultNow().notNull(),
     updatedAt: d
       .timestamp("updated_at")
@@ -96,7 +108,10 @@ export const verification = createTable(
 export const organization = createTable(
   "organization",
   (d) => ({
-    id: d.uuid("id").default(sql`pg_catalog.gen_random_uuid()`).primaryKey(),
+    id: d
+      .uuid("id")
+      .default(sql`pg_catalog.gen_random_uuid()`)
+      .primaryKey(),
     name: d.text("name").notNull(),
     slug: d.text("slug").notNull().unique(),
     logo: d.text("logo"),
@@ -109,7 +124,10 @@ export const organization = createTable(
 export const member = createTable(
   "member",
   (d) => ({
-    id: d.uuid("id").default(sql`pg_catalog.gen_random_uuid()`).primaryKey(),
+    id: d
+      .uuid("id")
+      .default(sql`pg_catalog.gen_random_uuid()`)
+      .primaryKey(),
     organizationId: d
       .uuid("organization_id")
       .notNull()
@@ -130,7 +148,10 @@ export const member = createTable(
 export const invitation = createTable(
   "invitation",
   (d) => ({
-    id: d.uuid("id").default(sql`pg_catalog.gen_random_uuid()`).primaryKey(),
+    id: d
+      .uuid("id")
+      .default(sql`pg_catalog.gen_random_uuid()`)
+      .primaryKey(),
     organizationId: d
       .uuid("organization_id")
       .notNull()
@@ -154,7 +175,10 @@ export const invitation = createTable(
 export const apikey = createTable(
   "apikey",
   (d) => ({
-    id: d.uuid("id").default(sql`pg_catalog.gen_random_uuid()`).primaryKey(),
+    id: d
+      .uuid("id")
+      .default(sql`pg_catalog.gen_random_uuid()`)
+      .primaryKey(),
     configId: d.text("config_id").default("default").notNull(),
     name: d.text("name"),
     start: d.text("start"),
@@ -187,7 +211,10 @@ export const apikey = createTable(
 export const passkey = createTable(
   "passkey",
   (d) => ({
-    id: d.uuid("id").default(sql`pg_catalog.gen_random_uuid()`).primaryKey(),
+    id: d
+      .uuid("id")
+      .default(sql`pg_catalog.gen_random_uuid()`)
+      .primaryKey(),
     createdAt: d.timestamp("created_at"),
 
     userId: d
@@ -213,7 +240,10 @@ export const passkey = createTable(
 export const twoFactor = createTable(
   "two_factor",
   (d) => ({
-    id: d.uuid("id").default(sql`pg_catalog.gen_random_uuid()`).primaryKey(),
+    id: d
+      .uuid("id")
+      .default(sql`pg_catalog.gen_random_uuid()`)
+      .primaryKey(),
 
     userId: d
       .uuid("user_id")

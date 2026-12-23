@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Controller, useForm } from "react-hook-form";
-import type z from "zod";
+import type * as z from "zod";
 import { useTodoFilters } from "@/app/[locale]/(app)/todo/search-params";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -80,7 +80,7 @@ export function CreateTodoForm() {
       },
       onSettled: () => {
         // Always refetch after error or success to ensure we have the latest data
-        queryClient.invalidateQueries({
+        void queryClient.invalidateQueries({
           queryKey: trpc.todo.get.queryKey({ ...filter }),
         });
 

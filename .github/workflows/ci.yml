@@ -27,7 +27,7 @@ jobs:
           persist-credentials: false
       - name: Install dependencies & tooling
         uses: ./.github/workflows/setup
-      - name: Run Biome
+      - name: Run Oxlint and Oxfmt
         run: scripts/check.sh lint
 
   typecheck:

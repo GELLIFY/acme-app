@@ -69,7 +69,7 @@ export function InviteMemberDialog({
         return;
       }
 
-      queryClient.invalidateQueries({
+      void queryClient.invalidateQueries({
         queryKey: trpc.organization.listInvitations.queryKey({
           organizationId: activeOrganizationId,
         }),
