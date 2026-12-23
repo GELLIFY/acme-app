@@ -2,10 +2,23 @@
   "env": {
     "OTEL_RESOURCE_ATTRIBUTES": "gellify.project=acme-app"
   },
+  "permissions": {
+    "deny": [
+      "Read(.env)",
+      "Read(.env.production)",
+      "Bash(git reset --hard *)",
+      "Bash(git clean *)",
+      "Bash(gh pr merge *)",
+      "Bash(gh api *pulls/*/merge*)",
+      "Bash(gh api *protection*)",
+      "Bash(pnpm exec drizzle-kit push *)",
+      "Bash(*ALLOW_DB_RESET_HOST=*)"
+    ]
+  },
   "hooks": {
     "SessionStart": [
       {
-        "matcher": "startup",
+        "matcher": "startup|resume",
         "hooks": [
           {
             "type": "command",
@@ -13,6 +26,22 @@
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/on-stop.sh"
+            ]
+          }
+        ]
+      }
     ]
+  },
+  "enabledPlugins": {
+    "mattpocock-skills@claude-plugins-official": true
   }
 }

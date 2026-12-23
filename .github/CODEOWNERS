@@ -1,0 +1,34 @@
+# Changes to these files need a review from the owner.
+# Created a repo from this template? `pnpm init:project` puts your own team here.
+# GitHub enforces this only through branch rules, which private repos don't
+# have on the Free plan.
+
+# What decides whether a change passes
+/.github/                     @matteobadini @IvanCompagnoni
+/biome.json                   @matteobadini @IvanCompagnoni
+/bunfig.toml                  @matteobadini @IvanCompagnoni
+/package.json                 @matteobadini @IvanCompagnoni
+/pnpm-workspace.yaml          @matteobadini @IvanCompagnoni
+/renovate.json                @matteobadini @IvanCompagnoni
+/scripts/check.sh             @matteobadini @IvanCompagnoni
+/tsconfig.json                @matteobadini @IvanCompagnoni
+/src/tests/                   @matteobadini @IvanCompagnoni
+
+# What coding agents are told and allowed to do
+/.agents/                     @matteobadini @IvanCompagnoni
+/.claude/                     @matteobadini @IvanCompagnoni
+/.mcp.json                    @matteobadini @IvanCompagnoni
+/AGENTS.md                    @matteobadini @IvanCompagnoni
+/CLAUDE.md                    @matteobadini @IvanCompagnoni
+/REVIEW.md                    @matteobadini @IvanCompagnoni
+/skills-lock.json             @matteobadini @IvanCompagnoni
+
+# Risky paths: auth, permissions, database, env
+/src/app/api/auth/            @matteobadini @IvanCompagnoni
+/src/env.ts                   @matteobadini @IvanCompagnoni
+/src/libs/better-auth/        @matteobadini @IvanCompagnoni
+/src/proxy.ts                 @matteobadini @IvanCompagnoni
+/src/server/api/rest/middleware/  @matteobadini @IvanCompagnoni
+/src/server/api/trpc/init.ts      @matteobadini @IvanCompagnoni
+/src/server/api/trpc/middleware/  @matteobadini @IvanCompagnoni
+/src/server/db/               @matteobadini @IvanCompagnoni

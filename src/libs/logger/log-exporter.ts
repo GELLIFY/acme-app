@@ -1,5 +1,3 @@
-"server-only";
-
 import { type LogRecord, logs } from "@opentelemetry/api-logs";
 import { OTLPLogExporter } from "@opentelemetry/exporter-logs-otlp-http";
 import { resourceFromAttributes } from "@opentelemetry/resources";
@@ -27,7 +25,8 @@ function createLoggerProvider() {
     url: env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT,
   });
 
-  const batchProcessor = new BatchLogRecordProcessor(exporter, {
+  const batchProcessor = new BatchLogRecordProcessor({
+    exporter,
     maxExportBatchSize: 20,
     scheduledDelayMillis: 5000,
     exportTimeoutMillis: 30000,

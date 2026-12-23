@@ -1,8 +1,14 @@
 blockExoticSubdeps: true
 
-enableGlobalVirtualStore: false
+virtualStoreType: project
 
 minimumReleaseAge: 0
 
-patchedDependencies:
-  typescript@7.0.2: patches/typescript@7.0.2.patch
+# pnpm 11+ fails the install when a build script is neither allowed nor denied.
+# None of these ran under pnpm 10 either.
+allowBuilds:
+  "@prisma/engines": false
+  bufferutil: false
+  esbuild: false
+  prisma: false
+  protobufjs: false

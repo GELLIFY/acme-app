@@ -1,5 +1,6 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { connect } from "node:net";
 import { basename } from "node:path";
 
 const MAIN_BRANCHES = new Set(["main", "master"]);
@@ -40,10 +41,16 @@ export function databaseName(branch: string): string {
   return `main_${slug(branch, "_")}`.slice(0, 63);
 }
 
-/** Portless app name (becomes <name>.localhost). */
-export function appName(branch: string): string {
-  if (MAIN_BRANCHES.has(branch)) return "acme";
-  return `acme-${slug(branch, "-")}`;
+/**
+ * Host the dev server is opened at. Browsers send every *.localhost name to this
+ * machine. Cookies ignore the port, so without its own name each worktree would
+ * sign the others out.
+ */
+export function hostName(branch: string): string {
+  if (MAIN_BRANCHES.has(branch)) return "localhost";
+  // A DNS label holds at most 63 characters
+  const label = `acme-${slug(branch, "-")}`.slice(0, 63).replace(/-+$/, "");
+  return `${label}.localhost`;
 }
 
 export function databaseUrl(branch: string): string {
@@ -54,16 +61,37 @@ export function adminDatabaseUrl(): string {
   return `${POSTGRES_BASE_URL}/postgres`;
 }
 
-export function hasPortless(): boolean {
-  return spawnSync("portless", ["--version"], { stdio: "ignore" }).status === 0;
-}
-
-/** Deterministic dev-server port for the no-portless fallback. */
-export function fallbackPort(branch: string): number {
+/** Port to try first, so a branch usually keeps the same URL. */
+export function preferredPort(branch: string): number {
   if (MAIN_BRANCHES.has(branch)) return 3000;
   let hash = 0;
   for (const char of branch) hash = (hash * 31 + char.charCodeAt(0)) % 1000;
   return 3001 + hash;
+}
+
+function isPortTaken(host: string, port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = connect(port, host);
+    const done = (taken: boolean) => {
+      socket.destroy();
+      resolve(taken);
+    };
+    socket.once("connect", () => done(true));
+    // Refused, or this machine has no IPv6
+    socket.once("error", () => done(false));
+  });
+}
+
+/**
+ * First port from `port` up that nothing answers on. It connects instead of trying
+ * to listen, because bun can't listen on every address without IPv6 (cloud sessions).
+ */
+export async function findFreePort(port: number): Promise<number> {
+  const taken = await Promise.all([
+    isPortTaken("127.0.0.1", port),
+    isPortTaken("::1", port),
+  ]);
+  return taken.includes(true) ? findFreePort(port + 1) : port;
 }
 
 /** Merge keys into .env.local, preserving any other lines already there. */

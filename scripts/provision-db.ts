@@ -3,6 +3,7 @@ import { copyFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { Pool } from "pg";
 
+import { assertLocalDatabase } from "@/server/db/assert-local-database";
 import {
   adminDatabaseUrl,
   currentBranch,
@@ -43,30 +44,71 @@ async function ensureDatabase(name: string): Promise<boolean> {
   }
 }
 
-function run(command: string, dbUrl: string): void {
-  const result = spawnSync("pnpm", command.split(" "), {
+/** Drop this branch's database, so it is rebuilt from the migrations and seed. */
+async function dropDatabase(name: string): Promise<void> {
+  assertLocalDatabase(adminDatabaseUrl());
+  const pool = new Pool({ connectionString: adminDatabaseUrl() });
+  try {
+    // FORCE disconnects a dev server that is still using it
+    await pool.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
+  } finally {
+    await pool.end();
+  }
+}
+
+// Not through pnpm: in cloud sessions its launcher has no `#!` line and bun can't start it
+function run([command = "", ...args]: string[], dbUrl: string): boolean {
+  const result = spawnSync(command, args, {
     stdio: "inherit",
     env: { ...process.env, DATABASE_URL: dbUrl },
   });
-  if (result.status !== 0) process.exit(result.status ?? 1);
+  if (result.error) {
+    console.error(`[provision] could not run ${command}: ${result.error.message}`);
+  }
+  return result.status === 0;
 }
 
 async function main(): Promise<void> {
+  const flags = process.argv.slice(2);
   const branch = currentBranch();
   const name = databaseName(branch);
   const url = databaseUrl(branch);
 
   bootstrapEnvFile();
   upsertEnvLocal({ DATABASE_URL: url });
+  // Session start: only point the db commands at this branch, Postgres may be off
+  if (flags.includes("--env-only")) return;
+
+  const push = flags.includes("--push");
+  // Push can drop columns and tables
+  if (push) assertLocalDatabase(url);
+  if (flags.includes("--reset")) await dropDatabase(name);
 
   const created = await ensureDatabase(name);
   console.log(
     `[provision] branch=${branch} database=${name} ${created ? "(created)" : "(exists)"}`,
   );
 
-  if (created) {
-    run("db:migrate", url);
-    run("db:seed", url);
+  const steps: string[][] = [];
+  if (created) steps.push(["drizzle-kit", "migrate"]);
+  if (push) {
+    const pushFlags = flags.filter((flag) => flag !== "--push");
+    steps.push(["drizzle-kit", "push", ...pushFlags]);
+  }
+  // Last, because the seed needs the tables to match the schema
+  if (created) steps.push(["bun", "src/server/db/seed.ts"]);
+
+  for (const step of steps) {
+    if (run(step, url)) continue;
+    if (created) {
+      // Or the next run would find it and skip the missing steps
+      await dropDatabase(name);
+      console.error(
+        "[provision] setup failed, so the new database was removed. If a column or " +
+          "table is missing, the schema is ahead of the migrations: run `pnpm db:generate` or `pnpm db:push` first.",
+      );
+    }
+    process.exit(1);
   }
 }
 

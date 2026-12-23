@@ -1,4 +1,5 @@
 name: Deploy Production on Vercel
+description: "Build and deploy production to Vercel"
 
 inputs:
   VERCEL_TOKEN:
