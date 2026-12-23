@@ -1,4 +1,4 @@
-"server-only";
+import "server-only";
 
 import { trace } from "@opentelemetry/api";
 import {
