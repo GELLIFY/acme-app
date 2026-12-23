@@ -1,4 +1,4 @@
-"server-only";
+import "server-only";
 
 import { and, desc, eq, ilike } from "drizzle-orm";
 import type z from "zod";

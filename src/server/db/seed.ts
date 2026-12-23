@@ -17,8 +17,8 @@ async function main() {
   const [createdUser] = await db
     .insert(user)
     .values({
-      email: "matteo.badini@gellify.com",
-      name: "Matteo Badini",
+      email: "dev@example.com",
+      name: "Dev User",
     })
     .returning({ id: user.id });
 

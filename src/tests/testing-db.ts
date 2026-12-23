@@ -14,6 +14,9 @@ const db = drizzle({
   casing: "snake_case",
 });
 
+// Only Next.js can resolve this import, and tests run outside it
+await mock.module("server-only", () => ({}));
+
 // Replace the database with a new in-memory database
 await mock.module("../server/db", () => ({ client, db }));
 
@@ -24,8 +27,8 @@ beforeEach(async () => {
   // create a test user
   await db.insert(user).values({
     id: "00000000-0000-0000-0000-000000000000",
-    email: "matteo.badini@gellify.com",
-    name: "Matteo Badini",
+    email: "dev@example.com",
+    name: "Dev User",
   });
 });
 
