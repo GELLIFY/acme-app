@@ -4,6 +4,8 @@ This repo uses pnpm (packageManager pinned in package.json).
 
 ## Common commands
 
+- All checks: `pnpm check` (lint, typecheck, tests and build, as in CI). Run it before opening a PR.
+  For some of them: `scripts/check.sh lint test`
 - Install deps: `pnpm install`
 - Dev server: `pnpm dev`
 - Build: `pnpm build`

@@ -10,6 +10,7 @@
 /package.json                 @matteobadini
 /pnpm-workspace.yaml          @matteobadini
 /renovate.json                @matteobadini
+/scripts/check.sh             @matteobadini
 /tsconfig.json                @matteobadini
 /src/tests/                   @matteobadini
 
