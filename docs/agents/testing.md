@@ -1,22 +1,11 @@
 # Testing
 
-- Use `pnpm test` (runs `bun test`).
-- Prefer TDD for feature work and bug fixes when the expected behavior is clear.
-- When using TDD, load the `tdd` skill and follow Red-Green-Refactor in vertical
-  slices: one failing behavior test, the smallest implementation to pass, then
-  refactor after green.
-- Unit tests use `bun:test`.
-- Database integration tests import the app database normally and rely on
-  `src/tests/testing-db.ts` to mock it with in-memory PGlite, apply migrations
-  before each test, seed a fixed test user, and reset state after each test.
-- UI unit tests use Happy DOM and Testing Library helpers from
-  `src/tests/happydom.ts`, `src/tests/testing-library.ts`, and
-  `src/tests/test-utils.tsx`.
-- To try a change in the running app, follow the `verify` skill.
-- Fix failing tests or type errors before merge.
-- Add or update tests near changed code where practical.
-- Prefer the smallest relevant test type for the change.
-- Test observable behavior through public interfaces, not implementation details.
-- Don't write tests for what the type system already guarantees.
-- Keep TypeScript strict: avoid `any`; prefer concrete types. Use `unknown` only
-  at trust boundaries and narrow it immediately.
+Tests use `bun:test` and sit next to the code. Run them with `scripts/check.sh test`, because
+plain `pnpm test` needs a `.env`.
+
+- **Database:** import the app database as usual. `src/tests/testing-db.ts` replaces it with an
+  in-memory one, migrated and reset for each test.
+- **UI:** use the helpers in `src/tests/test-utils.tsx`.
+- Test what users of the code can observe, not how it works inside.
+
+To try a change in the running app, follow the `verify` skill.
