@@ -18,7 +18,7 @@ export RESEND_API_KEY=re_fake_key_for_verify
 pnpm dev
 ```
 
-- Run `pnpm dev` in the background and wait for `Ready in`. Use the URL it prints:
+- Run `pnpm dev` in the background and wait for `ready in`. Use the URL it prints:
   the address differs per branch.
 - Export the two fake values even if a `.env` exists. They take priority over it,
   so no real email goes out.

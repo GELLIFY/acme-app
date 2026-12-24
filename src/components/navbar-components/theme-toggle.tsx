@@ -1,7 +1,5 @@
-"use client";
-
 import { MoonIcon, SunIcon } from "lucide-react";
-import { useTheme } from "next-themes";
+import { useTheme } from "@/components/theme-provider";
 import { Toggle } from "@/components/ui/toggle";
 
 export default function ThemeToggle() {
@@ -12,9 +10,7 @@ export default function ThemeToggle() {
       <Toggle
         aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
         className="group size-8 min-w-8 rounded-full border-none text-muted-foreground shadow-none transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none dark:bg-transparent dark:text-muted-foreground dark:hover:bg-muted dark:hover:text-foreground"
-        onPressedChange={() =>
-          setTheme((prev) => (prev === "dark" ? "light" : "dark"))
-        }
+        onPressedChange={() => setTheme(theme === "dark" ? "light" : "dark")}
         pressed={theme === "dark"}
         variant="outline"
       >

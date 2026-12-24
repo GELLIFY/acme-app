@@ -2,7 +2,7 @@ import ChangeEmailConfirmationEmail from "@/emails/change-email-confirmation-ema
 import DeleteAccountVerificationEmail from "@/emails/delete-account-verification-email";
 import EmailVerificationEmail from "@/emails/email-verification-email";
 import ResetPasswordEmail from "@/emails/reset-password-email";
-import { resend } from "@/libs/resend";
+import { resend } from "@/server/services/resend";
 
 type ResetPasswordEmailParams = {
   user: { email: string };

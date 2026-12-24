@@ -1,3 +1,5 @@
+import { useQuery } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
 import {
   type ColumnDef,
   columnFilteringFeature,
@@ -24,7 +26,6 @@ import {
   TrashIcon,
   UserIcon,
 } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -53,9 +54,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { authClient } from "@/libs/better-auth/auth-client";
-import { ROLES, type Role } from "@/libs/better-auth/permissions";
-import { useScopedI18n } from "@/shared/locales/client";
+import { authClient } from "@/libs/auth-client";
+import { useScopedI18n } from "@/libs/i18n";
+import { sessionQuery } from "@/libs/session";
+import { ROLES, type Role } from "@/shared/permissions";
 
 export const features = tableFeatures({
   columnFilteringFeature,
@@ -127,7 +129,7 @@ export const columns: ColumnDef<typeof features, UserWithRole>[] = [
       const user = row.original;
 
       const router = useRouter();
-      const { data } = authClient.useSession();
+      const { data } = useQuery(sessionQuery);
 
       function handleSetUserRole(newRole: Role) {
         void authClient.admin.setRole(
@@ -141,7 +143,7 @@ export const columns: ColumnDef<typeof features, UserWithRole>[] = [
             },
             onSuccess: () => {
               toast.success("User role changed");
-              router.refresh();
+              void router.invalidate();
             },
           },
         );
@@ -178,7 +180,7 @@ export const columns: ColumnDef<typeof features, UserWithRole>[] = [
 
       const router = useRouter();
       const t = useScopedI18n("common");
-      const { data, refetch } = authClient.useSession();
+      const { data } = useQuery(sessionQuery);
 
       function handleImpersonateUser(userId: string) {
         void authClient.admin.impersonateUser(
@@ -188,8 +190,7 @@ export const columns: ColumnDef<typeof features, UserWithRole>[] = [
               toast.error(error.error.message || "Failed to impersonate");
             },
             onSuccess: () => {
-              void refetch();
-              router.push("/");
+              void router.navigate({ to: "/" });
             },
           },
         );
@@ -204,7 +205,7 @@ export const columns: ColumnDef<typeof features, UserWithRole>[] = [
             },
             onSuccess: () => {
               toast.success("User banned");
-              router.refresh();
+              void router.invalidate();
             },
           },
         );
@@ -219,7 +220,7 @@ export const columns: ColumnDef<typeof features, UserWithRole>[] = [
             },
             onSuccess: () => {
               toast.success("User unbanned");
-              router.refresh();
+              void router.invalidate();
             },
           },
         );
@@ -250,13 +251,10 @@ export const columns: ColumnDef<typeof features, UserWithRole>[] = [
             },
             onSuccess: () => {
               toast.success("User deleted");
-              router.refresh();
+              void router.invalidate();
             },
           },
         );
-      }
-
-      if (data?.session.userId === user.id) {
       }
 
       return (

@@ -1,5 +1,3 @@
-import "server-only";
-
 import { and, desc, eq, ilike } from "drizzle-orm";
 import type * as z from "zod";
 

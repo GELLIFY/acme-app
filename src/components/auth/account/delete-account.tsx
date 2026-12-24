@@ -1,5 +1,3 @@
-"use client";
-
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -25,25 +23,24 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
-import { useTRPC } from "@/libs/trpc/client";
-import { useScopedI18n } from "@/shared/locales/client";
+import { authClient, orThrow } from "@/libs/auth-client";
+import { useScopedI18n } from "@/libs/i18n";
 
 export function DeleteAccount() {
   const [value, setValue] = useState("");
 
   const t = useScopedI18n("account");
 
-  const trpc = useTRPC();
-
-  const deleteUserMutation = useMutation(
-    trpc.user.delete.mutationOptions({
-      onSuccess: async () => {
-        toast.info(
-          "A confirmation email has been sent to your address. Please check your inbox to confirm account deletion.",
-        );
-      },
-    }),
-  );
+  const deleteUserMutation = useMutation({
+    onError: ({ message }) => toast.error(message),
+    mutationFn: () =>
+      orThrow(authClient.deleteUser({ callbackURL: "/sign-in" })),
+    onSuccess: async () => {
+      toast.info(
+        "A confirmation email has been sent to your address. Please check your inbox to confirm account deletion.",
+      );
+    },
+  });
 
   return (
     <Card className="border-destructive">

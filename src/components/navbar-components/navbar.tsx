@@ -1,5 +1,5 @@
+import { Link } from "@tanstack/react-router";
 import { FileTextIcon, ListTodoIcon } from "lucide-react";
-import Link from "next/link";
 import Logo from "@/components/navbar-components/logo";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,22 +19,22 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import type { authClient } from "@/libs/better-auth/auth-client";
-import { getScopedI18n } from "@/shared/locales/server";
+import type { authClient } from "@/libs/auth-client";
+import { useScopedI18n } from "@/libs/i18n";
 import { UserMenu } from "../auth/user-menu";
 import LanguageSelector from "./language-selector";
 import ThemeToggle from "./theme-toggle";
 
 // Navigation links with icons for desktop icon-only navigation
 const navigationLinks = [
-  { href: "/todo", icon: ListTodoIcon, label: "Todos" },
-  { href: "#", icon: FileTextIcon, label: "Documentation" },
-];
+  { to: "/todo", icon: ListTodoIcon, label: "Todos" },
+  { to: ".", icon: FileTextIcon, label: "Documentation" },
+] as const;
 
 type User = typeof authClient.$Infer.Session.user;
 
-export default async function Navbar({ user }: { user?: User }) {
-  const t = await getScopedI18n("common");
+export default function Navbar({ user }: { user?: User }) {
+  const t = useScopedI18n("common");
 
   return (
     <header className="border-b px-4 md:px-6">
@@ -82,13 +82,13 @@ export default async function Navbar({ user }: { user?: User }) {
             <PopoverContent align="start" className="w-36 p-1 md:hidden">
               <NavigationMenu className="max-w-none *:w-full">
                 <NavigationMenuList className="flex-col items-start gap-0 md:gap-2">
-                  {navigationLinks.map((link, _index) => {
+                  {navigationLinks.map((link) => {
                     const Icon = link.icon;
                     return (
                       <NavigationMenuItem className="w-full" key={link.label}>
                         <NavigationMenuLink
                           className="flex-row items-center gap-2 py-1.5"
-                          href={link.href}
+                          render={<Link to={link.to} />}
                         >
                           <Icon
                             aria-hidden="true"
@@ -108,7 +108,7 @@ export default async function Navbar({ user }: { user?: User }) {
             {/* Logo */}
             <Link
               className="text-primary hover:text-primary/90"
-              href="/"
+              to="/"
               aria-label={t("home")}
             >
               <Logo />
@@ -124,7 +124,7 @@ export default async function Navbar({ user }: { user?: User }) {
                           render={
                             <NavigationMenuLink
                               className="flex size-8 items-center justify-center p-1.5"
-                              href={link.href}
+                              render={<Link to={link.to} />}
                             />
                           }
                         >
@@ -159,7 +159,7 @@ export default async function Navbar({ user }: { user?: User }) {
               className="text-sm"
               size="sm"
               variant="ghost"
-              render={<Link href="/sign-in" />}
+              render={<Link to="/sign-in" />}
               nativeButton={false}
             >
               Sign In

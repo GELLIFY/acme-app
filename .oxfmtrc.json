@@ -6,6 +6,7 @@
     ".agents",
     ".claude",
     "src/components/ui",
+    "src/routeTree.gen.ts",
     "src/server/db/migrations"
   ]
 }

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createMiddleware } from "hono/factory";
-import { serverLogger } from "@/libs/logger/pino-logger";
-import { createWideEvent, shouldSample } from "@/shared/helpers/wide-event";
+import { serverLogger } from "@/server/logger";
+import { createWideEvent, shouldSample } from "@/server/wide-event";
 import type { Context } from "../init";
 
 export const withWideEvent = createMiddleware<Context>(async (ctx, next) => {
@@ -18,18 +18,13 @@ export const withWideEvent = createMiddleware<Context>(async (ctx, next) => {
 
   try {
     await next();
-    event.status_code = ctx.res.status;
-  } catch (error) {
-    const e = error as Error;
-    event.status_code = 500;
-    event.error = {
-      message: e.message,
-      stack: e.stack,
-      cause: e.cause,
-      name: e.name,
-    };
-    throw error;
   } finally {
+    event.status_code = ctx.res.status;
+    // Hono turns what a handler throws into a response, and keeps it here
+    if (ctx.error) {
+      const { message, stack, cause, name } = ctx.error;
+      event.error = { message, stack, cause, name };
+    }
     event.duration_ms = Date.now() - startTime;
 
     // Emit the wide event

@@ -1,9 +1,9 @@
 import { describe, expect, expectTypeOf, test } from "bun:test";
 import { OpenAPIHono } from "@hono/zod-openapi";
 import { testClient } from "hono/testing";
-import { expandRoles, type Permissions } from "@/libs/better-auth/permissions";
 import { db } from "@/server/db";
 import { todoTable } from "@/server/db/schema/todos";
+import { expandRoles, type Permissions } from "@/shared/permissions";
 import type { Context } from "../init";
 import { todosRouter } from "./todos-routes";
 
@@ -60,6 +60,18 @@ describe("todos routes", () => {
       expect(json.error.issues[0]!.code).toBe("too_small");
       expect(json.error.issues[0]!.path[0]).toBe("text");
     }
+  });
+
+  test("get /todos filters by completed", async () => {
+    const todo = await createMockTodo();
+
+    const open = await client.todos.$get({ query: { completed: "false" } });
+    const done = await client.todos.$get({ query: { completed: "true" } });
+
+    if (!open.ok || !done.ok) throw new Error("Expected both to succeed");
+    const ids = (await open.json()).map(({ id }) => id);
+    expect(ids).toContain(todo.id);
+    expect(await done.json()).toEqual([]);
   });
 
   test("post /todos creates a todo", async () => {

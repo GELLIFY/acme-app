@@ -2,7 +2,7 @@ import "@/load-env";
 
 import { reset, seed } from "drizzle-seed";
 import { env } from "@/env";
-import { auth } from "@/libs/better-auth/auth";
+import { auth } from "@/server/auth";
 import { db } from ".";
 import { assertLocalDatabase } from "./assert-local-database";
 import { schema } from "./schema";

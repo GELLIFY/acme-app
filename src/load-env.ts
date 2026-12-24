@@ -1,7 +1,6 @@
 import { config } from "dotenv";
 
-// Give CLI tooling (drizzle-kit, bun seed) the env precedence of `next dev`:
-// the shell wins, then .env.local (per branch), then .env (shared secrets).
+// Loads the env files for the server and the command line tools: the shell wins, then .env.local (per branch), then .env (shared secrets).
 //
 // drizzle-kit has already copied .env into process.env by the time this runs,
 // so a value equal to the one in .env counts as coming from that file. Without

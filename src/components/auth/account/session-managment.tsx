@@ -1,8 +1,6 @@
-"use client";
-
+import { useRouter } from "@tanstack/react-router";
 import type { Session } from "better-auth";
 import { LaptopIcon, SmartphoneIcon } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useMemo } from "react";
 import { toast } from "sonner";
 import { UAParser } from "ua-parser-js";
@@ -22,9 +20,9 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
-import { authClient } from "@/libs/better-auth/auth-client";
-import { browserLogger as logger } from "@/libs/logger/browser-logger";
-import { useScopedI18n } from "@/shared/locales/client";
+import { authClient } from "@/libs/auth-client";
+import { browserLogger as logger } from "@/libs/browser-logger";
+import { useScopedI18n } from "@/libs/i18n";
 
 export function SessionManagement({
   sessions,
@@ -57,7 +55,7 @@ export function SessionManagement({
         },
         onSuccess: () => {
           toast.success("Session revoked");
-          router.refresh();
+          void router.invalidate();
         },
       },
     );

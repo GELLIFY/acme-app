@@ -1,7 +1,5 @@
-"use client";
-
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { APIError } from "better-auth";
 import {
   ArrowUpRightIcon,
@@ -10,7 +8,6 @@ import {
   ShieldAlertIcon,
   ShieldCheckIcon,
 } from "lucide-react";
-import Link from "next/link";
 import { type Dispatch, type SetStateAction, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import QRCode from "react-qr-code";
@@ -53,10 +50,10 @@ import {
   InputOTPSlot,
 } from "@/components/ui/input-otp";
 import { Spinner } from "@/components/ui/spinner";
-import { authClient } from "@/libs/better-auth/auth-client";
-import { browserLogger as logger } from "@/libs/logger/browser-logger";
-import { useTRPC } from "@/libs/trpc/client";
-import { useScopedI18n } from "@/shared/locales/client";
+import { authClient } from "@/libs/auth-client";
+import { browserLogger as logger } from "@/libs/browser-logger";
+import { useScopedI18n } from "@/libs/i18n";
+import { useUser } from "@/libs/session";
 import {
   twoFactorSchema,
   verifyTotpSchema,
@@ -79,8 +76,6 @@ function TwoFactorAuthForm({
   const [loading, setLoading] = useState(false);
 
   const t = useScopedI18n("account.security.two_factor");
-  const queryClient = useQueryClient();
-  const trpc = useTRPC();
 
   const form = useForm<z.infer<typeof twoFactorSchema>>({
     resolver: zodResolver(twoFactorSchema),
@@ -106,9 +101,6 @@ function TwoFactorAuthForm({
         },
         onSuccess: () => {
           onSuccessfullyDisabled();
-          void queryClient.invalidateQueries({
-            queryKey: trpc.user.me.queryKey(),
-          });
 
           form.reset();
         },
@@ -179,8 +171,6 @@ function VerifyToptForm({
   const [loading, setLoading] = useState(false);
 
   const t = useScopedI18n("account.security.two_factor");
-  const queryClient = useQueryClient();
-  const trpc = useTRPC();
 
   const form = useForm<z.infer<typeof verifyTotpSchema>>({
     resolver: zodResolver(verifyTotpSchema),
@@ -206,9 +196,6 @@ function VerifyToptForm({
             toast.error(error.error.message || "Failed to verify code");
           },
           onSuccess: () => {
-            void queryClient.invalidateQueries({
-              queryKey: trpc.user.me.queryKey(),
-            });
             setSuccessfullyEnabled(true);
           },
         },
@@ -310,9 +297,7 @@ export function TwoFactor() {
     }
   };
 
-  const trpc = useTRPC();
-
-  const { data: user } = useQuery(trpc.user.me.queryOptions());
+  const user = useUser();
 
   return (
     <Card>
@@ -345,7 +330,7 @@ export function TwoFactor() {
         </Empty>
       </CardContent>
       <CardFooter className="border-t text-muted-foreground text-sm justify-between gap-4">
-        <Link href="#" className="[display:ruby] gap-2 items-center">
+        <Link to="." className="[display:ruby] gap-2 items-center">
           {t("info")} <ArrowUpRightIcon className="size-4" />
         </Link>
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>

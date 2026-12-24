@@ -12,6 +12,34 @@ Use exactly that address, because sign-in refuses any other. It writes `DATABASE
 `pnpm check` runs lint, typecheck, tests and build with fake env values. For some of them:
 `scripts/check.sh lint test`. `pnpm build` alone ignores type errors.
 
+`pnpm build` makes one build for every environment: it needs no variables, and the server checks
+them when it starts. `pnpm start` runs it.
+
+## Parts
+
+One process serves everything. Hono answers `/api`, and the rest are the pages Vite built.
+
+| Folder                                                  | Runs in     | Can import                                            |
+| ------------------------------------------------------- | ----------- | ----------------------------------------------------- |
+| `src/server`, `src/emails`, `src/env.ts`                | the server  | itself, `src/shared`                                  |
+| `src/shared`                                            | both        | itself                                                |
+| `src/routes`, `src/components`, `src/hooks`, `src/libs` | the browser | itself, `src/shared`, server types with `import type` |
+
+Lint reports an import that crosses these lines, and the build fails if server code still ends up
+in the browser, through any chain of imports (`scripts/vite/import-boundaries.ts`).
+
+- **Pages:** a file in `src/routes` is a page. `routeTree.gen.ts` is generated, but commit it.
+- **Calling the API:** `src/libs/api-client.ts` has the types of the REST routes, so a renamed
+  field is a type error in the browser code.
+- **Packages:** the build bundles everything, server included, so packages go in
+  `devDependencies`. Only pino is in `dependencies`: the production image installs those. A package
+  with native code can't be bundled: add it there and to `external` in `vite.config.ts`.
+
+## Deploying
+
+- **Container:** the `Dockerfile`, on any platform.
+- **Vercel:** `vercel.json` and `api/index.js`. Delete both if you don't use it.
+
 ## Worktrees and cloud sessions
 
 Several worktrees can run at once. When a Claude session starts, a hook installs the

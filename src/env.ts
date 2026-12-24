@@ -1,10 +1,10 @@
-import { createEnv } from "@t3-oss/env-nextjs";
+import { createEnv } from "@t3-oss/env-core";
 import * as z from "zod";
 
 export const env = createEnv({
   /**
-   * Specify your server-side environment variables schema here. This way you can ensure the app
-   * isn't built with invalid env vars.
+   * Specify your environment variables schema here. The server checks it when it starts, and the
+   * build doesn't need it. The browser can't import this file.
    */
   server: {
     DATABASE_URL: z.string().min(1, "url is required"),
@@ -29,21 +29,8 @@ export const env = createEnv({
     OTEL_TRACES_SAMPLER_ARG: z.string().default("0.05"),
   },
 
-  /**
-   * Specify your client-side environment variables schema here. This way you can ensure the app
-   * isn't built with invalid env vars. To expose them to the client, prefix them with
-   * `NEXT_PUBLIC_`.
-   */
-  client: {},
-
-  /**
-   * For Next.js >= 13.4.4, you only need to destructure client variables
-   */
-  experimental__runtimeEnv: {},
-  /**
-   * Run `build` or `dev` with `SKIP_ENV_VALIDATION` to skip env validation. This is especially
-   * useful for Docker builds.
-   */
+  runtimeEnv: process.env,
+  /** For commands that load the server code without running it, such as `auth:generate`. */
   skipValidation:
     !!process.env.SKIP_ENV_VALIDATION || process.env.NODE_ENV === "test",
   /**

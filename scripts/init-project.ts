@@ -47,6 +47,7 @@ const files = git(
   "*.tsx",
   "*.md",
   "*.json",
+  "*.html",
   ".github/CODEOWNERS",
   ":!.agents",
   ":!src/server/db/migrations",

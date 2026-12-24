@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { testClient } from "hono/testing";
-import { auth } from "@/libs/better-auth/auth";
-import { expandRoles } from "@/libs/better-auth/permissions";
+import { auth } from "@/server/auth";
+import { db } from "@/server/db";
+import { user } from "@/server/db/schema/auth-schema";
+import { expandRoles } from "@/shared/permissions";
 import { requestWithCookies } from "../../../../tests/http";
 import type { Context } from "../init";
 import { withAuth } from "./auth";
@@ -55,6 +58,22 @@ describe("withAuth middleware", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
       userId: session.userId,
+      permissions: expandRoles("user"),
+    });
+  });
+
+  test("a user without a role gets the permissions of a normal user", async () => {
+    const session = await signUp();
+    await db
+      .update(user)
+      .set({ role: null })
+      .where(eq(user.id, session.userId));
+
+    const res = await createProtectedApp().request(
+      requestWithCookies("/secure", session.cookies),
+    );
+
+    expect(await res.json()).toMatchObject({
       permissions: expandRoles("user"),
     });
   });

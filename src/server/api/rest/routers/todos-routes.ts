@@ -85,6 +85,7 @@ export const todosRouter = createRouter()
 
       // Get todos
       const result = await getTodos(db, filters, userId);
+      ctx.get("wideEvent").todos = { todo_count: result.length };
 
       return ctx.json(result, 200);
     },
@@ -224,6 +225,7 @@ export const todosRouter = createRouter()
       const body = c.req.valid("json");
 
       const result = await createTodo(db, { ...body }, userId);
+      c.get("wideEvent").todo = { todo_id: result.id };
 
       return c.json(result, 201);
     },

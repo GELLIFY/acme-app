@@ -1,14 +1,19 @@
 import { z } from "@hono/zod-openapi"; // Extended Zod instance
 
 export const getTodosSchema = z.object({
-  text: z.string().nullable().optional().openapi({
+  text: z.string().optional().openapi({
     description: "Filter todo by text",
     example: "todo",
   }),
-  completed: z.boolean().nullable().optional().openapi({
-    description: "To show completed todo.",
-    example: true,
-  }),
+  // A query string only holds text
+  completed: z
+    .enum(["true", "false"])
+    .transform((value) => value === "true")
+    .optional()
+    .openapi({
+      description: "To show completed todo.",
+      example: "true",
+    }),
 });
 
 export const getTodoByIdSchema = z.object({

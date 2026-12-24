@@ -15,10 +15,10 @@ const url = `http://${hostName(branch)}:${port}`;
 upsertEnvLocal({ BETTER_AUTH_URL: url });
 console.log(`[dev] ${url}`);
 
-const child = spawn("next", ["dev"], {
+const child = spawn("vite", [], {
   stdio: "inherit",
   // bun has already loaded .env into process.env, and that wins over .env.local
-  // in `next dev`. So the URL has to be set here too, or the first run on a
+  // in src/load-env.ts. So the URL has to be set here too, or the first run on a
   // branch rejects every sign-in with "Invalid origin".
   env: { ...process.env, PORT: String(port), BETTER_AUTH_URL: url },
 });

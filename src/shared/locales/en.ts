@@ -209,6 +209,7 @@ export default {
   common: {
     home: "Home",
     open_menu: "Open menu",
+    not_found: "This page does not exist",
   },
 
   admin: {
