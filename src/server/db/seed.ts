@@ -1,6 +1,6 @@
 import "@/load-env";
 
-import { reset, seed } from "drizzle-seed";
+import { reset } from "drizzle-seed";
 import { env } from "@/env";
 import { auth } from "@/libs/better-auth/auth";
 import { db } from ".";
@@ -35,15 +35,15 @@ async function main() {
     password: hash,
   });
 
-  await seed(db, { todo_table: todoTable }).refine((f) => ({
-    todo_table: {
-      columns: {
-        text: f.loremIpsum(),
-        userId: f.default({ defaultValue: createdUser.id }),
-      },
-      count: 5,
-    },
-  }));
+  // Plain insert, so the database generates the ids: drizzle-seed fills uuid columns
+  // with values that aren't valid UUIDs, and the API validators reject them
+  await db.insert(todoTable).values([
+    { userId: createdUser.id, text: "Read the docs", completed: true },
+    { userId: createdUser.id, text: "Run the app locally", completed: true },
+    { userId: createdUser.id, text: "Complete a todo" },
+    { userId: createdUser.id, text: "Delete a todo" },
+    { userId: createdUser.id, text: "Build the first feature" },
+  ]);
 
   await db.$client.end();
 }
