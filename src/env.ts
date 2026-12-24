@@ -21,9 +21,6 @@ export const env = createEnv({
     OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: z
       .string()
       .default("http://localhost:4318/v1/logs"),
-    OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: z
-      .string()
-      .default("http://localhost:4318/v1/metrics"),
     OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: z
       .string()
       .default("http://localhost:4318/v1/traces"),

@@ -41,7 +41,7 @@ export async function proxy(request: NextRequest) {
     newUrl.search
   }`;
 
-  // 1. Not authenticated
+  // Not authenticated
   if (!sessionCookie && !PUBLIC_ROUTES.includes(newUrl.pathname)) {
     const url = new URL("/sign-in", request.url);
 
@@ -52,11 +52,6 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  // 2. If authenticated, proceed with other checks
-  if (sessionCookie) {
-  }
-
-  // If all checks pass, return the original or updated response
   return response;
 }
 

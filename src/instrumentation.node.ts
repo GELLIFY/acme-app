@@ -9,10 +9,7 @@ import {
   ATTR_SERVICE_VERSION,
 } from "@opentelemetry/semantic-conventions";
 import { env } from "@/env";
-import { initializeLogsExporter } from "@/libs/logger/log-exporter";
 import { ATTR_DEPLOYMENT_ENVIRONMENT_NAME } from "@/shared/constants/semantic-conventions";
-
-initializeLogsExporter();
 
 // The exporter, sampler and propagators come from the standard OTEL_* variables,
 // so any OpenTelemetry backend works without code changes.
@@ -26,7 +23,7 @@ const sdk = new NodeSDK({
     }),
   ),
   resourceDetectors: [envDetector],
-  // Logs already have their own exporter, initialized above
+  // Logs are exported by pino, see src/libs/logger/pino-logger.ts
   logRecordProcessors: [],
 });
 
