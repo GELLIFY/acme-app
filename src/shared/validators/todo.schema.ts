@@ -1,5 +1,4 @@
 import { z } from "@hono/zod-openapi"; // Extended Zod instance
-import { parseAsBoolean, parseAsString } from "nuqs/server";
 
 export const getTodosSchema = z.object({
   text: z.string().nullable().optional().openapi({
@@ -65,9 +64,3 @@ export const updateTodoSchema = z.object({
     example: true,
   }),
 });
-
-// Search params filter schema
-export const todoFilterParamsSchema = {
-  text: parseAsString,
-  completed: parseAsBoolean,
-};

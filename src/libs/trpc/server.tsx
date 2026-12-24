@@ -5,7 +5,7 @@ import { createTRPCOptionsProxy } from "@trpc/tanstack-react-query";
 import { headers } from "next/headers";
 import { cache } from "react";
 import { createTRPCContext } from "@/server/api/trpc/init";
-import { appRouter, createCaller } from "@/server/api/trpc/routers/_app";
+import { appRouter } from "@/server/api/trpc/routers/_app";
 import { makeQueryClient } from "./query-client";
 
 /**
@@ -30,8 +30,6 @@ export const trpc = createTRPCOptionsProxy({
   router: appRouter,
   queryClient: getQueryClient,
 });
-
-export const caller = createCaller(createContext);
 
 export function HydrateClient(props: { children: React.ReactNode }) {
   const queryClient = getQueryClient();

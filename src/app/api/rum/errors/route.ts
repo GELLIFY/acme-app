@@ -1,6 +1,6 @@
 import { SpanStatusCode, trace } from "@opentelemetry/api";
 import { type NextRequest, NextResponse } from "next/server";
-import { logger } from "@/libs/logger/logger";
+import { serverLogger } from "@/libs/logger/pino-logger";
 import { browserErrorReportSchema } from "@/shared/validators/telemetry.schema";
 
 export async function POST(request: NextRequest) {
@@ -53,7 +53,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true });
   } catch (error) {
     // Log errors from the logging endpoint itself
-    logger.error("Failed to process browser error", error as Error);
+    serverLogger.error("Failed to process browser error", error as Error);
     return NextResponse.json(
       { error: "Failed to process browser error" },
       { status: 500 },

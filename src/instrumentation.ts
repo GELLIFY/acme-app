@@ -1,6 +1,5 @@
 import { ATTR_SERVICE_VERSION } from "@opentelemetry/semantic-conventions";
 import { registerOTel } from "@vercel/otel";
-import { initializeLogsExporter } from "@/libs/logger/log-exporter";
 import { ATTR_DEPLOYMENT_ENVIRONMENT_NAME } from "@/shared/constants/semantic-conventions";
 
 /**
@@ -21,8 +20,4 @@ export async function register() {
       [ATTR_SERVICE_VERSION]: process.env.npm_package_version ?? "1.0.0",
     },
   });
-
-  if (process.env.NEXT_RUNTIME === "nodejs") {
-    initializeLogsExporter();
-  }
 }

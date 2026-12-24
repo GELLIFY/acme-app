@@ -1,10 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { initializeLogsExporter } from "@/libs/logger/log-exporter";
-import { logger } from "@/libs/logger/logger";
+import { serverLogger } from "@/libs/logger/pino-logger";
 import { browserLogsSchema } from "@/shared/validators/telemetry.schema";
-
-// Initialize the OTLP exporter when this route is first hit
-initializeLogsExporter();
 
 export async function POST(request: NextRequest) {
   try {
@@ -54,27 +50,27 @@ export async function POST(request: NextRequest) {
       // Use our server-side logger to forward the log
       switch (level) {
         case "debug":
-          logger.debug(message, enrichedContext);
+          serverLogger.debug(message, enrichedContext);
           break;
         case "info":
-          logger.info(message, enrichedContext);
+          serverLogger.info(message, enrichedContext);
           break;
         case "warn":
-          logger.warn(message, enrichedContext);
+          serverLogger.warn(message, enrichedContext);
           break;
         case "error": {
-          logger.error(message, err, enrichedContext);
+          serverLogger.error(message, err, enrichedContext);
           break;
         }
         default:
-          logger.info(message, enrichedContext);
+          serverLogger.info(message, enrichedContext);
       }
     }
 
     return NextResponse.json({ success: true, processed: logs.length });
   } catch (error) {
     // Log errors from the logging endpoint itself
-    logger.error("Failed to process browser logs", error as Error);
+    serverLogger.error("Failed to process browser logs", error as Error);
     return NextResponse.json(
       { error: "Failed to process browser logs" },
       { status: 500 },
