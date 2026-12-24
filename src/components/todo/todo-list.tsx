@@ -25,53 +25,10 @@ export function TodoList() {
   const { data, refetch } = useSuspenseQuery(
     trpc.todo.get.queryOptions({ ...filter }),
   );
-  const [visibleIds, setVisibleIds] = useState<Record<string, boolean>>({});
   const [exitingIds, setExitingIds] = useState<Record<string, boolean>>({});
   const deleteTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>(
     {},
   );
-
-  useEffect(() => {
-    const nextIds = data.map((todo) => todo.id);
-
-    setVisibleIds((current) => {
-      const nextVisibleIds = { ...current };
-      let hasChanges = false;
-
-      for (const id of Object.keys(nextVisibleIds)) {
-        if (!nextIds.includes(id)) {
-          delete nextVisibleIds[id];
-          hasChanges = true;
-        }
-      }
-
-      for (const id of nextIds) {
-        if (nextVisibleIds[id] !== undefined) continue;
-        nextVisibleIds[id] = false;
-        hasChanges = true;
-      }
-
-      return hasChanges ? nextVisibleIds : current;
-    });
-
-    const frame = requestAnimationFrame(() => {
-      setVisibleIds((current) => {
-        const nextVisibleIds = { ...current };
-        let hasChanges = false;
-
-        for (const id of nextIds) {
-          if (!nextVisibleIds[id]) {
-            nextVisibleIds[id] = true;
-            hasChanges = true;
-          }
-        }
-
-        return hasChanges ? nextVisibleIds : current;
-      });
-    });
-
-    return () => cancelAnimationFrame(frame);
-  }, [data]);
 
   useEffect(() => {
     return () => {
@@ -129,7 +86,6 @@ export function TodoList() {
             delete nextExitingIds[variables.id];
             return nextExitingIds;
           });
-          delete deleteTimers.current[variables.id];
         }
       },
     }),
@@ -141,6 +97,7 @@ export function TodoList() {
     setExitingIds((current) => ({ ...current, [id]: true }));
 
     deleteTimers.current[id] = setTimeout(() => {
+      delete deleteTimers.current[id];
       deleteMutation.mutate({ id });
     }, 180);
   };
@@ -154,9 +111,7 @@ export function TodoList() {
             className={`overflow-hidden rounded-md border transition-[opacity,transform,max-height,margin,padding] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none ${
               exitingIds[todo.id]
                 ? "max-h-0 translate-y-2 opacity-0 py-0"
-                : visibleIds[todo.id]
-                  ? "max-h-16 translate-y-0 opacity-100"
-                  : "max-h-16 translate-y-2 opacity-0"
+                : "max-h-16 translate-y-0 opacity-100 starting:translate-y-2 starting:opacity-0"
             }`}
           >
             <div className="flex items-center justify-between p-2">

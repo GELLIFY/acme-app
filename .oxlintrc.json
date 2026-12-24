@@ -34,18 +34,14 @@
         "styles": { "zod": { "namespace": true } }
       }
     ],
-    "unicorn/no-array-for-each": "warn",
+    "unicorn/no-array-for-each": "error",
     "unicorn/prefer-array-flat-map": "error",
     "react/exhaustive-deps": "off",
-    // React Compiler rules, new here: make them errors once the code is clean
-    "react/purity": "warn",
-    "react/refs": "warn",
-    "react/set-state-in-effect": "warn",
     "jsx-a11y/click-events-have-key-events": "off",
     "jsx-a11y/no-autofocus": ["error", { "ignoreNonDOM": true }],
     "shadcn/no-inline-styles": "error",
     "shadcn/no-unknown-classes": "error",
-    "shadcn/no-raw-colors": "warn"
+    "shadcn/no-raw-colors": "error"
   },
   "overrides": [
     {

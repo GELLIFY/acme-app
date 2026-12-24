@@ -90,7 +90,7 @@ export const columns: ColumnDef<typeof features, UserWithRole>[] = [
             <span className="mt-0.5 text-xs text-muted-foreground flex items-center gap-2">
               {user.email}
               {user.emailVerified && (
-                <BadgeCheck className="size-3.5 text-green-600" />
+                <BadgeCheck className="size-3.5 text-primary" />
               )}
             </span>
           </div>
