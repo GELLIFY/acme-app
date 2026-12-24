@@ -89,7 +89,7 @@ export function createWideEvent(requestId: string): LogContext {
     trace_id: traceCtx.traceId,
     span_id: traceCtx.spanId,
     timestamp: new Date().toISOString(),
-    environment: process.env.VERCEL_TARGET_ENV || env.NODE_ENV,
+    environment: env.APP_ENV || env.NODE_ENV,
     duration_ms: 0, // real value at the end of the request
   };
 }

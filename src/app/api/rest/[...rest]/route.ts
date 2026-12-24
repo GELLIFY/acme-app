@@ -1,4 +1,3 @@
-import { handle } from "@hono/vercel";
 import { OpenAPIHono } from "@hono/zod-openapi";
 
 import type { Context } from "@/server/api/rest/init";
@@ -8,8 +7,10 @@ const app = new OpenAPIHono<Context>().basePath("/api/rest");
 
 app.route("/", routers);
 
-export const GET = handle(app);
-export const POST = handle(app);
-export const DELETE = handle(app);
-export const PATCH = handle(app);
-export const PUT = handle(app);
+const handler = (request: Request) => app.fetch(request);
+
+export const GET = handler;
+export const POST = handler;
+export const DELETE = handler;
+export const PATCH = handler;
+export const PUT = handler;
