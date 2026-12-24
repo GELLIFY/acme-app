@@ -8,7 +8,7 @@ import {
 import pino, { type LoggerOptions } from "pino";
 import { env } from "@/env";
 import { ATTR_DEPLOYMENT_ENVIRONMENT_NAME } from "@/shared/constants/semantic-conventions";
-import "pino-opentelemetry-transport"; // important for vercel build
+import "pino-opentelemetry-transport"; // makes the standalone build include it
 import type { LogContext } from "./logger";
 
 const environment = env.NODE_ENV;
@@ -36,7 +36,7 @@ const createPinoConfig = (): LoggerOptions => ({
                   [ATTR_SERVICE_VERSION]:
                     process.env.npm_package_version ?? "1.0.0",
                   [ATTR_DEPLOYMENT_ENVIRONMENT_NAME]:
-                    process.env.VERCEL_TARGET_ENV || environment,
+                    env.APP_ENV || environment,
                 },
               },
             },

@@ -29,6 +29,7 @@ coveragePathIgnorePatterns = [
   "src/shared/infrastructure/**",
   "src/tests/**",
   "src/instrumentation.ts",
+  "src/instrumentation.node.ts",
   "src/instrumentation-client.ts",
   "src/proxy.ts",
   "*.config.*",

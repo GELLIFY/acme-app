@@ -1,8 +1,3 @@
-import { ATTR_SERVICE_VERSION } from "@opentelemetry/semantic-conventions";
-import { registerOTel } from "@vercel/otel";
-import { initializeLogsExporter } from "@/libs/logger/log-exporter";
-import { ATTR_DEPLOYMENT_ENVIRONMENT_NAME } from "@/shared/constants/semantic-conventions";
-
 /**
  * Registers application instrumentation.
  *
@@ -11,18 +6,8 @@ import { ATTR_DEPLOYMENT_ENVIRONMENT_NAME } from "@/shared/constants/semantic-co
  * Call this early in your application's lifecycle.
  */
 export async function register() {
-  registerOTel({
-    serviceName: process.env.npm_package_name ?? "acme-app",
-    attributes: {
-      // By default, @vercel/otel configures relevant Vercel attributes based on the environment
-      // Any additional attributes will be merged with the default attributes.
-      [ATTR_DEPLOYMENT_ENVIRONMENT_NAME]:
-        process.env.VERCEL_TARGET_ENV || "production",
-      [ATTR_SERVICE_VERSION]: process.env.npm_package_version ?? "1.0.0",
-    },
-  });
-
+  // The OpenTelemetry Node SDK doesn't run on the edge runtime
   if (process.env.NEXT_RUNTIME === "nodejs") {
-    initializeLogsExporter();
+    await import("./instrumentation.node");
   }
 }

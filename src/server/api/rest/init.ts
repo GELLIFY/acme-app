@@ -3,9 +3,9 @@ import { Scalar } from "@scalar/hono-api-reference";
 import { cors } from "hono/cors";
 import { type RequestIdVariables, requestId } from "hono/request-id";
 import { secureHeaders } from "hono/secure-headers";
+import { env } from "@/env";
 import type { Permissions } from "@/libs/better-auth/permissions";
 import type { db } from "@/server/db";
-import { getBaseUrl } from "@/shared/helpers/get-url";
 import { routers } from "./routers/_app";
 
 export type Context = {
@@ -36,7 +36,7 @@ const app = new OpenAPIHono<Context>()
     },
     servers: [
       {
-        url: `${getBaseUrl()}/api/rest/`,
+        url: `${env.BETTER_AUTH_URL}/api/rest/`,
         description: "Production API",
       },
     ],
