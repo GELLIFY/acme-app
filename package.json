@@ -3,10 +3,6 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": {
-    "node": "24.24.0"
-  },
-  "packageManager": "pnpm@12.30.1",
   "scripts": {
     "build": "next build",
     "clean": "git clean -xdf node_modules .next",
@@ -21,9 +17,9 @@
     "dev": "bun scripts/dev.ts",
     "email:dev": "email dev --dir=src/emails --port=3001",
     "ui:add": "pnpm dlx shadcn@latest add",
-    "format": "biome format --write .",
-    "lint": "biome check .",
-    "lint:fix": "biome check --write .",
+    "format": "oxfmt",
+    "lint": "SKIP_ENV_VALIDATION=1 next typegen && oxlint && oxfmt --check",
+    "lint:fix": "SKIP_ENV_VALIDATION=1 next typegen && oxlint --fix && oxfmt",
     "typecheck": "SKIP_ENV_VALIDATION=1 next typegen && tsc --noEmit",
     "test": "bun test",
     "check": "bash scripts/check.sh",
@@ -95,9 +91,9 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.12",
     "@electric-sql/pglite": "0.6.4",
     "@happy-dom/global-registrator": "21.0.4",
+    "@shadcn/lint": "0.2.5",
     "@tailwindcss/postcss": "4.3.5",
     "@testing-library/dom": "10.4.2",
     "@testing-library/jest-dom": "8.0.0",
@@ -110,8 +106,15 @@
     "@types/react-dom": "19.3.0",
     "babel-plugin-react-compiler": "1.0.0",
     "drizzle-kit": "0.31.11",
+    "oxfmt": "0.84.0",
+    "oxlint": "1.99.0",
+    "oxlint-tsgolint": "7.1.2000",
     "postcss": "8.5.35",
     "react-email": "6.11.21",
     "typescript": "7.1.2"
-  }
+  },
+  "engines": {
+    "node": "24.24.0"
+  },
+  "packageManager": "pnpm@12.30.1"
 }

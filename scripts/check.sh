@@ -45,12 +45,12 @@ run() {
   if pnpm run "$1" >"$logs/$1" 2>&1; then touch "$logs/$1.ok"; fi
 }
 
-# Typecheck and build both write to .next, so they take turns. The rest runs
+# Lint, typecheck and build all write to .next, so they take turns. The tests run
 # at the same time.
 next_checks=()
 for name in "$@"; do
   case "$name" in
-    typecheck | build) next_checks+=("$name") ;;
+    lint | typecheck | build) next_checks+=("$name") ;;
     *) run "$name" & ;;
   esac
 done

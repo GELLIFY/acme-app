@@ -63,7 +63,9 @@ function run([command = "", ...args]: string[], dbUrl: string): boolean {
     env: { ...process.env, DATABASE_URL: dbUrl },
   });
   if (result.error) {
-    console.error(`[provision] could not run ${command}: ${result.error.message}`);
+    console.error(
+      `[provision] could not run ${command}: ${result.error.message}`,
+    );
   }
   return result.status === 0;
 }

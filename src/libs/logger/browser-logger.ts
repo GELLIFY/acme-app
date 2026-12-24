@@ -113,7 +113,7 @@ class BrowserLogger {
           }),
         );
       } else {
-        fetch("/api/logs", {
+        void fetch("/api/logs", {
           method: "POST",
           body: JSON.stringify(payload),
           headers: { "Content-Type": "application/json" },

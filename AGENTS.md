@@ -35,9 +35,12 @@ who uses it, and add your own rules below as you need them.
 
 - Planning, TDD and code review: the `mattpocock-skills` plugin, if it is available.
 - UI and libraries: `.agents/skills/`. Update with `pnpm dlx skills update -p`, not by hand.
+
 <!-- intent-skills:start -->
+
 - tRPC and TanStack: run `pnpm dlx @tanstack/intent@0.5.7 list` for guides that match the
   installed version, then `load <package>#<skill>`.
+
 <!-- intent-skills:end -->
 
 <!-- BEGIN:nextjs-agent-rules -->

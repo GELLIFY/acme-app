@@ -53,7 +53,7 @@ export function OrganizationLogo({
       browserLogger.error(error.message, error);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({
+      void queryClient.invalidateQueries({
         queryKey: trpc.organization.active.queryKey(),
       });
     },
@@ -91,7 +91,7 @@ export function OrganizationLogo({
               accept="image/*"
               ref={fileInputRef}
               type="file"
-              style={{ display: "none" }}
+              className="hidden"
               multiple={false}
               disabled={!canUpdateOrganization}
               onChange={async (e) => {

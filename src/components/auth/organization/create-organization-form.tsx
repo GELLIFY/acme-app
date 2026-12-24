@@ -85,7 +85,7 @@ export function CreateOrganizationForm() {
     },
     onSuccess: () => {
       // invalidate organization list query
-      queryClient.invalidateQueries({
+      void queryClient.invalidateQueries({
         queryKey: trpc.organization.list.queryKey(),
       });
 

@@ -4,14 +4,14 @@
 preload = [
   "./src/tests/happydom.ts",
   "./src/tests/testing-db.ts",
-  "./src/tests/testing-library.ts"
+  "./src/tests/testing-library.ts",
 ]
 
 # always enable coverage
 coverage = true
 
-coverageReporter = ["text", "lcov"]  # default ["text"]
-coverageDir = "coverage"  # default "coverage"
+coverageReporter = ["text", "lcov"] # default ["text"]
+coverageDir = "coverage" # default "coverage"
 
 # to require 90% line-level and function-level coverage
 #coverageThreshold = 0.9

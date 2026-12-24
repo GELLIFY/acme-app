@@ -90,7 +90,7 @@ export const columns: ColumnDef<typeof features, UserWithRole>[] = [
             <span className="mt-0.5 text-xs text-muted-foreground flex items-center gap-2">
               {user.email}
               {user.emailVerified && (
-                <BadgeCheck className="size-3.5 text-green-600" />
+                <BadgeCheck className="size-3.5 text-primary" />
               )}
             </span>
           </div>
@@ -129,7 +129,7 @@ export const columns: ColumnDef<typeof features, UserWithRole>[] = [
       const { data } = authClient.useSession();
 
       function handleSetUserRole(newRole: Role) {
-        authClient.admin.setRole(
+        void authClient.admin.setRole(
           {
             userId: user.id,
             role: newRole, // required
@@ -179,14 +179,14 @@ export const columns: ColumnDef<typeof features, UserWithRole>[] = [
       const { data, refetch } = authClient.useSession();
 
       function handleImpersonateUser(userId: string) {
-        authClient.admin.impersonateUser(
+        void authClient.admin.impersonateUser(
           { userId },
           {
             onError: (error) => {
               toast.error(error.error.message || "Failed to impersonate");
             },
             onSuccess: () => {
-              refetch();
+              void refetch();
               router.push("/");
             },
           },
@@ -194,7 +194,7 @@ export const columns: ColumnDef<typeof features, UserWithRole>[] = [
       }
 
       function handleBanUser(userId: string) {
-        authClient.admin.banUser(
+        void authClient.admin.banUser(
           { userId },
           {
             onError: (error) => {
@@ -209,7 +209,7 @@ export const columns: ColumnDef<typeof features, UserWithRole>[] = [
       }
 
       function handleUnbanUser(userId: string) {
-        authClient.admin.unbanUser(
+        void authClient.admin.unbanUser(
           { userId },
           {
             onError: (error) => {
@@ -224,7 +224,7 @@ export const columns: ColumnDef<typeof features, UserWithRole>[] = [
       }
 
       function handleRevokeSessions(userId: string) {
-        authClient.admin.revokeUserSessions(
+        void authClient.admin.revokeUserSessions(
           { userId },
           {
             onError: (error) => {
@@ -240,7 +240,7 @@ export const columns: ColumnDef<typeof features, UserWithRole>[] = [
       }
 
       function handleRemoveUser(userId: string) {
-        authClient.admin.removeUser(
+        void authClient.admin.removeUser(
           { userId },
           {
             onError: (error) => {
@@ -319,7 +319,7 @@ export const columns: ColumnDef<typeof features, UserWithRole>[] = [
                       <AlertDialogCancel>Cancel</AlertDialogCancel>
                       <AlertDialogAction
                         onClick={() => handleRemoveUser(user.id)}
-                        className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                        className="bg-destructive hover:bg-destructive/90"
                       >
                         Delete
                       </AlertDialogAction>

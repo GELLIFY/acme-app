@@ -21,7 +21,7 @@ export function reportErrorStackTrace(error: Error, _info?: ErrorInfo): void {
       });
       navigator.sendBeacon("/api/rum/errors", blob);
     } else {
-      fetch("/api/rum/errors", {
+      void fetch("/api/rum/errors", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

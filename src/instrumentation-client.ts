@@ -5,7 +5,8 @@ import { reportErrorStackTrace } from "@/shared/helpers/report-error-stack-trace
 window.onerror = (message, source, lineno, colno, error) => {
   const err = error || new Error(message as string);
   reportErrorStackTrace(err);
-  browserLogger.error(`Unhandled error: ${message}`, err, {
+  const text = typeof message === "string" ? message : message.type;
+  browserLogger.error(`Unhandled error: ${text}`, err, {
     source: "window.onerror",
     sourceFile: source,
     line: lineno,

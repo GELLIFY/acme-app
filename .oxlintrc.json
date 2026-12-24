@@ -1,0 +1,58 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "react", "nextjs", "jsx-a11y"],
+  "jsPlugins": ["@shadcn/lint"],
+  "categories": { "correctness": "error" },
+  "options": { "typeAware": true },
+  "ignorePatterns": [
+    ".agents",
+    ".claude",
+    "src/components/ui",
+    "src/server/db/migrations"
+  ],
+  "rules": {
+    // On by default in Biome, but not in Oxlint
+    "eqeqeq": ["error", "always", { "null": "ignore" }],
+    "no-fallthrough": "error",
+    "no-redeclare": "error",
+    "no-var": "error",
+    "array-callback-return": "error",
+    "typescript/ban-ts-comment": "error",
+    "typescript/prefer-optional-chain": "error",
+    "react/button-has-type": "error",
+    "react/jsx-no-target-blank": "error",
+    "react/jsx-no-useless-fragment": "error",
+    "react/rules-of-hooks": "error",
+
+    "typescript/no-explicit-any": "error",
+    "prefer-const": "error",
+    "prefer-template": "error",
+    "unicorn/import-style": [
+      "error",
+      {
+        "extendDefaultStyles": false,
+        "styles": { "zod": { "namespace": true } }
+      }
+    ],
+    "unicorn/no-array-for-each": "error",
+    "unicorn/prefer-array-flat-map": "error",
+    "react/exhaustive-deps": "off",
+    "jsx-a11y/click-events-have-key-events": "off",
+    "jsx-a11y/no-autofocus": ["error", { "ignoreNonDOM": true }],
+    "shadcn/no-inline-styles": "error",
+    "shadcn/no-unknown-classes": "error",
+    "shadcn/no-raw-colors": "error"
+  },
+  "overrides": [
+    {
+      // TanStack Table renders `cell` and `header` as components, so hooks work there
+      "files": ["src/components/**/columns.tsx"],
+      "rules": { "react/rules-of-hooks": "off" }
+    },
+    {
+      // Email clients don't get the app's theme
+      "files": ["src/emails/**"],
+      "rules": { "shadcn/no-raw-colors": "off" }
+    }
+  ]
+}

@@ -19,22 +19,24 @@ function fail(message: string): never {
 const project = parseArgs(process.argv.slice(2));
 if (typeof project === "string") fail(project);
 
-if (/GELLIFY\/acme-app(\.git)?$/i.test(git("remote", "-v").split(/\s+/)[1] ?? "")) {
+if (
+  /GELLIFY\/acme-app(\.git)?$/i.test(git("remote", "-v").split(/\s+/)[1] ?? "")
+) {
   fail("This is the template itself. Run it in a repo created from it.");
 }
 if (git("status", "--porcelain")) {
   fail("Commit your changes first, so you can review and undo this one.");
 }
 
-function biome(...args: string[]): boolean {
+function oxfmt(...args: string[]): boolean {
   try {
-    execFileSync("pnpm", ["exec", "biome", ...args], { stdio: "inherit" });
+    execFileSync("pnpm", ["exec", "oxfmt", ...args], { stdio: "inherit" });
     return true;
   } catch {
     return false;
   }
 }
-if (!biome("--version")) fail("Run `pnpm install` first.");
+if (!oxfmt("--version")) fail("Run `pnpm install` first.");
 
 // Applied migrations must not change, and the guide describes the template
 const files = git(
@@ -60,7 +62,7 @@ for (const file of files.filter(Boolean)) {
 }
 
 // A longer or shorter name can change where lines wrap
-if (!biome("check", "--write", ".")) {
+if (!oxfmt()) {
   fail("Formatting failed. Undo with `git restore .`, then try again.");
 }
 

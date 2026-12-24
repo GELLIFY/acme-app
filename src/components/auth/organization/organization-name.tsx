@@ -57,7 +57,7 @@ export function OrganizationName({
       browserLogger.error(error.message, error);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({
+      void queryClient.invalidateQueries({
         queryKey: trpc.organization.active.queryKey(),
       });
     },

@@ -2,12 +2,14 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useTRPC } from "@/libs/trpc/client";
 import { useScopedI18n } from "@/shared/locales/client";
 
 export default function Home() {
   const t = useScopedI18n("home");
+  const [year] = useState(() => new Date().getFullYear());
 
   const trpc = useTRPC();
   const trpcHealthCheck = useQuery(trpc.health.queryOptions());
@@ -39,7 +41,7 @@ export default function Home() {
           <div className="flex flex-col gap-2">
             <div className="flex items-center gap-2">
               <div
-                className={`h-2 w-2 rounded-full ${trpcHealthCheck.data ? "bg-green-500" : "bg-red-500"}`}
+                className={`h-2 w-2 rounded-full ${trpcHealthCheck.data ? "bg-primary" : "bg-destructive"}`}
               />
               <span className="text-sm text-muted-foreground">
                 tRPC{" "}
@@ -52,7 +54,7 @@ export default function Home() {
             </div>
             <div className="flex items-center gap-2">
               <div
-                className={`h-2 w-2 rounded-full ${restHealthQuery.data ? "bg-green-500" : "bg-red-500"}`}
+                className={`h-2 w-2 rounded-full ${restHealthQuery.data ? "bg-primary" : "bg-destructive"}`}
               />
               <span className="text-sm text-muted-foreground">
                 REST{" "}
@@ -65,7 +67,7 @@ export default function Home() {
             </div>
             <div className="flex items-center gap-2">
               <div
-                className={`h-2 w-2 rounded-full ${routeHealthQuery.data ? "bg-green-500" : "bg-red-500"}`}
+                className={`h-2 w-2 rounded-full ${routeHealthQuery.data ? "bg-primary" : "bg-destructive"}`}
               />
               <span className="text-sm text-muted-foreground">
                 Route handlers{" "}
@@ -114,7 +116,7 @@ export default function Home() {
       <footer className="py-6 md:py-8">
         <div className="flex flex-col items-center justify-center gap-4 text-center md:gap-6">
           <p className="text-sm text-muted-foreground">
-            &copy; {new Date().getFullYear()} GELLIFY. All rights reserved.
+            &copy; {year} GELLIFY. All rights reserved.
           </p>
         </div>
       </footer>

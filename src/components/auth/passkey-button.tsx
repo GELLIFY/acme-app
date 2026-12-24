@@ -28,11 +28,11 @@ export function PasskeyButton() {
         await PublicKeyCredential.isConditionalMediationAvailable();
       if (!supported || !isActive) return;
 
-      authClient.signIn.passkey(
+      void authClient.signIn.passkey(
         { autoFill: true },
         {
           onSuccess() {
-            refetch();
+            void refetch();
             router.push("/");
           },
         },
@@ -53,7 +53,7 @@ export function PasskeyButton() {
       onClick={() =>
         authClient.signIn.passkey(undefined, {
           onSuccess() {
-            refetch();
+            void refetch();
             router.push("/");
           },
         })

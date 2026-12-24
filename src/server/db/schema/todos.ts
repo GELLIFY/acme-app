@@ -7,7 +7,10 @@ import { user } from "./auth-schema";
 export const todoTable = createTable(
   "todo_table",
   (d) => ({
-    id: d.uuid("id").default(sql`pg_catalog.gen_random_uuid()`).primaryKey(),
+    id: d
+      .uuid("id")
+      .default(sql`pg_catalog.gen_random_uuid()`)
+      .primaryKey(),
     ...timestamps,
 
     userId: d
