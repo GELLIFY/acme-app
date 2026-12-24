@@ -1,7 +1,12 @@
 // Runs before the first paint, so the page never flashes in the wrong theme.
 // Keep it in step with src/components/theme-provider.tsx.
 (() => {
-  const theme = localStorage.getItem("theme") ?? "system";
+  let theme = "system";
+  try {
+    theme = localStorage.getItem("theme") ?? theme;
+  } catch {
+    // The browser blocks storage
+  }
   const dark =
     theme === "dark" ||
     (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);

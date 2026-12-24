@@ -64,9 +64,10 @@ export function UserAvatar() {
               className="hidden"
               multiple={false}
               onChange={async (e) => {
-                const file = e.target.files?.[0] ?? null;
-                const image = file ? await convertImageToBase64(file) : "";
-                updateUserMutation.mutate(image);
+                const file = e.target.files?.[0];
+                // Some browsers clear the choice when the picker is cancelled
+                if (!file) return;
+                updateUserMutation.mutate(await convertImageToBase64(file));
               }}
             />
           </Avatar>

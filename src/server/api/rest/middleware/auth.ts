@@ -3,7 +3,7 @@ import type { Context as HonoContext } from "hono";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 import { auth } from "@/server/auth";
-import { expandRoles, ROLES, type Role } from "@/shared/permissions";
+import { expandRoles } from "@/shared/permissions";
 import type { Context } from "../init";
 
 function addUserToEvent(
@@ -41,9 +41,7 @@ export const withAuth = createMiddleware<Context>(async (c, next) => {
 
     // Set session on context
     c.set("userId", session.user.id);
-    // Better Auth treats a user without a role as a normal user
-    const role = (session.user.role ?? ROLES.USER) as Role;
-    c.set("permissions", expandRoles(role));
+    c.set("permissions", expandRoles(session.user.role));
     addUserToEvent(c, { id: session.user.id, role: session.user.role });
     return await next();
   }

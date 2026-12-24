@@ -1,5 +1,6 @@
 import { createContext, use, useEffect, useState } from "react";
 import type en from "@/shared/locales/en";
+import { storage } from "./storage";
 
 /**
  * Translations, with keys and parameters checked against `src/shared/locales/en.ts`.
@@ -97,14 +98,14 @@ export function detectLocale(): Locale {
   const { pathname, search, hash } = window.location;
   const [, first = "", ...rest] = pathname.split("/");
   if (isLocale(first)) {
-    localStorage.setItem(STORAGE_KEY, first);
+    storage.set(STORAGE_KEY, first);
     // One leading slash only: "//host" would be another site
     const path = `/${rest.filter(Boolean).join("/")}`;
     window.history.replaceState(null, "", path + search + hash);
     return first;
   }
 
-  const stored = localStorage.getItem(STORAGE_KEY);
+  const stored = storage.get(STORAGE_KEY);
   if (isLocale(stored)) return stored;
 
   for (const language of navigator.languages) {
@@ -135,7 +136,7 @@ export function I18nProvider({
 
   const changeLocale = async (locale: Locale) => {
     const messages = await loadMessages(locale);
-    localStorage.setItem(STORAGE_KEY, locale);
+    storage.set(STORAGE_KEY, locale);
     setCurrent({ locale, messages });
   };
 

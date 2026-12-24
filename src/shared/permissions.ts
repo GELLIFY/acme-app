@@ -50,15 +50,32 @@ export type Permissions = {
     : never;
 };
 
-export function expandRoles(role: Role): Permissions {
-  switch (role) {
-    case ROLES.ADMIN:
-      return adminRole.statements;
-    case ROLES.USER:
-      return userRole.statements;
-    default:
-      return {};
+const statementsByRole: Record<string, Permissions> = {
+  [ROLES.ADMIN]: adminRole.statements,
+  [ROLES.USER]: userRole.statements,
+};
+
+/**
+ * The permissions of a user. Like Better Auth, it takes several roles separated by
+ * commas, and treats a user without a role as a normal user.
+ */
+export function expandRoles(roles: string | null | undefined): Permissions {
+  const merged: Record<string, readonly string[]> = {};
+  for (const role of (roles || ROLES.USER).split(",")) {
+    for (const [resource, actions] of Object.entries(
+      statementsByRole[role.trim()] ?? {},
+    )) {
+      merged[resource] = [
+        ...new Set([...(merged[resource] ?? []), ...actions]),
+      ];
+    }
   }
+  return merged as Permissions;
+}
+
+/** Whether to show the admin pages. The API checks the permission again. */
+export function canManageUsers(roles: string | null | undefined) {
+  return expandRoles(roles).user?.includes("list") ?? false;
 }
 
 export function formatPermissions(permissions: Permissions) {

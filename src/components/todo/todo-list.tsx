@@ -19,7 +19,7 @@ export function TodoList({ filter }: { filter: TodoFilter }) {
 
   const queryClient = useQueryClient();
   const { queryKey } = todosQuery(filter);
-  const { data, refetch } = useSuspenseQuery(todosQuery(filter));
+  const { data } = useSuspenseQuery(todosQuery(filter));
   const [exitingIds, setExitingIds] = useState<Record<string, boolean>>({});
   const deleteTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>(
     {},
@@ -36,8 +36,9 @@ export function TodoList({ filter }: { filter: TodoFilter }) {
   const toggleMutation = useMutation({
     mutationFn: ({ id, ...json }: { id: string; completed: boolean }) =>
       parseResponse(api.todos[":id"].$patch({ param: { id }, json })),
+    // Every filter, because the todo can be in more than one
     onSuccess: () => {
-      void refetch();
+      void queryClient.invalidateQueries({ queryKey: ["todos"] });
     },
     onError: ({ message }) => {
       toast.error(message);
@@ -60,8 +61,9 @@ export function TodoList({ filter }: { filter: TodoFilter }) {
 
       return { previousData };
     },
+    // Every filter, because the todo can be in more than one
     onSuccess: () => {
-      void refetch();
+      void queryClient.invalidateQueries({ queryKey: ["todos"] });
     },
     onError: ({ message }, _variables, context) => {
       if (context?.previousData) {

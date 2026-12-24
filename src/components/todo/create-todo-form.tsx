@@ -70,9 +70,7 @@ export function CreateTodoForm({ filter }: { filter: TodoFilter }) {
     },
     onSettled: () => {
       // Always refetch after error or success to ensure we have the latest data
-      void queryClient.invalidateQueries({
-        queryKey,
-      });
+      void queryClient.invalidateQueries({ queryKey: ["todos"] });
 
       form.reset();
     },

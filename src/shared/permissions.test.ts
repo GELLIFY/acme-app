@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { adminRole, ROLES, userRole } from "@/shared/permissions";
-import { expandRoles } from "./permissions";
+import { canManageUsers, expandRoles } from "./permissions";
 
 describe("expandRoles", () => {
   it("returns admin permissions for ADMIN role", () => {
@@ -14,7 +14,7 @@ describe("expandRoles", () => {
   });
 
   it("returns empty object for unknown role", () => {
-    const result = expandRoles("unknown" as typeof ROLES.ADMIN);
+    const result = expandRoles("unknown");
     expect(result).toEqual({});
   });
 
@@ -37,5 +37,23 @@ describe("expandRoles", () => {
     // Admin should have at least the same permissions as user, but potentially more
     // This test verifies they are different objects (not the same reference)
     expect(adminPermissions).not.toBe(userPermissions);
+  });
+
+  it("merges the permissions of several roles", () => {
+    const merged = expandRoles("user,admin");
+
+    expect(merged.user).toEqual(expandRoles(ROLES.ADMIN).user);
+    expect(merged.todo).toEqual(expandRoles(ROLES.USER).todo);
+  });
+});
+
+describe("canManageUsers", () => {
+  it("is true only with the admin role among the user's roles", () => {
+    expect(["admin", "admin,user", "user", null].map(canManageUsers)).toEqual([
+      true,
+      true,
+      false,
+      false,
+    ]);
   });
 });

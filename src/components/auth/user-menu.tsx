@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { authClient } from "@/libs/auth-client";
+import { canManageUsers } from "@/shared/permissions";
 
 type User = typeof authClient.$Infer.Session.user;
 
@@ -59,7 +60,7 @@ export function UserMenu({ user }: { user: User }) {
         <DropdownMenuSeparator />
 
         <DropdownMenuGroup>
-          {user.role === "admin" && (
+          {canManageUsers(user.role) && (
             <DropdownMenuItem
               render={
                 <Link to="/admin">

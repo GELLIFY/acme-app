@@ -1,4 +1,5 @@
 import { createContext, use, useEffect, useState } from "react";
+import { storage } from "@/libs/storage";
 
 const THEMES = ["light", "dark", "system"] as const;
 type Theme = (typeof THEMES)[number];
@@ -6,7 +7,7 @@ type Theme = (typeof THEMES)[number];
 const STORAGE_KEY = "theme";
 
 function storedTheme(): Theme {
-  const stored = localStorage.getItem(STORAGE_KEY);
+  const stored = storage.get(STORAGE_KEY);
   return THEMES.find((theme) => theme === stored) ?? "system";
 }
 
@@ -44,7 +45,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const setTheme = (next: Theme) => {
-    localStorage.setItem(STORAGE_KEY, next);
+    storage.set(STORAGE_KEY, next);
     setThemeState(next);
   };
 

@@ -4,12 +4,12 @@ import { CreateUserDialog } from "@/components/auth/admin/create-user-dialog";
 import { DataTable } from "@/components/auth/admin/data-table";
 import { Filters } from "@/components/auth/admin/filters";
 import { authClient, orThrow } from "@/libs/auth-client";
-import { ROLES } from "@/shared/permissions";
+import { canManageUsers } from "@/shared/permissions";
 
 export const Route = createFileRoute("/_app/_authed/admin")({
   validateSearch: z.object({ query: z.coerce.string().optional() }),
   beforeLoad: ({ context: { session } }) => {
-    if (session.user.role !== ROLES.ADMIN) throw redirect({ to: "/" });
+    if (!canManageUsers(session.user.role)) throw redirect({ to: "/" });
   },
   loaderDeps: ({ search: { query } }) => ({ query }),
   loader: async ({ deps: { query } }) => {
