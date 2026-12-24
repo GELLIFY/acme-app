@@ -20,6 +20,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import type { authClient } from "@/libs/better-auth/auth-client";
+import { getScopedI18n } from "@/shared/locales/server";
 import { UserMenu } from "../auth/user-menu";
 import LanguageSelector from "./language-selector";
 import ThemeToggle from "./theme-toggle";
@@ -32,7 +33,9 @@ const navigationLinks = [
 
 type User = typeof authClient.$Infer.Session.user;
 
-export default function Navbar({ user }: { user?: User }) {
+export default async function Navbar({ user }: { user?: User }) {
+  const t = await getScopedI18n("common");
+
   return (
     <header className="border-b px-4 md:px-6">
       <div className="flex h-16 items-center justify-between gap-4">
@@ -46,6 +49,7 @@ export default function Navbar({ user }: { user?: User }) {
                   className="group size-8 md:hidden"
                   size="icon"
                   variant="ghost"
+                  aria-label={t("open_menu")}
                 />
               }
             >
@@ -102,7 +106,11 @@ export default function Navbar({ user }: { user?: User }) {
           </Popover>
           <div className="flex items-center gap-6">
             {/* Logo */}
-            <Link className="text-primary hover:text-primary/90" href="/">
+            <Link
+              className="text-primary hover:text-primary/90"
+              href="/"
+              aria-label={t("home")}
+            >
               <Logo />
             </Link>
             {/* Desktop navigation - icon only */}

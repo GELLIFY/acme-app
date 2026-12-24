@@ -159,6 +159,7 @@ export default {
       },
 
       delete: {
+        open_btn: "Delete API key",
         title: "Are you absolutely sure?",
         description:
           "This action cannot be undone. This will permanently delete your API key.",
@@ -204,6 +205,15 @@ export default {
   "account.delete.confirm_type": "Type 'DELETE' to confirm.",
   "account.delete.confirm_cancel": "Cancel",
   "account.delete.confirm_continue": "Continue",
+
+  common: {
+    home: "Home",
+    open_menu: "Open menu",
+  },
+
+  admin: {
+    stop_impersonating: "Stop impersonating",
+  },
 
   organization: {
     menu: "Organization",
@@ -257,6 +267,8 @@ export default {
       members: "{count} members",
     },
     switcher: {
+      settings: "Organization settings",
+      account_settings: "Account settings",
       title: "Active organization",
       description:
         "Switch the active organization used by scoped organization APIs.",

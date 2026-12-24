@@ -13,11 +13,15 @@ export default function Home() {
 
   const trpc = useTRPC();
   const trpcHealthCheck = useQuery(trpc.health.queryOptions());
+  // This one reports a failure in the body of a successful response
+  const isTrpcHealthy =
+    trpcHealthCheck.isSuccess && trpcHealthCheck.data.status === "ok";
 
   const restHealthQuery = useQuery({
     queryKey: ["rest-health"],
     queryFn: async () => {
       const res = await fetch("/api/rest/health");
+      if (!res.ok) throw new Error(`Health check failed: ${res.status}`);
       return (await res.json()) as { status: "ok" | "error" };
     },
   });
@@ -26,6 +30,7 @@ export default function Home() {
     queryKey: ["route-health"],
     queryFn: async () => {
       const res = await fetch("/api/health");
+      if (!res.ok) throw new Error(`Health check failed: ${res.status}`);
       return (await res.json()) as { status: "ok" | "error" };
     },
   });
@@ -41,39 +46,39 @@ export default function Home() {
           <div className="flex flex-col gap-2">
             <div className="flex items-center gap-2">
               <div
-                className={`h-2 w-2 rounded-full ${trpcHealthCheck.data ? "bg-primary" : "bg-destructive"}`}
+                className={`h-2 w-2 rounded-full ${isTrpcHealthy ? "bg-primary" : "bg-destructive"}`}
               />
               <span className="text-sm text-muted-foreground">
                 tRPC{" "}
                 {trpcHealthCheck.isLoading
                   ? "Checking..."
-                  : trpcHealthCheck.data
+                  : isTrpcHealthy
                     ? "Connected"
                     : "Disconnected"}
               </span>
             </div>
             <div className="flex items-center gap-2">
               <div
-                className={`h-2 w-2 rounded-full ${restHealthQuery.data ? "bg-primary" : "bg-destructive"}`}
+                className={`h-2 w-2 rounded-full ${restHealthQuery.isSuccess ? "bg-primary" : "bg-destructive"}`}
               />
               <span className="text-sm text-muted-foreground">
                 REST{" "}
                 {restHealthQuery.isLoading
                   ? "Checking..."
-                  : restHealthQuery.data
+                  : restHealthQuery.isSuccess
                     ? "Connected"
                     : "Disconnected"}
               </span>
             </div>
             <div className="flex items-center gap-2">
               <div
-                className={`h-2 w-2 rounded-full ${routeHealthQuery.data ? "bg-primary" : "bg-destructive"}`}
+                className={`h-2 w-2 rounded-full ${routeHealthQuery.isSuccess ? "bg-primary" : "bg-destructive"}`}
               />
               <span className="text-sm text-muted-foreground">
                 Route handlers{" "}
                 {routeHealthQuery.isLoading
                   ? "Checking..."
-                  : routeHealthQuery.data
+                  : routeHealthQuery.isSuccess
                     ? "Connected"
                     : "Disconnected"}
               </span>

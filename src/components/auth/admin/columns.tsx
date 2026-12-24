@@ -55,6 +55,7 @@ import {
 } from "@/components/ui/select";
 import { authClient } from "@/libs/better-auth/auth-client";
 import { ROLES, type Role } from "@/libs/better-auth/permissions";
+import { useScopedI18n } from "@/shared/locales/client";
 
 export const features = tableFeatures({
   columnFilteringFeature,
@@ -176,6 +177,7 @@ export const columns: ColumnDef<typeof features, UserWithRole>[] = [
       const user = row.original;
 
       const router = useRouter();
+      const t = useScopedI18n("common");
       const { data, refetch } = authClient.useSession();
 
       function handleImpersonateUser(userId: string) {
@@ -261,7 +263,7 @@ export const columns: ColumnDef<typeof features, UserWithRole>[] = [
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
-              <Button variant="ghost" size="icon">
+              <Button variant="ghost" size="icon" aria-label={t("open_menu")}>
                 <MoreHorizontal />
               </Button>
             }

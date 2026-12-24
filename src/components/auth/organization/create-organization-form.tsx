@@ -153,6 +153,7 @@ export function CreateOrganizationForm() {
                   {imagePreview && (
                     <Button
                       size="icon-sm"
+                      aria-label={t("logo.remove")}
                       variant="outline"
                       onClick={() => {
                         form.resetField("logo");

@@ -1,5 +1,10 @@
 import { type RenderOptions, render } from "@testing-library/react";
 import { ThemeProvider } from "next-themes";
+import {
+  AppRouterContext,
+  type AppRouterInstance,
+} from "next/dist/shared/lib/app-router-context.shared-runtime";
+import { PathParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import type React from "react";
 import type { ReactElement } from "react";
@@ -32,23 +37,42 @@ import { I18nProviderClient } from "@/shared/locales/client";
 //   );
 // };
 
+// `useCurrentLocale` reads the locale from the route params
+const routeParams = { locale: "it" };
+
+// `useRouter` throws without a router
+const noop = () => {};
+const router: AppRouterInstance = {
+  bfcacheId: "",
+  back: noop,
+  forward: noop,
+  refresh: noop,
+  push: noop,
+  replace: noop,
+  prefetch: noop,
+};
+
 const AllTheProviders = ({ children }: { children: React.ReactNode }) => {
   return (
-    <TRPCReactProvider>
-      <I18nProviderClient locale="it">
-        <NuqsTestingAdapter>
-          <ThemeProvider
-            attribute="class"
-            defaultTheme="system"
-            enableSystem
-            disableTransitionOnChange
-          >
-            {children}
-            <Toaster />
-          </ThemeProvider>
-        </NuqsTestingAdapter>
-      </I18nProviderClient>
-    </TRPCReactProvider>
+    <AppRouterContext value={router}>
+      <PathParamsContext value={routeParams}>
+        <TRPCReactProvider>
+          <I18nProviderClient locale="it">
+            <NuqsTestingAdapter>
+              <ThemeProvider
+                attribute="class"
+                defaultTheme="system"
+                enableSystem
+                disableTransitionOnChange
+              >
+                {children}
+                <Toaster />
+              </ThemeProvider>
+            </NuqsTestingAdapter>
+          </I18nProviderClient>
+        </TRPCReactProvider>
+      </PathParamsContext>
+    </AppRouterContext>
   );
 };
 
