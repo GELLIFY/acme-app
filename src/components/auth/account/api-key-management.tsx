@@ -317,6 +317,7 @@ export function ApiKeyManagement({ apiKeys }: { apiKeys: ApiKey[] }) {
                       <Button
                         variant="destructive"
                         size="icon"
+                        aria-label={t("delete.open_btn")}
                         className="text-muted hover:bg-destructive"
                       >
                         <TrashIcon />

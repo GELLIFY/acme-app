@@ -4,9 +4,11 @@ import { UserXIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/libs/better-auth/auth-client";
+import { useScopedI18n } from "@/shared/locales/client";
 
 export function ImpersonationIndicator() {
   const router = useRouter();
+  const t = useScopedI18n("admin");
   const { data: session, refetch } = authClient.useSession();
 
   if (session?.session.impersonatedBy == null) return null;
@@ -24,6 +26,7 @@ export function ImpersonationIndicator() {
         }
         variant="destructive"
         size="icon"
+        aria-label={t("stop_impersonating")}
       >
         <UserXIcon className="size-4" />
       </Button>

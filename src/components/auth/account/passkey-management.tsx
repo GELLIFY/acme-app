@@ -6,7 +6,7 @@ import { APIError } from "better-auth";
 import { ArrowUpRightIcon, FingerprintIcon, TrashIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import * as z from "zod";
@@ -58,18 +58,28 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { authClient } from "@/libs/better-auth/auth-client";
 import { browserLogger as logger } from "@/libs/logger/browser-logger";
-import { useScopedI18n } from "@/shared/locales/client";
+import { useCurrentLocale, useScopedI18n } from "@/shared/locales/client";
 
 const passkeySchema = z.object({
   name: z.string().min(1),
   authenticatorAttachment: z.enum(["platform", "cross-platform"]).optional(),
 });
 
+const subscribeToNothing = () => () => {};
+
 export function PasskeyManagement({ passkeys }: { passkeys: Passkey[] }) {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const t = useScopedI18n("account.security.passkey");
+  const locale = useCurrentLocale();
+  // The server does not know the user's time zone: start with UTC, then switch
+  // to the browser's own after hydration
+  const timeZone = useSyncExternalStore(
+    subscribeToNothing,
+    () => undefined,
+    () => "UTC",
+  );
   const router = useRouter();
 
   const form = useForm<z.infer<typeof passkeySchema>>({
@@ -147,7 +157,16 @@ export function PasskeyManagement({ passkeys }: { passkeys: Passkey[] }) {
                 <ItemTitle>{passkey.name}</ItemTitle>
                 <ItemDescription>
                   {t("created", {
-                    value: new Date(passkey.createdAt).toLocaleDateString(),
+                    value: new Date(passkey.createdAt).toLocaleDateString(
+                      locale,
+                      {
+                        // Spelled out, so the server and every browser render the same text
+                        day: "2-digit",
+                        month: "2-digit",
+                        year: "numeric",
+                        timeZone,
+                      },
+                    ),
                   })}
                 </ItemDescription>
               </ItemContent>
@@ -155,7 +174,11 @@ export function PasskeyManagement({ passkeys }: { passkeys: Passkey[] }) {
                 <AlertDialog>
                   <AlertDialogTrigger
                     render={
-                      <Button variant="destructive" size="icon">
+                      <Button
+                        variant="destructive"
+                        size="icon"
+                        aria-label={t("delete_confirm")}
+                      >
                         <TrashIcon />
                       </Button>
                     }

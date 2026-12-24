@@ -165,6 +165,7 @@ export default {
       },
 
       delete: {
+        open_btn: "Elimina chiave API",
         title: "Sei assolutamente sicuro?",
         description:
           "Questa azione non può essere annullata. Questo eliminerà definitivamente la tua chiave API.",
@@ -211,6 +212,15 @@ export default {
   "account.delete.confirm_type": "Digita 'DELETE' per confermare.",
   "account.delete.confirm_cancel": "Annulla",
   "account.delete.confirm_continue": "Continua",
+
+  common: {
+    home: "Home",
+    open_menu: "Apri menu",
+  },
+
+  admin: {
+    stop_impersonating: "Termina impersonificazione",
+  },
 
   organization: {
     menu: "Organizzazione",
@@ -264,6 +274,8 @@ export default {
       members: "{count} membri",
     },
     switcher: {
+      settings: "Impostazioni organizzazione",
+      account_settings: "Impostazioni account",
       title: "Organization attiva",
       description:
         "Cambia la organization attiva usata dalle API organization-scoped.",

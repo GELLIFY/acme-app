@@ -200,6 +200,7 @@ export function OrganizationSwitcher({
                     <Button
                       variant="ghost"
                       size="icon-xs"
+                      aria-label={t("switcher.settings")}
                       nativeButton={false}
                       render={
                         <Link href="/organization">
@@ -277,6 +278,7 @@ export function OrganizationSwitcher({
                   <Button
                     variant="ghost"
                     size="icon-xs"
+                    aria-label={t("switcher.account_settings")}
                     nativeButton={false}
                     render={
                       <Link href="/account">
