@@ -29,4 +29,4 @@ COPY package.json ./
 USER node
 EXPOSE 3000
 
-CMD ["node", "--enable-source-maps", "dist/server/index.js"]
+CMD ["node", "dist/server/index.js"]

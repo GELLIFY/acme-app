@@ -24,7 +24,7 @@
     "test": "bun test",
     "check": "bash scripts/check.sh",
     "init:project": "bun scripts/init-project.ts",
-    "start": "NODE_ENV=production node --enable-source-maps dist/server/index.js"
+    "start": "NODE_ENV=production node dist/server/index.js"
   },
   "dependencies": {
     "pino": "10.4.0",
