@@ -26,7 +26,6 @@ coveragePathIgnorePatterns = [
   "src/emails/**",
   "src/server/db/**",
   "src/shared/locales/**",
-  "src/shared/infrastructure/**",
   "src/tests/**",
   "src/instrumentation.ts",
   "src/instrumentation-client.ts",

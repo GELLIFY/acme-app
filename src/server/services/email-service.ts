@@ -3,7 +3,6 @@ import DeleteAccountVerificationEmail from "@/emails/delete-account-verification
 import EmailVerificationEmail from "@/emails/email-verification-email";
 import OrganizationInvitationEmail from "@/emails/organization-invitation-email";
 import ResetPasswordEmail from "@/emails/reset-password-email";
-import { logger } from "@/libs/logger/logger";
 import { resend } from "@/libs/resend";
 
 type ResetPasswordEmailParams = {
@@ -15,8 +14,6 @@ export const sendResetPasswordEmail = async ({
   user,
   url,
 }: ResetPasswordEmailParams) => {
-  logger.debug(`Click the link to reset your password: ${url}`);
-
   return await resend.emails.send({
     from: "Acme <noreply@acme.gellify.dev>",
     to: user.email,
@@ -39,8 +36,6 @@ export const sendChangeEmailConfirmationEmail = async ({
   url,
   user,
 }: ChangeEmailConfirmationParams) => {
-  logger.debug(`Click the link to approve email change: ${url}`);
-
   await resend.emails.send({
     from: "Acme <noreply@acme.gellify.dev>",
     to: user.email,
@@ -62,8 +57,6 @@ export const sendEmailVerificationEmail = async ({
   url,
   user,
 }: EmailVerificationEmailParams) => {
-  logger.debug(`Click the link to verify your email: ${url}`);
-
   await resend.emails.send({
     from: "Acme <noreply@acme.gellify.dev>",
     to: user.email,
@@ -84,8 +77,6 @@ export const sendDeleteAccountVerificationEmail = async ({
   user,
   url,
 }: DeleteAccountVerificationParams) => {
-  logger.debug(`Click the link to delete the account: ${url}`);
-
   await resend.emails.send({
     from: "Acme <noreply@acme.gellify.dev>",
     to: user.email,
@@ -112,8 +103,6 @@ export const sendOrganizationInvitationEmail = async ({
   invitedByEmail,
   teamName,
 }: OrganizationInvitationEmailParams) => {
-  logger.debug(`Click the link to accept invitation: ${inviteLink}`);
-
   await resend.emails.send({
     from: "Acme <noreply@acme.gellify.dev>",
     to: email,

@@ -9,7 +9,8 @@ import pino, { type LoggerOptions } from "pino";
 import { env } from "@/env";
 import { ATTR_DEPLOYMENT_ENVIRONMENT_NAME } from "@/shared/constants/semantic-conventions";
 import "pino-opentelemetry-transport"; // important for vercel build
-import type { LogContext } from "./logger";
+
+type LogContext = Record<string, unknown>;
 
 const environment = env.NODE_ENV;
 
