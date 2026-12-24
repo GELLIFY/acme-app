@@ -1,7 +1,6 @@
 import ChangeEmailConfirmationEmail from "@/emails/change-email-confirmation-email";
 import DeleteAccountVerificationEmail from "@/emails/delete-account-verification-email";
 import EmailVerificationEmail from "@/emails/email-verification-email";
-import OrganizationInvitationEmail from "@/emails/organization-invitation-email";
 import ResetPasswordEmail from "@/emails/reset-password-email";
 import { resend } from "@/libs/resend";
 
@@ -84,34 +83,6 @@ export const sendDeleteAccountVerificationEmail = async ({
     react: DeleteAccountVerificationEmail({
       user,
       url,
-    }),
-  });
-};
-
-type OrganizationInvitationEmailParams = {
-  email: string;
-  invitedByUsername: string;
-  invitedByEmail: string;
-  teamName: string;
-  inviteLink: string;
-};
-
-export const sendOrganizationInvitationEmail = async ({
-  inviteLink,
-  email,
-  invitedByUsername,
-  invitedByEmail,
-  teamName,
-}: OrganizationInvitationEmailParams) => {
-  await resend.emails.send({
-    from: "Acme <noreply@acme.gellify.dev>",
-    to: email,
-    subject: `You're invited to join ${teamName} on Acme`,
-    react: OrganizationInvitationEmail({
-      inviteLink,
-      invitedByUsername,
-      invitedByEmail,
-      teamName,
     }),
   });
 };
