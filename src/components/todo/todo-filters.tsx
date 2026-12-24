@@ -20,7 +20,7 @@ export function TodoFilters({
         <Checkbox
           checked={filter.completed ?? false}
           onCheckedChange={(completed) =>
-            onFilterChange({ ...filter, completed })
+            onFilterChange({ ...filter, completed: completed || undefined })
           }
           id={id}
         />

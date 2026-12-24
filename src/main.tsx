@@ -6,7 +6,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { detectLocale, I18nProvider, loadMessages } from "./libs/i18n";
 import { queryClient } from "./libs/query-client";
-import { sessionQuery } from "./libs/session";
+import { sessionQuery, whenUserChanges } from "./libs/session";
 import { routeTree } from "./routeTree.gen";
 
 // Every page needs the session: ask for it while the rest is still loading
@@ -20,7 +20,11 @@ const router = createRouter({
   routeTree,
   defaultPreload: "intent",
   scrollRestoration: true,
+  // A page's data goes when the user leaves it. Together with the line below, the next
+  // person to sign in here never sees it.
+  defaultGcTime: 0,
 });
+whenUserChanges(() => router.clearCache());
 
 declare module "@tanstack/react-router" {
   interface Register {

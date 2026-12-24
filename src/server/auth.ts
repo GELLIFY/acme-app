@@ -24,6 +24,11 @@ export const auth = betterAuth({
       joins: true,
     },
   },
+  rateLimit: {
+    // Every page asks for it, and it only reads. Behind a proxy that hides the
+    // visitor's address, all users together would share one limit.
+    customRules: { "/get-session": false },
+  },
   database: drizzleAdapter(db, {
     provider: "pg",
     schema,

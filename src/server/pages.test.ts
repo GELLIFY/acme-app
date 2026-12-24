@@ -8,7 +8,8 @@ describe("pages", () => {
     const { headers } = await pages.request("/");
 
     const onVercel =
-      vercel.headers.find(({ source }) => source === "/(.*)")?.headers ?? [];
+      vercel.headers.find(({ source }) => source === "/((?!api/).*)")
+        ?.headers ?? [];
     expect(onVercel.map(({ key }) => key)).toContain("content-security-policy");
     for (const { key, value } of onVercel) {
       expect(headers.get(key)).toBe(value);

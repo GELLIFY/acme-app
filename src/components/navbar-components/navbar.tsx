@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { FileTextIcon, ListTodoIcon } from "lucide-react";
+import { useState } from "react";
 import Logo from "@/components/navbar-components/logo";
 import { Button } from "@/components/ui/button";
 import {
@@ -35,6 +36,7 @@ type User = typeof authClient.$Infer.Session.user;
 
 export default function Navbar({ user }: { user?: User }) {
   const t = useScopedI18n("common");
+  const [menuOpen, setMenuOpen] = useState(false);
 
   return (
     <header className="border-b px-4 md:px-6">
@@ -42,7 +44,7 @@ export default function Navbar({ user }: { user?: User }) {
         {/* Left side */}
         <div className="flex flex-1 items-center gap-2">
           {/* Mobile menu trigger */}
-          <Popover>
+          <Popover open={menuOpen} onOpenChange={setMenuOpen}>
             <PopoverTrigger
               render={
                 <Button
@@ -88,6 +90,7 @@ export default function Navbar({ user }: { user?: User }) {
                       <NavigationMenuItem className="w-full" key={link.label}>
                         <NavigationMenuLink
                           className="flex-row items-center gap-2 py-1.5"
+                          onClick={() => setMenuOpen(false)}
                           render={<Link to={link.to} />}
                         >
                           <Icon

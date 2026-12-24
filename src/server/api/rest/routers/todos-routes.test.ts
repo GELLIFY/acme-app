@@ -1,5 +1,6 @@
 import { describe, expect, expectTypeOf, test } from "bun:test";
 import { OpenAPIHono } from "@hono/zod-openapi";
+import { eq } from "drizzle-orm";
 import { testClient } from "hono/testing";
 import { db } from "@/server/db";
 import { todoTable } from "@/server/db/schema/todos";
@@ -64,14 +65,18 @@ describe("todos routes", () => {
 
   test("get /todos filters by completed", async () => {
     const todo = await createMockTodo();
+    const doneTodo = await createMockTodo();
+    await db
+      .update(todoTable)
+      .set({ completed: true })
+      .where(eq(todoTable.id, doneTodo.id));
 
     const open = await client.todos.$get({ query: { completed: "false" } });
     const done = await client.todos.$get({ query: { completed: "true" } });
 
     if (!open.ok || !done.ok) throw new Error("Expected both to succeed");
-    const ids = (await open.json()).map(({ id }) => id);
-    expect(ids).toContain(todo.id);
-    expect(await done.json()).toEqual([]);
+    expect((await open.json()).map(({ id }) => id)).toEqual([todo.id]);
+    expect((await done.json()).map(({ id }) => id)).toEqual([doneTodo.id]);
   });
 
   test("post /todos creates a todo", async () => {

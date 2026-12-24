@@ -13,9 +13,7 @@ export const queryClient = new QueryClient({
       retry: 2,
       retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 30000),
     },
-    mutations: {
-      // Retry mutations once (be careful — mutations are not idempotent!)
-      retry: 1,
-    },
+    // Mutations are not retried: the first try may have worked, and a wrong
+    // password sent twice counts twice against the rate limit
   },
 });

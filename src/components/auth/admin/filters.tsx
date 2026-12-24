@@ -18,7 +18,17 @@ export function Filters({
   const [value, setValue] = useState(query);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
+  const sent = useRef(query);
+
   useEffect(() => () => clearTimeout(timer.current), []);
+
+  // The address can also change from outside, with a link or the back button
+  useEffect(() => {
+    if (query === sent.current) return;
+    clearTimeout(timer.current);
+    sent.current = query;
+    setValue(query);
+  }, [query]);
 
   return (
     <div className="grid w-full max-w-sm gap-6">
@@ -31,7 +41,10 @@ export function Filters({
             setValue(next);
             clearTimeout(timer.current);
             timer.current = setTimeout(
-              () => startTransition(() => onQueryChange(next)),
+              () => {
+                sent.current = next;
+                startTransition(() => onQueryChange(next));
+              },
               next ? 250 : 0,
             );
           }}
