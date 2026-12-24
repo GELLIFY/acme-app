@@ -71,6 +71,8 @@ const createPinoConfig = (): LoggerOptions => ({
     return {
       trace_id: ctx?.traceId,
       span_id: ctx?.spanId,
+      // The otel transport drops the two ids above unless this is set too
+      trace_flags: ctx?.traceFlags,
       source: "server",
     };
   },
