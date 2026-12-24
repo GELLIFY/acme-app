@@ -1,18 +1,15 @@
-"use client";
-
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useRouter } from "@tanstack/react-router";
 import { APIError } from "better-auth";
 import { XIcon } from "lucide-react";
-import Image from "next/image";
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import * as z from "zod";
-import { authClient } from "@/libs/better-auth/auth-client";
-import { browserLogger as logger } from "@/libs/logger/browser-logger";
-import { convertImageToBase64 } from "@/shared/helpers/image";
-import { useScopedI18n } from "@/shared/locales/client";
+import { authClient } from "@/libs/auth-client";
+import { browserLogger as logger } from "@/libs/browser-logger";
+import { useScopedI18n } from "@/libs/i18n";
+import { convertImageToBase64 } from "@/libs/image";
 import { Button } from "../ui/button";
 import { Field, FieldError, FieldLabel } from "../ui/field";
 import { Input } from "../ui/input";
@@ -85,7 +82,7 @@ export const SignUpForm = () => {
         }
 
         if (data) {
-          router.push("/");
+          void router.navigate({ to: "/" });
         }
       } catch (error) {
         if (error instanceof APIError) {
@@ -210,7 +207,7 @@ export const SignUpForm = () => {
             <div className="flex items-end gap-4">
               {imagePreview && (
                 <div className="relative w-9 h-9 rounded-sm overflow-hidden">
-                  <Image
+                  <img
                     src={imagePreview}
                     height={36}
                     width={36}

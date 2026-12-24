@@ -1,9 +1,7 @@
-"use client";
-
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useRouter } from "@tanstack/react-router";
 import { APIError } from "better-auth";
 import { PlusIcon } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
@@ -29,9 +27,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
-import { authClient } from "@/libs/better-auth/auth-client";
-import { ROLES } from "@/libs/better-auth/permissions";
-import { browserLogger as logger } from "@/libs/logger/browser-logger";
+import { authClient } from "@/libs/auth-client";
+import { browserLogger as logger } from "@/libs/browser-logger";
+import { ROLES } from "@/shared/permissions";
 
 const formSchema = z.object({
   firstName: z.string().min(1),
@@ -84,7 +82,7 @@ export function CreateUserDialog() {
 
       setOpen(false);
       form.reset();
-      router.refresh();
+      void router.invalidate();
       toast.success("User created");
     } catch (error) {
       if (error instanceof APIError) {

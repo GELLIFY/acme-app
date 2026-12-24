@@ -1,15 +1,13 @@
-"use client";
-
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useRouter } from "@tanstack/react-router";
 import { APIError } from "better-auth";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import type * as z from "zod";
-import { authClient } from "@/libs/better-auth/auth-client";
-import { browserLogger as logger } from "@/libs/logger/browser-logger";
-import { useScopedI18n } from "@/shared/locales/client";
+import { authClient } from "@/libs/auth-client";
+import { browserLogger as logger } from "@/libs/browser-logger";
+import { useScopedI18n } from "@/libs/i18n";
 import { verifyTotpSchema } from "@/shared/validators/user.schema";
 import { Button } from "../ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "../ui/field";
@@ -41,7 +39,7 @@ export function VerifyTotpForm() {
           toast.error(error.message || "Failed to verify code");
         },
         onSuccess: () => {
-          router.push("/");
+          void router.navigate({ to: "/" });
         },
       });
     } catch (error) {

@@ -1,5 +1,3 @@
-import "server-only";
-
 import { and, desc, eq, ilike } from "drizzle-orm";
 import type * as z from "zod";
 
@@ -34,7 +32,7 @@ export async function getTodos(
   if (filters.text) {
     where.push(ilike(todoTable.text, `%${filters.text}%`));
   }
-  if (filters.completed) {
+  if (filters.completed !== undefined) {
     where.push(eq(todoTable.completed, filters.completed));
   }
 

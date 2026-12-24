@@ -5,7 +5,7 @@ The worst bug here is one that shows or changes another user's data. That is alw
 ## Always check
 
 - Queries on user data filter by the signed-in user.
-- New REST and tRPC routes require a login, unless the pull request says why they are public.
+- New API routes require a login, unless the pull request says why they are public.
 - Migrations keep existing data, and the previous version of the app still works with them.
 - Secrets and personal data stay out of logs, error messages and the browser.
 

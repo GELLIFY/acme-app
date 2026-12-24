@@ -1,5 +1,3 @@
-"use client";
-
 import {
   useMutation,
   useQueryClient,
@@ -9,22 +7,19 @@ import { Trash2Icon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
-import { useTodoFilters } from "@/app/[locale]/(app)/todo/search-params";
-import { useTRPC } from "@/libs/trpc/client";
-import { useScopedI18n } from "@/shared/locales/client";
+import { parseResponse } from "hono/client";
+import { api } from "@/libs/api-client";
+import { useScopedI18n } from "@/libs/i18n";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
+import { type TodoFilter, todosQuery } from "./todo-queries";
 
-export function TodoList() {
+export function TodoList({ filter }: { filter: TodoFilter }) {
   const t = useScopedI18n("todo");
 
-  const [filter] = useTodoFilters();
-
-  const trpc = useTRPC();
   const queryClient = useQueryClient();
-  const { data, refetch } = useSuspenseQuery(
-    trpc.todo.get.queryOptions({ ...filter }),
-  );
+  const { queryKey } = todosQuery(filter);
+  const { data } = useSuspenseQuery(todosQuery(filter));
   const [exitingIds, setExitingIds] = useState<Record<string, boolean>>({});
   const deleteTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>(
     {},
@@ -38,58 +33,55 @@ export function TodoList() {
     };
   }, []);
 
-  const toggleMutation = useMutation(
-    trpc.todo.update.mutationOptions({
-      onSuccess: () => {
-        void refetch();
-      },
-      onError: ({ message }) => {
-        toast.error(message);
-      },
-    }),
-  );
+  const toggleMutation = useMutation({
+    mutationFn: ({ id, ...json }: { id: string; completed: boolean }) =>
+      parseResponse(api.todos[":id"].$patch({ param: { id }, json })),
+    // Every filter, because the todo can be in more than one
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["todos"] });
+    },
+    onError: ({ message }) => {
+      toast.error(message);
+    },
+  });
 
-  const deleteMutation = useMutation(
-    trpc.todo.delete.mutationOptions({
-      onMutate: async ({ id }) => {
-        await queryClient.cancelQueries({
-          queryKey: trpc.todo.get.queryKey({ ...filter }),
+  const deleteMutation = useMutation({
+    mutationFn: (param: { id: string }) =>
+      parseResponse(api.todos[":id"].$delete({ param })),
+    onMutate: async ({ id }) => {
+      await queryClient.cancelQueries({
+        queryKey,
+      });
+
+      const previousData = queryClient.getQueryData(queryKey);
+
+      queryClient.setQueryData(queryKey, (old) =>
+        old?.filter((todo) => todo.id !== id),
+      );
+
+      return { previousData };
+    },
+    // Every filter, because the todo can be in more than one
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["todos"] });
+    },
+    onError: ({ message }, _variables, context) => {
+      if (context?.previousData) {
+        queryClient.setQueryData(queryKey, context.previousData);
+      }
+
+      toast.error(message);
+    },
+    onSettled: (_data, _error, variables) => {
+      if (variables?.id) {
+        setExitingIds((current) => {
+          const nextExitingIds = { ...current };
+          delete nextExitingIds[variables.id];
+          return nextExitingIds;
         });
-
-        const previousData = queryClient.getQueryData(
-          trpc.todo.get.queryKey({ ...filter }),
-        );
-
-        queryClient.setQueryData(trpc.todo.get.queryKey({ ...filter }), (old) =>
-          old?.filter((todo) => todo.id !== id),
-        );
-
-        return { previousData };
-      },
-      onSuccess: () => {
-        void refetch();
-      },
-      onError: ({ message }, _variables, context) => {
-        if (context?.previousData) {
-          queryClient.setQueryData(
-            trpc.todo.get.queryKey({ ...filter }),
-            context.previousData,
-          );
-        }
-
-        toast.error(message);
-      },
-      onSettled: (_data, _error, variables) => {
-        if (variables?.id) {
-          setExitingIds((current) => {
-            const nextExitingIds = { ...current };
-            delete nextExitingIds[variables.id];
-            return nextExitingIds;
-          });
-        }
-      },
-    }),
-  );
+      }
+    },
+  });
 
   const handleDelete = (id: string) => {
     if (exitingIds[id]) return;
@@ -120,7 +112,7 @@ export function TodoList() {
                   checked={todo.completed}
                   onCheckedChange={() =>
                     toggleMutation.mutate({
-                      ...todo,
+                      id: todo.id,
                       completed: !todo.completed,
                     })
                   }

@@ -1,17 +1,15 @@
-"use client";
-
 import { zodResolver } from "@hookform/resolvers/zod";
+import { Link } from "@tanstack/react-router";
+import { useRouter } from "@tanstack/react-router";
 import { APIError } from "better-auth";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useQueryState } from "nuqs";
 import { useTransition } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import * as z from "zod";
-import { authClient } from "@/libs/better-auth/auth-client";
-import { browserLogger as logger } from "@/libs/logger/browser-logger";
-import { useScopedI18n } from "@/shared/locales/client";
+import { authClient } from "@/libs/auth-client";
+import { browserLogger as logger } from "@/libs/browser-logger";
+import { useScopedI18n } from "@/libs/i18n";
+import { safeReturnPath } from "@/libs/safe-return-path";
 import { Button } from "../ui/button";
 import { Field, FieldError, FieldGroup, FieldLabel } from "../ui/field";
 import { Input } from "../ui/input";
@@ -23,9 +21,8 @@ const formSchema = z.object({
   rememberMe: z.boolean().optional(),
 });
 
-export const SignInForm = () => {
+export const SignInForm = ({ returnTo }: { returnTo?: string }) => {
   const [isPending, startTransition] = useTransition();
-  const [returnTo] = useQueryState("return_to");
 
   const router = useRouter();
   const t = useScopedI18n("auth.signin");
@@ -53,8 +50,8 @@ export const SignInForm = () => {
           return;
         }
 
-        if ("twoFactorRedirect" in data) router.push("/2fa");
-        else router.push(returnTo ? `/${returnTo}` : "/");
+        if ("twoFactorRedirect" in data) void router.navigate({ to: "/2fa" });
+        else void router.navigate({ href: safeReturnPath(returnTo) });
       } catch (error) {
         if (error instanceof APIError) {
           logger.error(error.message, error);
@@ -93,7 +90,7 @@ export const SignInForm = () => {
               <div className="flex items-center">
                 <FieldLabel htmlFor="password">{t("password_fld")}</FieldLabel>
                 <Link
-                  href="/forgot-password"
+                  to="/forgot-password"
                   className="ml-auto inline-block text-sm underline"
                 >
                   {t("forgot_link")}

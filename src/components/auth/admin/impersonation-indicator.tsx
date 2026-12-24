@@ -1,15 +1,15 @@
-"use client";
-
+import { useQuery } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
 import { UserXIcon } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { authClient } from "@/libs/better-auth/auth-client";
-import { useScopedI18n } from "@/shared/locales/client";
+import { authClient } from "@/libs/auth-client";
+import { useScopedI18n } from "@/libs/i18n";
+import { sessionQuery } from "@/libs/session";
 
 export function ImpersonationIndicator() {
   const router = useRouter();
   const t = useScopedI18n("admin");
-  const { data: session, refetch } = authClient.useSession();
+  const { data: session } = useQuery(sessionQuery);
 
   if (session?.session.impersonatedBy == null) return null;
 
@@ -19,8 +19,7 @@ export function ImpersonationIndicator() {
         onClick={() =>
           authClient.admin.stopImpersonating(undefined, {
             onSuccess: () => {
-              void refetch();
-              router.push("/admin");
+              void router.navigate({ to: "/admin" });
             },
           })
         }

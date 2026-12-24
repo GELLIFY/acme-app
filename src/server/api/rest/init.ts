@@ -2,10 +2,9 @@ import { OpenAPIHono } from "@hono/zod-openapi";
 import { Scalar } from "@scalar/hono-api-reference";
 import { cors } from "hono/cors";
 import { type RequestIdVariables, requestId } from "hono/request-id";
-import { secureHeaders } from "hono/secure-headers";
 import { env } from "@/env";
-import type { Permissions } from "@/libs/better-auth/permissions";
 import type { db } from "@/server/db";
+import type { Permissions } from "@/shared/permissions";
 import { routers } from "./routers/_app";
 
 export type Context = {
@@ -43,7 +42,6 @@ const app = new OpenAPIHono<Context>()
     security: [{ cookieAuth: [] }, { apiKeyAuth: [] }],
   })
   .use("*", requestId())
-  .use(secureHeaders())
   .use(
     "*",
     cors({
@@ -86,3 +84,6 @@ app.openAPIRegistry.registerComponent("securitySchemes", "apiKeyAuth", {
 });
 
 export { app as routers };
+
+/** What the browser's typed client is built from, see `src/libs/api-client.ts`. */
+export type RestApi = typeof app;

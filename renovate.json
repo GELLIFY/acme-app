@@ -26,9 +26,12 @@
       "groupName": "drizzle"
     },
     {
-      "description": "Group trpc dependencies together",
-      "matchPackageNames": ["@trpc/*"],
-      "groupName": "trpc"
+      "description": "Group TanStack Router dependencies together",
+      "matchPackageNames": [
+        "@tanstack/react-router",
+        "@tanstack/router-plugin"
+      ],
+      "groupName": "tanstack-router"
     },
     {
       "description": "Automerge quality related devDependencies checked by CI",

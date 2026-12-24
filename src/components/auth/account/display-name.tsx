@@ -1,5 +1,3 @@
-"use client";
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTransition } from "react";
 import { Controller, useForm } from "react-hook-form";
@@ -17,10 +15,10 @@ import {
 import { Field, FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
-import { useUserQuery } from "@/hooks/use-user";
-import { authClient } from "@/libs/better-auth/auth-client";
-import { browserLogger as logger } from "@/libs/logger/browser-logger";
-import { useScopedI18n } from "@/shared/locales/client";
+import { authClient } from "@/libs/auth-client";
+import { browserLogger as logger } from "@/libs/browser-logger";
+import { useScopedI18n } from "@/libs/i18n";
+import { useUser } from "@/libs/session";
 
 const formSchema = z.object({
   name: z.string().min(1).max(32).optional(),
@@ -30,7 +28,7 @@ export function DisplayName() {
   const [isPending, starTransition] = useTransition();
   const t = useScopedI18n("account");
 
-  const { data: user } = useUserQuery();
+  const user = useUser();
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),

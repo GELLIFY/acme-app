@@ -1,8 +1,6 @@
-"use client";
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@tanstack/react-router";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import type * as z from "zod";
@@ -26,15 +24,14 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
-import { browserLogger as logger } from "@/libs/logger/browser-logger";
-import { useTRPC } from "@/libs/trpc/client";
-import { useScopedI18n } from "@/shared/locales/client";
+import { authClient, orThrow } from "@/libs/auth-client";
+import { browserLogger as logger } from "@/libs/browser-logger";
+import { useScopedI18n } from "@/libs/i18n";
 import { changePasswordSchema } from "@/shared/validators/user.schema";
 
 export function UpdatePassword() {
   const t = useScopedI18n("account.security.change_password");
   const router = useRouter();
-  const trpc = useTRPC();
 
   const form = useForm<z.infer<typeof changePasswordSchema>>({
     resolver: zodResolver(changePasswordSchema),
@@ -45,18 +42,18 @@ export function UpdatePassword() {
     },
   });
 
-  const changePasswordMutation = useMutation(
-    trpc.user.changePassword.mutationOptions({
-      onError: (error) => {
-        toast.error(error.message);
-        logger.error(error.message, new Error(error.message));
-      },
-      onSuccess: () => {
-        toast.success("Password changed");
-        router.push("/sign-in");
-      },
-    }),
-  );
+  const changePasswordMutation = useMutation({
+    mutationFn: (values: z.infer<typeof changePasswordSchema>) =>
+      orThrow(authClient.changePassword(values)),
+    onError: (error) => {
+      toast.error(error.message);
+      logger.error(error.message, new Error(error.message));
+    },
+    onSuccess: () => {
+      toast.success("Password changed");
+      void router.navigate({ to: "/sign-in" });
+    },
+  });
 
   const onSubmit = form.handleSubmit((data) => {
     changePasswordMutation.mutate(data);

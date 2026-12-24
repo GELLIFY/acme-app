@@ -1,10 +1,7 @@
 import { role } from "better-auth/plugins/access";
 import type { MiddlewareHandler } from "hono";
 import { createMiddleware } from "hono/factory";
-import {
-  formatPermissions,
-  type Permissions,
-} from "@/libs/better-auth/permissions";
+import { formatPermissions, type Permissions } from "@/shared/permissions";
 import type { Context } from "../init";
 
 /**

@@ -1,8 +1,6 @@
-"use client";
-
+import { Link } from "@tanstack/react-router";
+import { useRouter } from "@tanstack/react-router";
 import { LogOutIcon, ShieldUserIcon, UserIcon } from "lucide-react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -13,7 +11,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { authClient } from "@/libs/better-auth/auth-client";
+import { authClient } from "@/libs/auth-client";
+import { canManageUsers } from "@/shared/permissions";
 
 type User = typeof authClient.$Infer.Session.user;
 
@@ -61,10 +60,10 @@ export function UserMenu({ user }: { user: User }) {
         <DropdownMenuSeparator />
 
         <DropdownMenuGroup>
-          {user.role === "admin" && (
+          {canManageUsers(user.role) && (
             <DropdownMenuItem
               render={
-                <Link href="/admin">
+                <Link to="/admin">
                   <ShieldUserIcon />
                   Admin
                 </Link>
@@ -74,7 +73,7 @@ export function UserMenu({ user }: { user: User }) {
 
           <DropdownMenuItem
             render={
-              <Link href="/account">
+              <Link to="/account">
                 <UserIcon />
                 Account
               </Link>
@@ -88,7 +87,7 @@ export function UserMenu({ user }: { user: User }) {
             await authClient.signOut({
               fetchOptions: {
                 onSuccess: () => {
-                  router.push("/sign-in"); // redirect to login page
+                  void router.navigate({ to: "/sign-in" }); // redirect to login page
                 },
               },
             });

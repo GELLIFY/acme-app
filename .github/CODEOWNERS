@@ -25,11 +25,12 @@
 /skills-lock.json             @matteobadini @IvanCompagnoni
 
 # Risky paths: auth, permissions, database, env
-/src/app/api/auth/            @matteobadini @IvanCompagnoni
 /src/env.ts                   @matteobadini @IvanCompagnoni
-/src/libs/better-auth/        @matteobadini @IvanCompagnoni
-/src/proxy.ts                 @matteobadini @IvanCompagnoni
 /src/server/api/rest/middleware/  @matteobadini @IvanCompagnoni
-/src/server/api/trpc/init.ts      @matteobadini @IvanCompagnoni
-/src/server/api/trpc/middleware/  @matteobadini @IvanCompagnoni
+/src/server/app.ts            @matteobadini @IvanCompagnoni
+/src/server/auth.ts           @matteobadini @IvanCompagnoni
+/src/server/pages.ts          @matteobadini @IvanCompagnoni
+/src/shared/permissions.ts    @matteobadini @IvanCompagnoni
+/vercel.json                  @matteobadini @IvanCompagnoni
+/scripts/vite/import-boundaries.ts  @matteobadini @IvanCompagnoni
 /src/server/db/               @matteobadini @IvanCompagnoni

@@ -12,7 +12,6 @@ cd "$(dirname "$0")/.." || exit 1
 # Fake values, so a check never uses the real keys in your .env
 export CI=true
 export SKIP_ENV_VALIDATION=1
-export NEXT_TELEMETRY_DISABLED=1
 export DATABASE_URL="postgres://check:check@localhost:5432/check"
 export BETTER_AUTH_SECRET="fake-secret-for-checks-only-0123456789"
 export BETTER_AUTH_URL="http://localhost:3000"
@@ -45,16 +44,7 @@ run() {
   if pnpm run "$1" >"$logs/$1" 2>&1; then touch "$logs/$1.ok"; fi
 }
 
-# Lint, typecheck and build all write to .next, so they take turns. The tests run
-# at the same time.
-next_checks=()
-for name in "$@"; do
-  case "$name" in
-    lint | typecheck | build) next_checks+=("$name") ;;
-    *) run "$name" & ;;
-  esac
-done
-for name in ${next_checks[@]+"${next_checks[@]}"}; do run "$name"; done
+for name in "$@"; do run "$name" & done
 wait
 
 failed=()

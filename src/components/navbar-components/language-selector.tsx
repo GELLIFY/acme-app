@@ -1,9 +1,7 @@
-"use client";
-
 import { GlobeIcon } from "lucide-react";
 import { useId } from "react";
 
-import { useChangeLocale, useCurrentLocale } from "@/shared/locales/client";
+import { useChangeLocale, useCurrentLocale } from "@/libs/i18n";
 import {
   Select,
   SelectContent,
@@ -27,7 +25,7 @@ export default function LanguageSelector() {
     <Select
       value={locale}
       onValueChange={(value) => {
-        changeLocale(value as "it" | "en");
+        void changeLocale(value as "it" | "en");
       }}
     >
       <SelectTrigger

@@ -1,10 +1,8 @@
-"use client";
-
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useRouter } from "@tanstack/react-router";
 import { APIError } from "better-auth";
 import { format, formatDistanceToNow } from "date-fns";
 import { KeyIcon, TrashIcon } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { type Dispatch, type SetStateAction, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
@@ -68,10 +66,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
-import type { auth } from "@/libs/better-auth/auth";
-import { authClient } from "@/libs/better-auth/auth-client";
-import { browserLogger as logger } from "@/libs/logger/browser-logger";
-import { useScopedI18n } from "@/shared/locales/client";
+import { authClient } from "@/libs/auth-client";
+import { browserLogger as logger } from "@/libs/browser-logger";
+import { useScopedI18n } from "@/libs/i18n";
+import type { auth } from "@/server/auth";
 
 type ApiKey = Awaited<
   ReturnType<typeof auth.api.listApiKeys>
@@ -163,7 +161,7 @@ function ApiKeyForm({
         return;
       }
 
-      router.refresh();
+      void router.invalidate();
       setApiKeyData(data);
     } catch (error) {
       if (error instanceof APIError) {
@@ -257,7 +255,7 @@ export function ApiKeyManagement({ apiKeys }: { apiKeys: ApiKey[] }) {
 
       if (data.success) {
         toast.success("Api Key deleted");
-        router.refresh();
+        void router.invalidate();
       }
     } catch (error) {
       if (error instanceof APIError) {

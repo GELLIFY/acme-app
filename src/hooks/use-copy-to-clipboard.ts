@@ -1,7 +1,5 @@
-"use client";
-
 import * as React from "react";
-import { browserLogger as logger } from "@/libs/logger/browser-logger";
+import { browserLogger as logger } from "@/libs/browser-logger";
 
 export function useCopyToClipboard({
   timeout = 2000,

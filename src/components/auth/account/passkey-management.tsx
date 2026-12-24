@@ -1,12 +1,10 @@
-"use client";
-
 import type { Passkey } from "@better-auth/passkey";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { Link } from "@tanstack/react-router";
+import { useRouter } from "@tanstack/react-router";
 import { APIError } from "better-auth";
 import { ArrowUpRightIcon, FingerprintIcon, TrashIcon } from "lucide-react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import * as z from "zod";
@@ -56,16 +54,14 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Spinner } from "@/components/ui/spinner";
-import { authClient } from "@/libs/better-auth/auth-client";
-import { browserLogger as logger } from "@/libs/logger/browser-logger";
-import { useCurrentLocale, useScopedI18n } from "@/shared/locales/client";
+import { authClient } from "@/libs/auth-client";
+import { browserLogger as logger } from "@/libs/browser-logger";
+import { useCurrentLocale, useScopedI18n } from "@/libs/i18n";
 
 const passkeySchema = z.object({
   name: z.string().min(1),
   authenticatorAttachment: z.enum(["platform", "cross-platform"]).optional(),
 });
-
-const subscribeToNothing = () => () => {};
 
 export function PasskeyManagement({ passkeys }: { passkeys: Passkey[] }) {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -73,13 +69,6 @@ export function PasskeyManagement({ passkeys }: { passkeys: Passkey[] }) {
 
   const t = useScopedI18n("account.security.passkey");
   const locale = useCurrentLocale();
-  // The server does not know the user's time zone: start with UTC, then switch
-  // to the browser's own after hydration
-  const timeZone = useSyncExternalStore(
-    subscribeToNothing,
-    () => undefined,
-    () => "UTC",
-  );
   const router = useRouter();
 
   const form = useForm<z.infer<typeof passkeySchema>>({
@@ -103,7 +92,7 @@ export function PasskeyManagement({ passkeys }: { passkeys: Passkey[] }) {
           toast.error(error.message || "Failed to add passkey");
         },
         onSuccess: () => {
-          router.refresh();
+          void router.invalidate();
           setIsDialogOpen(false);
         },
       });
@@ -125,7 +114,7 @@ export function PasskeyManagement({ passkeys }: { passkeys: Passkey[] }) {
         onResponse: () => {
           setLoading(false);
         },
-        onSuccess: () => router.refresh(),
+        onSuccess: () => router.invalidate(),
       },
     );
   }
@@ -160,11 +149,10 @@ export function PasskeyManagement({ passkeys }: { passkeys: Passkey[] }) {
                     value: new Date(passkey.createdAt).toLocaleDateString(
                       locale,
                       {
-                        // Spelled out, so the server and every browser render the same text
+                        // Spelled out, so every browser renders the same text
                         day: "2-digit",
                         month: "2-digit",
                         year: "numeric",
-                        timeZone,
                       },
                     ),
                   })}
@@ -213,7 +201,7 @@ export function PasskeyManagement({ passkeys }: { passkeys: Passkey[] }) {
         )}
       </CardContent>
       <CardFooter className="border-t text-muted-foreground text-sm justify-between gap-4">
-        <Link href="#" className="[display:ruby] gap-2 items-center">
+        <Link to="." className="[display:ruby] gap-2 items-center">
           {t("info")} <ArrowUpRightIcon className="size-4" />
         </Link>
         <Dialog

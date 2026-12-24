@@ -1,15 +1,12 @@
-"use client";
-
+import { useRouter } from "@tanstack/react-router";
 import { FingerprintIcon } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { authClient } from "@/libs/better-auth/auth-client";
+import { authClient } from "@/libs/auth-client";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 
 export function PasskeyButton() {
   const router = useRouter();
-  const { refetch } = authClient.useSession();
   const lastMethod = authClient.getLastUsedLoginMethod();
 
   useEffect(() => {
@@ -32,8 +29,7 @@ export function PasskeyButton() {
         { autoFill: true },
         {
           onSuccess() {
-            void refetch();
-            router.push("/");
+            void router.navigate({ to: "/" });
           },
         },
       );
@@ -44,7 +40,7 @@ export function PasskeyButton() {
     return () => {
       isActive = false;
     };
-  }, [router, refetch]);
+  }, [router]);
 
   return (
     <Button
@@ -53,8 +49,7 @@ export function PasskeyButton() {
       onClick={() =>
         authClient.signIn.passkey(undefined, {
           onSuccess() {
-            void refetch();
-            router.push("/");
+            void router.navigate({ to: "/" });
           },
         })
       }

@@ -21,15 +21,17 @@ coverageDir = "coverage" # default "coverage"
 
 # Multiple patterns
 coveragePathIgnorePatterns = [
-  "src/app/**",
+  "src/routes/**",
+  "src/routeTree.gen.ts",
   "src/components/ui/**",
   "src/emails/**",
   "src/server/db/**",
   "src/shared/locales/**",
   "src/tests/**",
-  "src/instrumentation.ts",
-  "src/instrumentation.node.ts",
-  "src/instrumentation-client.ts",
-  "src/proxy.ts",
+  "src/main.tsx",
+  "src/server/index.ts",
+  "src/server/handler.ts",
+  "src/server/instrumentation.ts",
+  "src/libs/error-tracking.ts",
   "*.config.*",
 ]

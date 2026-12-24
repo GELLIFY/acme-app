@@ -1,5 +1,3 @@
-"use client";
-
 import { CopyCheckIcon, CopyIcon } from "lucide-react";
 import type * as React from "react";
 import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";

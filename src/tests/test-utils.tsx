@@ -1,80 +1,37 @@
-import { type RenderOptions, render } from "@testing-library/react";
-import { ThemeProvider } from "next-themes";
+import { QueryClientProvider } from "@tanstack/react-query";
 import {
-  AppRouterContext,
-  type AppRouterInstance,
-} from "next/dist/shared/lib/app-router-context.shared-runtime";
-import { PathParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
-import { NuqsTestingAdapter } from "nuqs/adapters/testing";
-import type React from "react";
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterContextProvider,
+} from "@tanstack/react-router";
+import { type RenderOptions, render } from "@testing-library/react";
 import type { ReactElement } from "react";
+import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
-import { TRPCReactProvider } from "@/libs/trpc/client";
-import { I18nProviderClient } from "@/shared/locales/client";
+import { I18nProvider, loadMessages } from "@/libs/i18n";
+import { queryClient } from "@/libs/query-client";
 
-// const url = `http://localhost:3000/api/trpc`;
+const messages = await loadMessages("it");
 
-// const queryClientMocked = new QueryClient({
-//   defaultOptions: {
-//     queries: { staleTime: Infinity },
-//   },
-// });
+// For `useRouter` and `Link`. It has no pages, so navigating shows nothing.
+const router = createRouter({
+  routeTree: createRootRoute(),
+  history: createMemoryHistory(),
+});
 
-// const trpcClientMocked = createTRPCClient<AppRouter>({
-//   links: [httpLink({ transformer: superjson, url })],
-// });
-
-// const MockedTRPCProvider = (props: { children: React.ReactNode }) => {
-//   return (
-//     <QueryClientProvider client={queryClientMocked}>
-//       <TRPCProvider
-//         trpcClient={trpcClientMocked}
-//         queryClient={queryClientMocked}
-//       >
-//         {props.children}
-//       </TRPCProvider>
-//     </QueryClientProvider>
-//   );
-// };
-
-// `useCurrentLocale` reads the locale from the route params
-const routeParams = { locale: "it" };
-
-// `useRouter` throws without a router
-const noop = () => {};
-const router: AppRouterInstance = {
-  bfcacheId: "",
-  back: noop,
-  forward: noop,
-  refresh: noop,
-  push: noop,
-  replace: noop,
-  prefetch: noop,
-};
-
-const AllTheProviders = ({ children }: { children: React.ReactNode }) => {
-  return (
-    <AppRouterContext value={router}>
-      <PathParamsContext value={routeParams}>
-        <TRPCReactProvider>
-          <I18nProviderClient locale="it">
-            <NuqsTestingAdapter>
-              <ThemeProvider
-                attribute="class"
-                defaultTheme="system"
-                enableSystem
-                disableTransitionOnChange
-              >
-                {children}
-                <Toaster />
-              </ThemeProvider>
-            </NuqsTestingAdapter>
-          </I18nProviderClient>
-        </TRPCReactProvider>
-      </PathParamsContext>
-    </AppRouterContext>
-  );
-};
+const AllTheProviders = ({ children }: { children: React.ReactNode }) => (
+  <RouterContextProvider router={router}>
+    <QueryClientProvider client={queryClient}>
+      <I18nProvider initial={{ locale: "it", messages }}>
+        <ThemeProvider>
+          {children}
+          <Toaster />
+        </ThemeProvider>
+      </I18nProvider>
+    </QueryClientProvider>
+  </RouterContextProvider>
+);
 
 const customRender = (
   ui: ReactElement,

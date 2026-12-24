@@ -1,0 +1,114 @@
+import { createRequire } from "node:module";
+import { trace } from "@opentelemetry/api";
+import {
+  ATTR_SERVICE_NAME,
+  ATTR_SERVICE_VERSION,
+} from "@opentelemetry/semantic-conventions";
+import pino, { type LoggerOptions } from "pino";
+import { env } from "@/env";
+import { ATTR_DEPLOYMENT_ENVIRONMENT_NAME } from "@/shared/constants/semantic-conventions";
+
+type LogContext = Record<string, unknown>;
+
+const environment = env.NODE_ENV;
+
+// pino looks for a transport next to the file that asks for it, and in the dev
+// server that file exists only in memory
+const { resolve } = createRequire(import.meta.url);
+
+const createPinoConfig = (): LoggerOptions => ({
+  level: environment === "production" ? "info" : "debug",
+  // timestamp: pino.stdTimeFunctions.isoTime,
+
+  // This configuration sets up a multi-transport logger.
+  // In production, it sends info-level logs to otel collector
+  // In development, it also sends debug-level logs to the console
+  transport: {
+    targets: [
+      // Export to otel collector on prod
+      ...(environment === "production"
+        ? [
+            {
+              // Always export to otel collector
+              target: resolve("pino-opentelemetry-transport"),
+              level: "info",
+              options: {
+                resourceAttributes: {
+                  [ATTR_SERVICE_NAME]:
+                    process.env.npm_package_name ?? "acme-app",
+                  [ATTR_SERVICE_VERSION]:
+                    process.env.npm_package_version ?? "1.0.0",
+                  [ATTR_DEPLOYMENT_ENVIRONMENT_NAME]:
+                    env.APP_ENV || environment,
+                },
+              },
+            },
+          ]
+        : []),
+
+      // Keep console output for development
+      ...(environment === "development"
+        ? [
+            {
+              target: resolve("pino-pretty"),
+              level: "debug",
+              options: { colorize: true },
+            },
+          ]
+        : []),
+    ],
+  },
+
+  // Redact sensitive information in production
+  ...(environment === "production" && {
+    redact: {
+      paths: ["password", "token", "apiKey", "*.password", "*.token"],
+      remove: true,
+    },
+  }),
+
+  mixin: () => {
+    const span = trace.getActiveSpan();
+    const ctx = span?.spanContext();
+    return {
+      trace_id: ctx?.traceId,
+      span_id: ctx?.spanId,
+      // The otel transport drops the two ids above unless this is set too
+      trace_flags: ctx?.traceFlags,
+      source: "server",
+    };
+  },
+});
+
+export const pinoLogger = pino(createPinoConfig());
+
+export class PinoLogger {
+  constructor(private readonly logger = pinoLogger) {}
+
+  private enrich(context: LogContext = {}): LogContext {
+    return { ...context };
+  }
+
+  info(message: string, context?: LogContext) {
+    this.logger.info(this.enrich(context), message);
+  }
+  debug(message: string, context?: LogContext) {
+    this.logger.debug(this.enrich(context), message);
+  }
+  warn(message: string, context?: LogContext) {
+    this.logger.warn(this.enrich(context), message);
+  }
+  error(message: string, error?: Error, context?: LogContext) {
+    const enriched = this.enrich(context);
+    if (error) {
+      enriched.error = {
+        name: error.name,
+        message: error.message,
+        stack: error.stack,
+      };
+    }
+    this.logger.error(enriched, message);
+  }
+}
+
+export const serverLogger = new PinoLogger();

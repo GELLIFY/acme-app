@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["typescript", "unicorn", "oxc", "react", "nextjs", "jsx-a11y"],
+  "plugins": ["typescript", "unicorn", "oxc", "react", "jsx-a11y"],
   "jsPlugins": ["@shadcn/lint"],
   "categories": { "correctness": "error" },
   "options": { "typeAware": true },
@@ -8,6 +8,7 @@
     ".agents",
     ".claude",
     "src/components/ui",
+    "src/routeTree.gen.ts",
     "src/server/db/migrations"
   ],
   "rules": {
@@ -44,6 +45,67 @@
     "shadcn/no-raw-colors": "error"
   },
   "overrides": [
+    // Import boundaries: browser code and server code meet only in src/shared.
+    // `import type` is allowed, because it leaves nothing in the bundle. The build
+    // checks it again, see scripts/vite/import-boundaries.ts
+    {
+      "files": ["src/{components,hooks,libs,routes}/**", "src/main.tsx"],
+      "rules": {
+        "typescript/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@/server/**",
+                  "**/server/**",
+                  "@/emails/**",
+                  "@/env",
+                  "@/load-env"
+                ],
+                "allowTypeImports": true,
+                "message": "Browser code can't import server code. Call the API, move the shared part to src/shared, or use `import type`."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/{server,emails}/**"],
+      "rules": {
+        "typescript/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/{components,hooks,libs,routes}/**", "@/main"],
+                "message": "Server code can't import browser code. Move the shared part to src/shared."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/shared/**"],
+      "rules": {
+        "typescript/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@/{server,emails,components,hooks,libs,routes}/**",
+                  "@/env"
+                ],
+                "message": "src/shared runs in the browser and on the server, so it can't import from either."
+              }
+            ]
+          }
+        ]
+      }
+    },
     {
       // TanStack Table renders `cell` and `header` as components, so hooks work there
       "files": ["src/components/**/columns.tsx"],

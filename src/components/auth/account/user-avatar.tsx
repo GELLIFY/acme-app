@@ -1,8 +1,7 @@
-"use client";
-
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { UserCircleIcon } from "lucide-react";
 import { useRef } from "react";
+import { toast } from "sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   Card,
@@ -14,29 +13,21 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
-import { useUserQuery } from "@/hooks/use-user";
-import { useTRPC } from "@/libs/trpc/client";
-import { convertImageToBase64 } from "@/shared/helpers/image";
-import { useScopedI18n } from "@/shared/locales/client";
+import { authClient, orThrow } from "@/libs/auth-client";
+import { useScopedI18n } from "@/libs/i18n";
+import { convertImageToBase64 } from "@/libs/image";
+import { useUser } from "@/libs/session";
 
 export function UserAvatar() {
   const t = useScopedI18n("account");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const trpc = useTRPC();
-  const queryClient = useQueryClient();
+  const user = useUser();
 
-  const { data: user, isLoading } = useUserQuery();
-
-  const updateUserMutation = useMutation(
-    trpc.user.update.mutationOptions({
-      onSuccess: () => {
-        void queryClient.invalidateQueries({
-          queryKey: trpc.user.me.queryKey(),
-        });
-      },
-    }),
-  );
+  const updateUserMutation = useMutation({
+    mutationFn: (image: string) => orThrow(authClient.updateUser({ image })),
+    onError: ({ message }) => toast.error(message),
+  });
 
   return (
     <Card>
@@ -52,13 +43,13 @@ export function UserAvatar() {
               }
             }}
           >
-            {isLoading ? (
+            {updateUserMutation.isPending ? (
               <Spinner />
             ) : (
               <>
                 <AvatarImage
                   className="size-15"
-                  src={user.image ?? undefined}
+                  src={user?.image ?? undefined}
                 />
                 <AvatarFallback>
                   <UserCircleIcon className="size-5" />
@@ -73,9 +64,10 @@ export function UserAvatar() {
               className="hidden"
               multiple={false}
               onChange={async (e) => {
-                const file = e.target.files?.[0] ?? null;
-                const image = file ? await convertImageToBase64(file) : "";
-                updateUserMutation.mutate({ image });
+                const file = e.target.files?.[0];
+                // Some browsers clear the choice when the picker is cancelled
+                if (!file) return;
+                updateUserMutation.mutate(await convertImageToBase64(file));
               }}
             />
           </Avatar>

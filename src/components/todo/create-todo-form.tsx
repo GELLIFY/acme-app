@@ -1,23 +1,20 @@
-"use client";
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { parseResponse } from "hono/client";
 import { Controller, useForm } from "react-hook-form";
 import type * as z from "zod";
-import { useTodoFilters } from "@/app/[locale]/(app)/todo/search-params";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { browserLogger } from "@/libs/logger/browser-logger";
-import { useTRPC } from "@/libs/trpc/client";
-import { useScopedI18n } from "@/shared/locales/client";
+import { api } from "@/libs/api-client";
+import { browserLogger } from "@/libs/browser-logger";
+import { useScopedI18n } from "@/libs/i18n";
 import { createTodoSchema } from "@/shared/validators/todo.schema";
 import { Field, FieldError } from "../ui/field";
 import { Spinner } from "../ui/spinner";
+import { type TodoFilter, todosQuery } from "./todo-queries";
 
-export function CreateTodoForm() {
+export function CreateTodoForm({ filter }: { filter: TodoFilter }) {
   const t = useScopedI18n("todo");
-
-  const [filter] = useTodoFilters();
 
   // 1. Define your form.
   const form = useForm<z.infer<typeof createTodoSchema>>({
@@ -33,61 +30,51 @@ export function CreateTodoForm() {
     createMutation.mutate(values);
   }
 
-  const trpc = useTRPC();
   const queryClient = useQueryClient();
+  const { queryKey } = todosQuery(filter);
 
-  const createMutation = useMutation(
-    trpc.todo.create.mutationOptions({
-      onMutate: async (variables) => {
-        // Cancel any outgoing refetches (so they don't overwrite our optimistic update)
-        await queryClient.cancelQueries({
-          queryKey: trpc.todo.get.queryKey({ ...filter }),
-        });
+  const createMutation = useMutation({
+    mutationFn: (json: z.infer<typeof createTodoSchema>) =>
+      parseResponse(api.todos.$post({ json })),
+    onMutate: async (variables) => {
+      // Cancel any outgoing refetches (so they don't overwrite our optimistic update)
+      await queryClient.cancelQueries({
+        queryKey,
+      });
 
-        // Snapshot the previous value
-        const previousData = queryClient.getQueryData(
-          trpc.todo.get.queryKey({ ...filter }),
-        );
+      // Snapshot the previous value
+      const previousData = queryClient.getQueryData(queryKey);
 
-        // Optimistically update the cache
-        queryClient.setQueryData(
-          trpc.todo.get.queryKey({ ...filter }),
-          (old) => {
-            if (!old) return old;
+      // Optimistically update the cache
+      queryClient.setQueryData(queryKey, (old) => {
+        if (!old) return old;
 
-            return [
-              ...old,
-              {
-                id: "placeholder_id", // better to make this unique
-                completed: false,
-                text: variables.text,
-              },
-            ];
+        return [
+          ...old,
+          {
+            id: "placeholder_id", // better to make this unique
+            completed: false,
+            text: variables.text,
           },
-        );
+        ];
+      });
 
-        // Return a context object with the snapshotted value
-        return { previousData };
-      },
-      onError: (_, __, context) => {
-        // If the mutation fails, use the context returned from onMutate to roll back
-        if (context?.previousData) {
-          queryClient.setQueryData(
-            trpc.todo.get.queryKey({ ...filter }),
-            context.previousData,
-          );
-        }
-      },
-      onSettled: () => {
-        // Always refetch after error or success to ensure we have the latest data
-        void queryClient.invalidateQueries({
-          queryKey: trpc.todo.get.queryKey({ ...filter }),
-        });
+      // Return a context object with the snapshotted value
+      return { previousData };
+    },
+    onError: (_, __, context) => {
+      // If the mutation fails, use the context returned from onMutate to roll back
+      if (context?.previousData) {
+        queryClient.setQueryData(queryKey, context.previousData);
+      }
+    },
+    onSettled: () => {
+      // Always refetch after error or success to ensure we have the latest data
+      void queryClient.invalidateQueries({ queryKey: ["todos"] });
 
-        form.reset();
-      },
-    }),
-  );
+      form.reset();
+    },
+  });
 
   return (
     <form

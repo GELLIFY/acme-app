@@ -7,7 +7,7 @@ describe("CreateTodoForm component", () => {
   test("should prompt for invalid todo text", async () => {
     // 1. Arrange
     await act(async () => {
-      render(<CreateTodoForm />);
+      render(<CreateTodoForm filter={{}} />);
     });
 
     // 2. Act

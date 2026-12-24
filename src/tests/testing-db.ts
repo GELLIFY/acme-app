@@ -14,9 +14,6 @@ const db = drizzle({
   casing: "snake_case",
 });
 
-// Only Next.js can resolve this import, and tests run outside it
-await mock.module("server-only", () => ({}));
-
 // Replace the database with a new in-memory database
 await mock.module("../server/db", () => ({ client, db }));
 
