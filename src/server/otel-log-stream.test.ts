@@ -16,9 +16,12 @@ describe("server logs", () => {
       }),
     });
 
-    serverLogger.warn("Slow request", { path: "/todos" });
+    // The browser can send any field, also ones that pino uses itself
+    const context = { path: "/todos", level: "high", time: "yesterday" };
+    serverLogger.warn("Slow request", context);
     serverLogger.error("Broken", new Error("no database"));
 
+    expect(sent[0]?.timestamp).toBeUndefined();
     expect(sent).toMatchObject([
       {
         body: "Slow request",

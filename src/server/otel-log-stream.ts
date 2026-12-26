@@ -18,16 +18,20 @@ const known = new Set([
  * the same thread, so a platform that freezes the app can't lose any, see `flushTelemetry`.
  */
 export const otelLogStream = {
+  // With this, pino sets `lastLevel` before each line
+  [Symbol.for("pino.metadata")]: true,
+  lastLevel: 0,
+
   write(line: string) {
-    const { level, time, msg, ...rest } = JSON.parse(line);
+    // A log can have fields with these names too, and in the line they win over pino's own
+    const { level: _level, time: _time, msg, ...rest } = JSON.parse(line);
     const attributes = Object.fromEntries(
       Object.entries(rest).filter(([name]) => !known.has(name)),
     ) as LogAttributes;
     // Reads the current span by itself, to connect the log with its trace
     logs.getLogger("app").emit({
-      timestamp: time,
-      severityNumber: severityOf(level),
-      severityText: pino.levels.labels[level],
+      severityNumber: severityOf(this.lastLevel),
+      severityText: pino.levels.labels[this.lastLevel],
       body: msg,
       attributes,
     });
