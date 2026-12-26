@@ -2,7 +2,8 @@ name: Deploy preview
 
 on:
   pull_request:
-    types: [opened, reopened, synchronize]
+    # `closed` deploys nothing. It stops a running deploy, and its end starts preview-pool.yml
+    types: [opened, reopened, synchronize, closed]
 
 permissions:
   contents: read
@@ -17,7 +18,8 @@ jobs:
     name: Deploy preview
     # Pull requests from forks get no sign-in to AWS, so they would only fail
     if: >-
-      github.event.pull_request.head.repo.full_name == github.repository
+      github.event.action != 'closed'
+      && github.event.pull_request.head.repo.full_name == github.repository
       && !startsWith(github.head_ref, 'renovate/')
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 25

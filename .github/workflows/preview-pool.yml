@@ -2,14 +2,11 @@ name: Preview pool
 
 # Deletes the environments of closed pull requests, and keeps one ready for the next.
 #
-# It has more rights than a pull request may have, so it only ever runs main's code. That is what
-# makes `pull_request_target` safe here: never check out the pull request in this workflow.
+# It has more rights than a pull request may have, so it only ever runs main's code: never check
+# out the pull request in this workflow.
 on:
-  # Unlike `pull_request`, it also runs for a pull request with conflicts
-  pull_request_target:
-    types: [opened, reopened, closed]
-    branches: [main]
-  # A deploy may have taken the spare, or brought new migrations to main
+  # A deploy may have taken the spare or brought new migrations to main. "Deploy preview" also runs
+  # when a pull request closes, except with merge conflicts: then the daily run cleans up
   workflow_run:
     workflows: [Deploy preview, Deploy production]
     types: [completed]

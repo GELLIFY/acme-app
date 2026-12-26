@@ -89,7 +89,7 @@ const workedMark = (release: string) => `releases/${release}/worked`;
 
 /** Notes that a release passed its check, so a rollback may choose it. */
 export const markAsWorking = (target: Target, { id }: Release) =>
-  putFile(target, workedMark(id), "");
+  putFile(target, workedMark(id), "yes");
 
 /** Everything but the start page, which decides what visitors get and so goes last. */
 async function uploadPages(target: Target, release: string) {
