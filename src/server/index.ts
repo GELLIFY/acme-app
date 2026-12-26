@@ -1,4 +1,4 @@
-import "./instrumentation";
+import { flushTelemetry } from "./instrumentation";
 
 import { serve } from "@hono/node-server";
 import { getConnInfo } from "@hono/node-server/conninfo";
@@ -32,7 +32,9 @@ const server = serve(
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => {
     server.close(() => {
-      void db.$client.end().finally(() => process.exit(0));
+      void Promise.allSettled([db.$client.end(), flushTelemetry()]).finally(
+        () => process.exit(0),
+      );
     });
   });
 }

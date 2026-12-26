@@ -85,7 +85,8 @@ export function putFile(
 }
 
 const keptPage = (release: string) => `releases/${release}/index.html`;
-const workedMark = (release: string) => `releases/${release}/worked`;
+// Releases from before responses were streamed have the mark "worked". They can't run any more
+const workedMark = (release: string) => `releases/${release}/worked-streaming`;
 
 /** Notes that a release passed its check, so a rollback may choose it. */
 export const markAsWorking = (target: Target, { id }: Release) =>
@@ -188,12 +189,13 @@ async function check({ site }: Target, release: string) {
         fetch(`${site}/api/health`, init),
         fetch(site, init),
       ]);
-      const html = await page.text();
+      const [health, html] = await Promise.all([api.text(), page.text()]);
       last = `API ${api.status}, page ${page.status}`;
       const isNew =
         api.headers.get("x-release") === release &&
         html.includes(releaseTag(release));
-      if (api.ok && page.ok && isNew) return;
+      // The text too: with the wrong kind of address the status is 200, but the text is broken
+      if (api.ok && page.ok && isNew && health === '{"status":"ok"}') return;
     } catch (error) {
       if (!init.signal.aborted) last = String(error);
     }

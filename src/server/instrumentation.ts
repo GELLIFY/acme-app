@@ -1,49 +1,49 @@
 // First, because everything below reads the environment
 import "@/load-env";
 
-import { trace } from "@opentelemetry/api";
+import { randomUUID } from "node:crypto";
+import { metrics, trace } from "@opentelemetry/api";
+import { logs } from "@opentelemetry/api-logs";
 import {
   defaultResource,
   envDetector,
   resourceFromAttributes,
 } from "@opentelemetry/resources";
 import { NodeSDK } from "@opentelemetry/sdk-node";
-import {
-  ATTR_SERVICE_NAME,
-  ATTR_SERVICE_VERSION,
-} from "@opentelemetry/semantic-conventions";
-import { env } from "@/env";
-import { ATTR_DEPLOYMENT_ENVIRONMENT_NAME } from "@/shared/constants/semantic-conventions";
+import { service } from "./service";
 
-// The exporter, sampler and propagators come from the standard OTEL_* variables,
-// so any OpenTelemetry backend works without code changes.
+// Logs, traces and metrics. The exporters, sampler and propagators come from the standard OTEL_*
+// variables, so any OpenTelemetry backend works without code changes.
 const sdk = new NodeSDK({
   // OTEL_SERVICE_NAME and OTEL_RESOURCE_ATTRIBUTES win over these values
   resource: defaultResource().merge(
     resourceFromAttributes({
-      [ATTR_SERVICE_NAME]: process.env.npm_package_name ?? "acme-app",
-      [ATTR_SERVICE_VERSION]:
-        process.env.RELEASE ?? process.env.npm_package_version ?? "1.0.0",
-      [ATTR_DEPLOYMENT_ENVIRONMENT_NAME]: env.APP_ENV || env.NODE_ENV,
+      ...service,
+      // Each process counts its own metrics, and without this they would overwrite each other
+      "service.instance.id": randomUUID(),
     }),
   ),
   resourceDetectors: [envDetector],
-  // Logs are exported by pino, see src/server/logger.ts
-  logRecordProcessors: [],
 });
 
 sdk.start();
 
-/** Sends the traces that wait in memory. A slow or broken backend must not hold up the app. */
-export async function flushTraces() {
-  const proxy = trace.getTracerProvider() as {
-    getDelegate?: () => { forceFlush?: () => Promise<void> };
-  };
-  const sent = proxy
-    .getDelegate?.()
-    .forceFlush?.()
-    .catch(() => {});
-  if (!sent) return;
+type Provider = { forceFlush?: () => Promise<void> };
+
+/**
+ * Sends what waits in memory, for when the app is about to stop or freeze. A slow or broken
+ * backend must not hold it up.
+ */
+export async function flushTelemetry() {
+  const tracer = trace.getTracerProvider() as { getDelegate?: () => Provider };
+  const providers = [
+    tracer.getDelegate?.(),
+    logs.getLoggerProvider() as Provider,
+    metrics.getMeterProvider() as Provider,
+  ];
+  const sent = Promise.allSettled(
+    providers.map(async (p) => p?.forceFlush?.()),
+  );
   let timer: NodeJS.Timeout | undefined;
   const limit = new Promise<void>((resolve) => {
     timer = setTimeout(resolve, 1000);

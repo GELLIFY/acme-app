@@ -188,7 +188,12 @@ async function createApi(
   );
   const alias = { ...name, Qualifier: "live" };
   const { FunctionUrl } = await lambda.send(
-    new CreateFunctionUrlConfigCommand({ ...alias, AuthType: "NONE" }),
+    new CreateFunctionUrlConfigCommand({
+      ...alias,
+      AuthType: "NONE",
+      // What src/server/lambda.ts is written for
+      InvokeMode: "RESPONSE_STREAM",
+    }),
   );
   // Open to anyone on purpose: the app itself refuses requests without CloudFront's secret
   await lambda.send(

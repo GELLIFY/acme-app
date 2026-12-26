@@ -2,10 +2,10 @@
 import "./lambda-settings";
 
 import { timingSafeEqual } from "node:crypto";
-import { handle } from "@hono/aws-lambda";
+import { streamHandle } from "@hono/aws-lambda";
 import { Hono } from "hono";
 import { app } from "./handler";
-import { flushTraces } from "./instrumentation";
+import { flushTelemetry } from "./instrumentation";
 
 const secret = Buffer.from(process.env.ORIGIN_SECRET ?? "");
 
@@ -32,13 +32,23 @@ const site = new Hono()
   })
   .route("/", app);
 
-const handleRequest = handle(site);
+const respond = streamHandle(site);
 
-export const handler: typeof handleRequest = async (event, context) => {
-  try {
-    return await handleRequest(event, context);
-  } finally {
-    // Lambda freezes right after the response, so traces have to leave before it
-    await flushTraces();
-  }
-};
+type Handler = typeof respond;
+// Lambda puts this in every Node.js function
+declare const awslambda: { streamifyResponse(handler: Handler): Handler };
+
+/**
+ * The function's address must be in the mode RESPONSE_STREAM. There the visitor has the whole
+ * response when the stream ends, and only then does this send the telemetry. It has to happen
+ * before the handler returns, because Lambda freezes the app right after.
+ */
+export const handler = awslambda.streamifyResponse(
+  async (event, stream, context) => {
+    try {
+      await respond(event, stream, context);
+    } finally {
+      await flushTelemetry();
+    }
+  },
+);

@@ -32,7 +32,7 @@ export default defineConfig(async ({ command, isSsrBuild }) => {
     ssr: isSsrBuild
       ? {
           noExternal: true as const,
-          external: ["pino", "pino-opentelemetry-transport"],
+          external: ["pino"],
         }
       : undefined,
     server: { port: Number(process.env.PORT ?? 3000), strictPort: true },

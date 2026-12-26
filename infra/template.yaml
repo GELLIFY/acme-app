@@ -254,7 +254,10 @@ Resources:
   # Open to anyone on purpose: the app itself refuses requests without CloudFront's secret
   ApiAddress:
     Type: AWS::Lambda::Url
-    Properties: { TargetFunctionArn: !Ref Live, AuthType: NONE }
+    Properties:
+      TargetFunctionArn: !Ref Live
+      AuthType: NONE
+      InvokeMode: RESPONSE_STREAM # what src/server/lambda.ts is written for
   ApiAddressAccess:
     Type: AWS::Lambda::Permission
     Properties:
