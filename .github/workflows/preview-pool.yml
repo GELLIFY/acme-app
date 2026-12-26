@@ -1,0 +1,56 @@
+name: Preview pool
+
+# Deletes the environments of closed pull requests, and keeps one ready for the next.
+#
+# It has more rights than a pull request may have, so it only ever runs main's code. That is what
+# makes `pull_request_target` safe here: never check out the pull request in this workflow.
+on:
+  # Unlike `pull_request`, it also runs for a pull request with conflicts
+  pull_request_target:
+    types: [opened, reopened, closed]
+    branches: [main]
+  # A deploy may have taken the spare, or brought new migrations to main
+  workflow_run:
+    workflows: [Deploy preview, Deploy production]
+    types: [completed]
+  schedule:
+    - cron: "0 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time. Each run looks at everything, so skipping one that waits loses nothing
+concurrency:
+  group: preview-pool
+  cancel-in-progress: false
+
+jobs:
+  tidy:
+    name: Tidy
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    environment: preview-pool
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Install dependencies & tooling
+        uses: ./.github/workflows/setup
+
+      - name: Sign in to AWS
+        uses: ./.github/workflows/aws-sign-in
+        with:
+          account: ${{ secrets.AWS_ACCOUNT_ID }}
+          role: github-preview-pool
+
+      - name: Delete old environments and keep one ready
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: pnpm aws pool

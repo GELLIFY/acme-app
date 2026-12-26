@@ -7,7 +7,7 @@ import { secureHeaders } from "hono/secure-headers";
 // Built by Vite next to the server, see vite.config.ts
 const root = fileURLToPath(new URL("../client", import.meta.url));
 
-// vercel.json repeats these, because there the platform serves the files
+// infra/template.yaml repeats these, because on AWS CloudFront serves the files
 const pageHeaders = secureHeaders({
   contentSecurityPolicy: {
     defaultSrc: ["'self'"],

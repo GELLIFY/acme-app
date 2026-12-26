@@ -8,6 +8,7 @@ who uses it, and add your own rules below as you need them.
 - Running the app, worktrees, cloud sessions: `docs/agents/build.md`
 - Schema, migrations, seed: `docs/agents/database.md`
 - Tests: `docs/agents/testing.md`
+- Previews, production, rollback, secrets, logs: `docs/agents/aws.md`
 - Past decisions: `docs/adr/`. Product terms: `GLOSSARY.md`, once the team creates it.
 
 ## Code

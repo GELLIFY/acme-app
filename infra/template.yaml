@@ -1,0 +1,577 @@
+# The AWS parts that exist once: storage, production, and what GitHub may do. Applied by a person
+# with `pnpm aws setup`, never by a workflow. Preview environments are not here: the workflows
+# create and delete them, see scripts/aws/pool.ts.
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Shared setup and production. Managed with "pnpm aws setup".
+
+Parameters:
+  OriginSecret:
+    Type: String
+    NoEcho: true
+    Description: CloudFront adds it to every API request, and the app refuses requests without it
+  GitHubSubject:
+    Type: String
+    Description: How the repository names itself when it signs in, such as repo:OWNER/REPO
+
+Resources:
+  # ---------------------------------------------------------------- files
+
+  # One folder per preview environment, and the list of environments in registry/
+  PreviewFiles:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      Tags: [{ Key: stage, Value: preview }]
+
+  # Any CloudFront address of this account, because each preview has its own
+  PreviewFilesPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref PreviewFiles
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: cloudfront.amazonaws.com }
+            Action: s3:GetObject
+            Resource: !Sub "${PreviewFiles.Arn}/*"
+            Condition:
+              ArnLike:
+                AWS:SourceArn: !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/*"
+
+  ProductionFiles:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: RetainExceptOnCreate # so a first setup that fails can run again
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      Tags: [{ Key: stage, Value: production }]
+
+  ProductionFilesPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref ProductionFiles
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: cloudfront.amazonaws.com }
+            Action: s3:GetObject
+            Resource: !Sub "${ProductionFiles.Arn}/*"
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Distribution}"
+
+  # ---------------------------------------------------------------- CloudFront, shared by all
+
+  FilesAccess:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub "${AWS::StackName}-files"
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  Edge:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: !Sub "${AWS::StackName}-edge"
+      AutoPublish: true
+      FunctionConfig:
+        Comment: Passes on the visitor's address, and answers page addresses with the start page
+        Runtime: cloudfront-js-2.0
+      FunctionCode: |
+        function handler(event) {
+          var request = event.request;
+          if (request.uri.startsWith('/api/')) {
+            // Callers can fake x-forwarded-for, but not this one
+            request.headers['x-viewer-ip'] = { value: event.viewer.ip };
+          } else if (!/\.[a-z0-9]+$/i.test(request.uri)) {
+            request.uri = '/index.html';
+          }
+          return request;
+        }
+
+  # The same headers as src/server/pages.ts, and a test compares them
+  PageHeaders:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: !Sub "${AWS::StackName}-pages"
+        SecurityHeadersConfig:
+          ContentSecurityPolicy:
+            ContentSecurityPolicy: "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+            Override: true
+          ContentTypeOptions: { Override: true } # nosniff
+          FrameOptions: { FrameOption: SAMEORIGIN, Override: true }
+          ReferrerPolicy: { ReferrerPolicy: no-referrer, Override: true }
+          StrictTransportSecurity: # max-age=15552000; includeSubDomains
+            AccessControlMaxAgeSec: 15552000
+            IncludeSubdomains: true
+            Override: true
+          XSSProtection: { Protection: false, Override: true } # 0
+        CustomHeadersConfig:
+          Items:
+            - {
+                Header: cross-origin-opener-policy,
+                Value: same-origin,
+                Override: true,
+              }
+            - {
+                Header: cross-origin-resource-policy,
+                Value: same-origin,
+                Override: true,
+              }
+            - { Header: origin-agent-cluster, Value: "?1", Override: true }
+            - { Header: x-dns-prefetch-control, Value: "off", Override: true }
+            - { Header: x-download-options, Value: noopen, Override: true }
+            - {
+                Header: x-permitted-cross-domain-policies,
+                Value: none,
+                Override: true,
+              }
+
+  # Previews, which also ask search engines to stay away
+  PreviewPageHeaders:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: !Sub "${AWS::StackName}-preview-pages"
+        SecurityHeadersConfig:
+          ContentSecurityPolicy:
+            ContentSecurityPolicy: "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+            Override: true
+          ContentTypeOptions: { Override: true } # nosniff
+          FrameOptions: { FrameOption: SAMEORIGIN, Override: true }
+          ReferrerPolicy: { ReferrerPolicy: no-referrer, Override: true }
+          StrictTransportSecurity: # max-age=15552000; includeSubDomains
+            AccessControlMaxAgeSec: 15552000
+            IncludeSubdomains: true
+            Override: true
+          XSSProtection: { Protection: false, Override: true } # 0
+        CustomHeadersConfig:
+          Items:
+            - {
+                Header: cross-origin-opener-policy,
+                Value: same-origin,
+                Override: true,
+              }
+            - {
+                Header: cross-origin-resource-policy,
+                Value: same-origin,
+                Override: true,
+              }
+            - { Header: origin-agent-cluster, Value: "?1", Override: true }
+            - { Header: x-dns-prefetch-control, Value: "off", Override: true }
+            - { Header: x-download-options, Value: noopen, Override: true }
+            - {
+                Header: x-permitted-cross-domain-policies,
+                Value: none,
+                Override: true,
+              }
+            - { Header: x-robots-tag, Value: noindex, Override: true }
+
+  # ---------------------------------------------------------------- production
+
+  Database:
+    Type: AWS::DSQL::Cluster
+    DeletionPolicy: RetainExceptOnCreate # so a first setup that fails can run again
+    UpdateReplacePolicy: Retain
+    Properties:
+      DeletionProtectionEnabled: true
+      Tags:
+        - { Key: Name, Value: !Sub "${AWS::StackName}-production" }
+        - { Key: stage, Value: production }
+
+  Logs:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: RetainExceptOnCreate # so a first setup that fails can run again
+    UpdateReplacePolicy: Retain
+    Properties:
+      LogGroupName: !Sub "/${AWS::StackName}/production"
+      RetentionInDays: 90
+
+  AppRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: The app in production
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: app
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt Logs.Arn
+              - Effect: Allow
+                Action: dsql:DbConnectAdmin
+                Resource: !GetAtt Database.ResourceArn
+
+  # Its settings and secrets come from Parameter Store, through `pnpm aws settings`
+  Api:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-production"
+      Runtime: nodejs24.x
+      Architectures: [arm64]
+      Handler: index.handler
+      Role: !GetAtt AppRole.Arn
+      MemorySize: 1024
+      Timeout: 30
+      LoggingConfig: { LogGroup: !Ref Logs }
+      Code:
+        ZipFile: "exports.handler = async () => ({ statusCode: 503, body: 'Waiting for the first deploy' });"
+      Tags: [{ Key: stage, Value: production }]
+
+  FirstVersion:
+    Type: AWS::Lambda::Version
+    DeletionPolicy: Retain
+    Properties: { FunctionName: !Ref Api }
+
+  # Each deploy moves it to a new version, and a rollback to an earlier one
+  Live:
+    Type: AWS::Lambda::Alias
+    Properties:
+      FunctionName: !Ref Api
+      FunctionVersion: !GetAtt FirstVersion.Version
+      Name: live
+
+  # Open to anyone on purpose: the app itself refuses requests without CloudFront's secret
+  ApiAddress:
+    Type: AWS::Lambda::Url
+    Properties: { TargetFunctionArn: !Ref Live, AuthType: NONE }
+  ApiAddressAccess:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Live
+      Action: lambda:InvokeFunctionUrl
+      Principal: "*"
+      FunctionUrlAuthType: NONE
+  ApiInvokeAccess:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Live
+      Action: lambda:InvokeFunction
+      Principal: "*"
+      InvokedViaFunctionUrl: true
+
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      Tags: [{ Key: stage, Value: production }]
+      DistributionConfig:
+        Comment: !Sub "${AWS::StackName} production"
+        Enabled: true
+        HttpVersion: http2and3
+        PriceClass: PriceClass_100
+        Origins:
+          - Id: files
+            DomainName: !GetAtt ProductionFiles.RegionalDomainName
+            OriginAccessControlId: !Ref FilesAccess
+            S3OriginConfig: { OriginAccessIdentity: "" }
+          - Id: api
+            DomainName:
+              !Select [2, !Split ["/", !GetAtt ApiAddress.FunctionUrl]]
+            CustomOriginConfig:
+              {
+                OriginProtocolPolicy: https-only,
+                OriginSSLProtocols: [TLSv1.2],
+              }
+            OriginCustomHeaders:
+              - { HeaderName: x-origin-secret, HeaderValue: !Ref OriginSecret }
+        DefaultCacheBehavior:
+          TargetOriginId: files
+          ViewerProtocolPolicy: redirect-to-https
+          Compress: true
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6 # Managed: CachingOptimized
+          ResponseHeadersPolicyId: !Ref PageHeaders
+          FunctionAssociations:
+            - {
+                EventType: viewer-request,
+                FunctionARN: !GetAtt Edge.FunctionMetadata.FunctionARN,
+              }
+        CacheBehaviors:
+          - PathPattern: /api/*
+            TargetOriginId: api
+            ViewerProtocolPolicy: https-only
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad # Managed: CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac # Managed: AllViewerExceptHostHeader
+            FunctionAssociations:
+              - {
+                  EventType: viewer-request,
+                  FunctionARN: !GetAtt Edge.FunctionMetadata.FunctionARN,
+                }
+
+  # ---------------------------------------------------------------- the app in previews
+
+  PreviewAppRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: The app in every preview. It reaches preview databases only
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: app
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/${AWS::StackName}/preview/*"
+              - Effect: Allow
+                Action: dsql:DbConnectAdmin
+                Resource: !Sub "arn:${AWS::Partition}:dsql:${AWS::Region}:${AWS::AccountId}:cluster/*"
+                Condition:
+                  StringEquals:
+                    "aws:ResourceTag/stage": preview
+                    "aws:ResourceTag/project": !Ref AWS::StackName
+
+  # ---------------------------------------------------------------- what GitHub may do
+  #
+  # Each role trusts one GitHub environment. Which branches may use an environment is set in
+  # GitHub, by `pnpm aws github`. The account's sign-in provider for GitHub must exist already:
+  # AWS allows only one, and other projects may use it.
+
+  # Runs code from pull requests, so it can only put a new version in an existing preview
+  GitHubPreview:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${AWS::StackName}-github-preview"
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              {
+                Federated: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com",
+              }
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub "${GitHubSubject}:environment:preview"
+      Policies:
+        - PolicyName: deploy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: cloudformation:DescribeStacks
+                Resource: !Ref AWS::StackId
+              - Effect: Allow
+                Action:
+                  - lambda:GetFunctionConfiguration
+                  - lambda:UpdateFunctionCode
+                  - lambda:PublishVersion
+                  - lambda:UpdateAlias
+                Resource: !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-preview-*"
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt PreviewFiles.Arn
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject]
+                Resource: !Sub "${PreviewFiles.Arn}/*"
+              - Effect: Allow
+                Action: dsql:DbConnectAdmin
+                Resource: !Sub "arn:${AWS::Partition}:dsql:${AWS::Region}:${AWS::AccountId}:cluster/*"
+                Condition:
+                  StringEquals:
+                    "aws:ResourceTag/stage": preview
+                    "aws:ResourceTag/project": !Ref AWS::StackName
+
+  # Runs only main's code. Creates and deletes previews
+  GitHubPool:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${AWS::StackName}-github-preview-pool"
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              {
+                Federated: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com",
+              }
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub "${GitHubSubject}:environment:preview-pool"
+      Policies:
+        - PolicyName: pool
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: cloudformation:DescribeStacks
+                Resource: !Ref AWS::StackId
+              - Effect: Allow
+                Action: dsql:DbConnectAdmin
+                Resource: !Sub "arn:${AWS::Partition}:dsql:${AWS::Region}:${AWS::AccountId}:cluster/*"
+                Condition:
+                  StringEquals:
+                    "aws:ResourceTag/stage": preview
+                    "aws:ResourceTag/project": !Ref AWS::StackName
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt PreviewFiles.Arn
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+                Resource: !Sub "${PreviewFiles.Arn}/*"
+              - Effect: Allow
+                Action:
+                  - lambda:AddPermission
+                  - lambda:CreateAlias
+                  - lambda:CreateFunction
+                  - lambda:CreateFunctionUrlConfig
+                  - lambda:DeleteFunction
+                  - lambda:GetFunctionConfiguration
+                  - lambda:PublishVersion
+                  - lambda:TagResource
+                  - lambda:UpdateFunctionConfiguration
+                Resource: !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-preview-*"
+              - Effect: Allow
+                Action: lambda:ListFunctions
+                Resource: "*"
+              - Effect: Allow
+                Action: iam:PassRole
+                Resource: !GetAtt PreviewAppRole.Arn
+                Condition:
+                  {
+                    StringEquals: { iam:PassedToService: lambda.amazonaws.com },
+                  }
+              - Effect: Allow
+                Action:
+                  [
+                    logs:CreateLogGroup,
+                    logs:DeleteLogGroup,
+                    logs:PutRetentionPolicy,
+                    logs:TagResource,
+                  ]
+                Resource: !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/${AWS::StackName}/preview/*"
+              - Effect: Allow
+                Action: ssm:GetParametersByPath
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${AWS::StackName}/preview"
+                  - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${AWS::StackName}/preview/*"
+              # Databases and addresses have no names, so tags tell which ones are previews
+              - Effect: Allow
+                Action: [dsql:CreateCluster, dsql:TagResource]
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    "aws:RequestTag/stage": preview
+                    "aws:RequestTag/project": !Ref AWS::StackName
+              - Effect: Allow
+                Action: dsql:DeleteCluster
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    "aws:ResourceTag/stage": preview
+                    "aws:ResourceTag/project": !Ref AWS::StackName
+              - Effect: Allow
+                Action:
+                  [dsql:GetCluster, dsql:ListClusters, dsql:ListTagsForResource]
+                Resource: "*"
+              - Effect: Allow
+                Action: [cloudfront:CreateDistribution, cloudfront:TagResource]
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    "aws:RequestTag/stage": preview
+                    "aws:RequestTag/project": !Ref AWS::StackName
+              - Effect: Allow
+                Action:
+                  [cloudfront:UpdateDistribution, cloudfront:DeleteDistribution]
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    "aws:ResourceTag/stage": preview
+                    "aws:ResourceTag/project": !Ref AWS::StackName
+              - Effect: Allow
+                Action:
+                  - cloudfront:GetDistribution
+                  - cloudfront:GetDistributionConfig
+                  - cloudfront:ListDistributions
+                Resource: "*"
+
+  # Runs only main's code. Deploys and rolls back production, and can't change its settings
+  GitHubProduction:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${AWS::StackName}-github-production"
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              {
+                Federated: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com",
+              }
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub "${GitHubSubject}:environment:production"
+      Policies:
+        - PolicyName: deploy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: cloudformation:DescribeStacks
+                Resource: !Ref AWS::StackId
+              - Effect: Allow
+                Action:
+                  - lambda:GetAlias
+                  - lambda:GetFunctionConfiguration
+                  - lambda:ListVersionsByFunction
+                  - lambda:PublishVersion
+                  - lambda:UpdateAlias
+                  - lambda:UpdateFunctionCode
+                Resource:
+                  - !GetAtt Api.Arn
+                  - !Sub "${Api.Arn}:*"
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt ProductionFiles.Arn
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject]
+                Resource: !Sub "${ProductionFiles.Arn}/*"
+              - Effect: Allow
+                Action: dsql:DbConnectAdmin
+                Resource: !GetAtt Database.ResourceArn
+
+Outputs:
+  PreviewBucket: { Value: !Ref PreviewFiles }
+  PreviewBucketDomain: { Value: !GetAtt PreviewFiles.RegionalDomainName }
+  PreviewRoleArn: { Value: !GetAtt PreviewAppRole.Arn }
+  PreviewHeaders: { Value: !Ref PreviewPageHeaders }
+  FilesAccess: { Value: !Ref FilesAccess }
+  EdgeArn: { Value: !GetAtt Edge.FunctionMetadata.FunctionARN }
+  ProductionBucket: { Value: !Ref ProductionFiles }
+  ProductionSite: { Value: !Sub "https://${Distribution.DomainName}" }
+  ProductionDatabase: { Value: !Sub "${Database}.dsql.${AWS::Region}.on.aws" }

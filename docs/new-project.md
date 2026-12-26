@@ -19,16 +19,31 @@ itself. Look at the diff, commit and push it.
 It leaves two things to you: emails need a sender address verified in Resend, and database
 tables keep the `acme_` prefix.
 
-## 2. Turn off the old deploys
+## 2. Connect it to AWS
 
-The template still has workflows that deploy to Vercel. They fail without its keys, so turn them
-off until the project has its own deploy:
+You need an AWS account where the GitHub sign-in provider (`token.actions.githubusercontent.com`)
+exists, a signed-in AWS CLI profile with admin rights, and admin rights on the GitHub repo.
+
+```sh
+export AWS_PROFILE=<profile>
+export AWS_ACCOUNT_ID=<account number>
+pnpm aws setup    # shows what it will create, and asks
+pnpm aws github
+```
+
+GitHub gives repos made after July 2026 a longer name when they sign in. For those, run the setup
+with `GITHUB_SUBJECT=repo:<owner>@<owner id>/<repo>@<repo id>`.
+
+Then add the secrets, see `docs/agents/aws.md`. The first merge to `main` deploys production and
+prepares the first preview environment. Until you do this, turn the workflows off:
 
 ```sh
 gh workflow disable deploy-preview.yml
 gh workflow disable deploy-production.yml
-gh workflow disable cleanup-preview.yml
+gh workflow disable preview-pool.yml
 ```
+
+Turn them on again with `gh workflow enable`. GitHub keeps a workflow off even when its file changes.
 
 ## 3. Protect `main`
 
