@@ -43,6 +43,8 @@ gh workflow disable deploy-production.yml
 gh workflow disable preview-pool.yml
 ```
 
+Turn them on again with `gh workflow enable`. GitHub keeps a workflow off even when its file changes.
+
 ## 3. Protect `main`
 
 In the GitHub repo, open **Settings → Branches** and add a rule for `main`:
