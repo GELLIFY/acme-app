@@ -48,14 +48,19 @@ The next deploy uses it. A release keeps the values it was deployed with, also a
 `RELEASE`, `APP_ENV`, `BETTER_AUTH_URL` and the database are not there: the deploy puts them in the
 release, see `src/server/lambda-settings.ts`.
 
-## Logs and traces
+## Logs, traces and metrics
 
-- **Logs:** CloudWatch, in `/acme-app/production` (kept 90 days) and `/acme-app/preview/<slot>`
-  (kept 14 days, deleted with the environment).
-- Each line has `deployment.environment.name`, such as `production` or `pr-42`, and the release in
-  `service.version`. Filter with `{ $.['deployment.environment.name'] = "pr-42" }`.
-- **Traces** carry the same two. They are off until `OTEL_EXPORTER_OTLP_ENDPOINT` has a value in
-  Parameter Store, for each stage on its own.
+The app sends all three with OpenTelemetry and knows nothing about where they go. To choose a
+backend, set `OTEL_EXPORTER_OTLP_ENDPOINT`, and `OTEL_EXPORTER_OTLP_HEADERS` if it needs a key, in
+Parameter Store, for each stage on its own. Until then OpenTelemetry is off.
+
+- All three carry `deployment.environment.name`, such as `production` or `pr-42`, and the release in
+  `service.version`.
+- Log lines also go to stdout, which AWS keeps in CloudWatch, in `/acme-app/production` (90 days)
+  and `/acme-app/preview/<slot>` (14 days, deleted with the environment). Filter with
+  `{ $.['deployment.environment.name'] = "pr-42" }`.
+- Visitors don't wait for it. Lambda streams the response, and the app sends the rest after its end,
+  for at most a second. Until then that instance takes no other request.
 
 ## Changing the AWS setup
 

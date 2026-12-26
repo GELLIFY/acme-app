@@ -70,7 +70,7 @@ export async function readSettings(stage: "preview" | "production") {
   } while (NextToken);
 
   return {
-    // Without a place to send them, making traces would only cost time
+    // Without a place to send it, making telemetry would only cost time
     ...(!settings.OTEL_EXPORTER_OTLP_ENDPOINT && { OTEL_SDK_DISABLED: "true" }),
     // The app wants a value. Emails fail until there is a real one
     RESEND_API_KEY: "not-set",

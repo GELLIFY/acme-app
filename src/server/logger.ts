@@ -1,78 +1,22 @@
 import { createRequire } from "node:module";
 import { trace } from "@opentelemetry/api";
-import {
-  ATTR_SERVICE_NAME,
-  ATTR_SERVICE_VERSION,
-} from "@opentelemetry/semantic-conventions";
 import pino, { type LoggerOptions } from "pino";
 import { env } from "@/env";
-import { ATTR_DEPLOYMENT_ENVIRONMENT_NAME } from "@/shared/constants/semantic-conventions";
+import { otelLogStream } from "./otel-log-stream";
+import { service } from "./service";
 
 type LogContext = Record<string, unknown>;
 
 const environment = env.NODE_ENV;
-
-// Lambda freezes right after the response, so a worker thread would lose logs. There pino
-// writes to stdout, which AWS collects.
-const onLambda = !!process.env.AWS_LAMBDA_FUNCTION_NAME;
+const level = environment === "production" ? "info" : "debug";
 
 // pino looks for a transport next to the file that asks for it, and in the dev
 // server that file exists only in memory
 const { resolve } = createRequire(import.meta.url);
 
-const createPinoConfig = (): LoggerOptions => ({
-  level: environment === "production" ? "info" : "debug",
-  // timestamp: pino.stdTimeFunctions.isoTime,
-
-  // The otel transport adds these by itself. On Lambda each line has to say where it is from
-  ...(onLambda && {
-    base: {
-      [ATTR_SERVICE_NAME]: "acme-app",
-      [ATTR_SERVICE_VERSION]: process.env.RELEASE,
-      [ATTR_DEPLOYMENT_ENVIRONMENT_NAME]: env.APP_ENV,
-    },
-  }),
-
-  // This configuration sets up a multi-transport logger.
-  // In production, it sends info-level logs to otel collector
-  // In development, it also sends debug-level logs to the console
-  transport: onLambda
-    ? undefined
-    : {
-        targets: [
-          // Export to otel collector on prod
-          ...(environment === "production"
-            ? [
-                {
-                  // Always export to otel collector
-                  target: resolve("pino-opentelemetry-transport"),
-                  level: "info",
-                  options: {
-                    resourceAttributes: {
-                      [ATTR_SERVICE_NAME]:
-                        process.env.npm_package_name ?? "acme-app",
-                      [ATTR_SERVICE_VERSION]:
-                        process.env.npm_package_version ?? "1.0.0",
-                      [ATTR_DEPLOYMENT_ENVIRONMENT_NAME]:
-                        env.APP_ENV || environment,
-                    },
-                  },
-                },
-              ]
-            : []),
-
-          // Keep console output for development
-          ...(environment === "development"
-            ? [
-                {
-                  target: resolve("pino-pretty"),
-                  level: "debug",
-                  options: { colorize: true },
-                },
-              ]
-            : []),
-        ],
-      },
+const options: LoggerOptions = {
+  level,
+  base: service,
 
   // Redact sensitive information in production
   ...(environment === "production" && {
@@ -88,14 +32,29 @@ const createPinoConfig = (): LoggerOptions => ({
     return {
       trace_id: ctx?.traceId,
       span_id: ctx?.spanId,
-      // The otel transport drops the two ids above unless this is set too
       trace_flags: ctx?.traceFlags,
       source: "server",
     };
   },
-});
+};
 
-export const pinoLogger = pino(createPinoConfig());
+/** Every platform collects stdout. In development the lines are made easy to read. */
+const stdout = () =>
+  environment === "development"
+    ? pino.transport({
+        target: resolve("pino-pretty"),
+        options: { colorize: true },
+      })
+    : pino.destination(1);
+
+/** The same on every platform: the OTEL_* variables say where OpenTelemetry sends the logs. */
+export const pinoLogger = pino(
+  options,
+  pino.multistream([
+    { level, stream: otelLogStream },
+    ...(environment === "test" ? [] : [{ level, stream: stdout() }]),
+  ]),
+);
 
 /**
  * An error as it may be logged. Drizzle puts a failed query's values in the message, and Postgres

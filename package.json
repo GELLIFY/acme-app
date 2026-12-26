@@ -30,8 +30,7 @@
     "start": "NODE_ENV=production node dist/server/index.js"
   },
   "dependencies": {
-    "pino": "10.4.0",
-    "pino-opentelemetry-transport": "4.0.2"
+    "pino": "10.4.0"
   },
   "devDependencies": {
     "@aws-sdk/client-cloudformation": "3.1197.0",
@@ -61,6 +60,7 @@
     "@kubiks/otel-drizzle": "2.1.0",
     "@kubiks/otel-resend": "1.1.0",
     "@opentelemetry/api": "1.9.1",
+    "@opentelemetry/api-logs": "0.223.3",
     "@opentelemetry/resources": "2.12.2",
     "@opentelemetry/sdk-node": "0.223.3",
     "@opentelemetry/semantic-conventions": "1.45.0",
