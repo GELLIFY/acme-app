@@ -1,0 +1,66 @@
+# AWS
+
+CloudFront serves the pages from S3 and sends `/api` to a Lambda function, which uses an Aurora DSQL
+database. Every environment has its own four, in Frankfurt. Why: `docs/adr/0003-aws.md`.
+
+| Event            | Workflow                  | What happens                                            |
+| ---------------- | ------------------------- | ------------------------------------------------------- |
+| Push to a PR     | `deploy-preview.yml`      | Updates the PR's environment. A newer push stops it     |
+| Merge to `main`  | `deploy-production.yml`   | Checks, then goes live. Goes back by itself if it fails |
+| Started by hand  | `rollback-production.yml` | Puts an earlier release back                            |
+| PR closed, daily | `preview-pool.yml`        | Deletes old environments and keeps one ready            |
+
+PRs from forks and Renovate get no preview.
+
+## Previews
+
+An environment takes minutes to create, so one is always ready: the spare. A new PR takes it and
+keeps it, and the pool makes the next one. If two PRs open together, the second waits.
+
+Sign in with `dev@example.com` and `password`. Anyone with the address can open a preview, and code
+in a PR can read everything previews have. Use only test data and test keys there.
+
+## Rollback
+
+Run **Roll back production** in GitHub. Empty means the release before the current one. Then revert
+the change on `main`, or the next merge brings it back. The database stays as it is.
+
+In an emergency, from a laptop with AWS access:
+
+```sh
+pnpm aws releases
+pnpm rollback            # or: pnpm rollback <commit>
+```
+
+## Settings and secrets
+
+They live in AWS Parameter Store, as `/acme-app/production/<NAME>` and `/acme-app/preview/<NAME>`.
+Add a value before you merge the code that needs it:
+
+```sh
+aws ssm put-parameter --region eu-central-1 --type SecureString --overwrite \
+  --name /acme-app/production/RESEND_API_KEY --value <value>
+pnpm aws settings        # production. Previews get theirs from the pool
+```
+
+The next deploy uses it. A release keeps the values it was deployed with, also after a rollback.
+
+`RELEASE`, `APP_ENV`, `BETTER_AUTH_URL` and the database are not there: the deploy puts them in the
+release, see `src/server/lambda-settings.ts`.
+
+## Logs and traces
+
+- **Logs:** CloudWatch, in `/acme-app/production` (kept 90 days) and `/acme-app/preview/<slot>`
+  (kept 14 days, deleted with the environment).
+- Each line has `deployment.environment.name`, such as `production` or `pr-42`, and the release in
+  `service.version`. Filter with `{ $.["deployment.environment.name"] = "pr-42" }`.
+- **Traces** carry the same two. They are off until `OTEL_EXPORTER_OTLP_ENDPOINT` has a value in
+  Parameter Store, for each stage on its own.
+
+## Changing the AWS setup
+
+`infra/template.yaml` holds what exists once: storage, production and the roles for GitHub. No
+workflow applies it. Change it in a PR, and after the merge run `pnpm aws setup`, which shows the
+changes and asks. All commands are in `scripts/aws.ts`.
+
+AWS allows 20 databases in the region: production, the spare and about 18 open PRs.

@@ -3,15 +3,18 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 
 import { env } from "@/env";
+import { createDsqlPool, retryRejectedQueries } from "./dsql";
 import { schema } from "./schema";
 
-const drizzleClient = drizzle(
-  new Pool({ connectionString: env.DATABASE_URL }),
-  {
-    schema,
-    casing: "snake_case",
-  },
-);
+const pool = env.DSQL_ENDPOINT
+  ? createDsqlPool(env.DSQL_ENDPOINT)
+  : new Pool({ connectionString: env.DATABASE_URL });
+if (env.DB_RETRY === "1") retryRejectedQueries(pool);
+
+const drizzleClient = drizzle(pool, {
+  schema,
+  casing: "snake_case",
+});
 
 // Add instrumentation
 instrumentDrizzleClient(drizzleClient, {

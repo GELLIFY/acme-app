@@ -1,0 +1,52 @@
+name: Roll back production
+
+# Puts an earlier release back. The database stays as it is.
+# Afterwards revert the change on main, or the next merge brings it back.
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Commit to go back to. Empty means the release before the current one
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  rollback:
+    name: Roll back
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    concurrency:
+      group: production
+      cancel-in-progress: false
+      queue: max
+    environment:
+      name: production
+      url: ${{ steps.rollback.outputs.url }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install dependencies & tooling
+        uses: ./.github/workflows/setup
+
+      - name: Sign in to AWS
+        uses: ./.github/workflows/aws-sign-in
+        with:
+          account: ${{ secrets.AWS_ACCOUNT_ID }}
+          role: github-production
+
+      - name: Show the releases
+        run: pnpm aws releases
+
+      - name: Roll back
+        id: rollback
+        env:
+          RELEASE: ${{ inputs.release }}
+        run: pnpm aws rollback "$RELEASE"

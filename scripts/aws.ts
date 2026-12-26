@@ -1,0 +1,55 @@
+/**
+ * Everything the project does on AWS. The workflows in .github/workflows run most of it.
+ *
+ *   pnpm aws setup              create or change the shared parts and production (a person)
+ *   pnpm aws settings           give production its values from Parameter Store (a person)
+ *   pnpm aws github             connect the GitHub repository (a person)
+ *   pnpm aws releases           list what production can go back to
+ *   pnpm aws rollback [release] put an earlier release back, by default the previous one
+ *   pnpm aws production         deploy what `pnpm build:aws` made
+ *   pnpm aws preview <pr>       deploy to the environment of a pull request
+ *   pnpm aws pool               delete what closed PRs used, and keep a spare ready
+ */
+import { GetCallerIdentityCommand, STSClient } from "@aws-sdk/client-sts";
+import {
+  deployPreview,
+  deployProduction,
+  listReleases,
+  rollBack,
+} from "./aws/deploy";
+import { tidyPool } from "./aws/pool";
+import { applySettings, connectGitHub, setUp } from "./aws/setup";
+import { region } from "./aws/shared";
+
+const [command = "", argument = ""] = process.argv.slice(2);
+
+const commands: Record<string, (account: string) => Promise<unknown>> = {
+  setup: setUp,
+  settings: applySettings,
+  github: connectGitHub,
+  releases: listReleases,
+  rollback: () => rollBack(argument),
+  production: deployProduction,
+  preview: () => deployPreview(argument),
+  pool: tidyPool,
+};
+
+const run = commands[command];
+if (!run) {
+  console.error(`Use one of: ${Object.keys(commands).join(", ")}`);
+  process.exit(1);
+}
+
+const { Account = "" } = await new STSClient({ region }).send(
+  new GetCallerIdentityCommand({}),
+);
+// The logs of a public repository are public
+if (!process.env.CI) {
+  console.log(`AWS account ${Account}`);
+  // A wrong profile must not change anything
+  if (process.env.AWS_ACCOUNT_ID !== Account) {
+    console.error("Set AWS_ACCOUNT_ID to this number if it is the right one.");
+    process.exit(1);
+  }
+}
+await run(Account);

@@ -1,6 +1,7 @@
 // First, because everything below reads the environment
 import "@/load-env";
 
+import { trace } from "@opentelemetry/api";
 import {
   defaultResource,
   envDetector,
@@ -21,7 +22,8 @@ const sdk = new NodeSDK({
   resource: defaultResource().merge(
     resourceFromAttributes({
       [ATTR_SERVICE_NAME]: process.env.npm_package_name ?? "acme-app",
-      [ATTR_SERVICE_VERSION]: process.env.npm_package_version ?? "1.0.0",
+      [ATTR_SERVICE_VERSION]:
+        process.env.RELEASE ?? process.env.npm_package_version ?? "1.0.0",
       [ATTR_DEPLOYMENT_ENVIRONMENT_NAME]: env.APP_ENV || env.NODE_ENV,
     }),
   ),
@@ -31,3 +33,21 @@ const sdk = new NodeSDK({
 });
 
 sdk.start();
+
+/** Sends the traces that wait in memory. A slow or broken backend must not hold up the app. */
+export async function flushTraces() {
+  const proxy = trace.getTracerProvider() as {
+    getDelegate?: () => { forceFlush?: () => Promise<void> };
+  };
+  const sent = proxy
+    .getDelegate?.()
+    .forceFlush?.()
+    .catch(() => {});
+  if (!sent) return;
+  let timer: NodeJS.Timeout | undefined;
+  const limit = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, 1000);
+  });
+  await Promise.race([sent, limit]);
+  clearTimeout(timer);
+}

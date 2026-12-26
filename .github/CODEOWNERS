@@ -11,6 +11,8 @@
 /package.json                 @matteobadini @IvanCompagnoni
 /pnpm-workspace.yaml          @matteobadini @IvanCompagnoni
 /renovate.json                @matteobadini @IvanCompagnoni
+/scripts/aws.ts               @matteobadini @IvanCompagnoni
+/scripts/aws/                 @matteobadini @IvanCompagnoni
 /scripts/check.sh             @matteobadini @IvanCompagnoni
 /tsconfig.json                @matteobadini @IvanCompagnoni
 /src/tests/                   @matteobadini @IvanCompagnoni
@@ -31,6 +33,6 @@
 /src/server/auth.ts           @matteobadini @IvanCompagnoni
 /src/server/pages.ts          @matteobadini @IvanCompagnoni
 /src/shared/permissions.ts    @matteobadini @IvanCompagnoni
-/vercel.json                  @matteobadini @IvanCompagnoni
+/infra/                       @matteobadini @IvanCompagnoni
 /scripts/vite/import-boundaries.ts  @matteobadini @IvanCompagnoni
 /src/server/db/               @matteobadini @IvanCompagnoni

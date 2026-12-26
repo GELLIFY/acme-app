@@ -33,5 +33,5 @@
     "tsBuildInfoFile": "node_modules/.cache/tsbuildinfo.json"
   },
   "include": ["**/*.ts", "**/*.tsx", "**/*.js"],
-  "exclude": ["node_modules", "dist", "api", "public"]
+  "exclude": ["node_modules", "dist", "public"]
 }

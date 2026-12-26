@@ -8,6 +8,10 @@ export const env = createEnv({
    */
   server: {
     DATABASE_URL: z.string().min(1, "url is required"),
+    // Host of an Aurora DSQL cluster. When set, it is used instead of DATABASE_URL.
+    DSQL_ENDPOINT: z.string().optional(),
+    // "1" runs a query again when the database rejects it because of a simultaneous change
+    DB_RETRY: z.string().optional(),
     NODE_ENV: z
       .enum(["development", "test", "production"])
       .default("development"),

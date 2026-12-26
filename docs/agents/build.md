@@ -38,7 +38,7 @@ in the browser, through any chain of imports (`scripts/vite/import-boundaries.ts
 ## Deploying
 
 - **Container:** the `Dockerfile`, on any platform.
-- **Vercel:** `vercel.json` and `api/index.js`. Delete both if you don't use it.
+- **AWS:** what the workflows do, see `docs/agents/aws.md`.
 
 ## Worktrees and cloud sessions
 

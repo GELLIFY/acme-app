@@ -1,0 +1,22 @@
+name: "Sign in to AWS"
+description: "Takes one of the roles in infra/template.yaml, without stored keys"
+
+inputs:
+  account:
+    description: AWS account number, the secret AWS_ACCOUNT_ID
+    required: true
+  role:
+    description: Name of the role, without the project in front
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - id: project
+      shell: bash
+      run: echo "name=$(jq -r .name package.json)" >> "$GITHUB_OUTPUT"
+    - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+      with:
+        aws-region: eu-central-1
+        role-to-assume: arn:aws:iam::${{ inputs.account }}:role/${{ steps.project.outputs.name }}-${{ inputs.role }}
+        mask-aws-account-id: true

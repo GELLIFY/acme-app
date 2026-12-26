@@ -16,3 +16,17 @@ command below works on the branch's own database, so use them freely.
 - **To drop a column or table, use `pnpm db:push --force`.** Without a terminal to confirm in,
   a plain push changes nothing but still exits 0.
 - **Push, reset and seed refuse a database that isn't on this machine.**
+
+## On AWS
+
+Deployed environments use Aurora DSQL, which is almost Postgres. The deploy converts the migrations
+for it, so write them as always. What differs:
+
+- **A migration must work with the release before it.** It runs before the new release goes live, and
+  a rollback doesn't undo it. Add first, and remove in a later release.
+- **Statements run one by one**, so a migration that fails stays half done. Running it again goes
+  on where it stopped.
+- **Each index or foreign key adds 1 to 32 seconds** to the deploy.
+- **Two simultaneous changes to a row:** DSQL rejects one, and `src/server/db/dsql.ts` runs it
+  again. That covers single queries. A transaction has to start over by itself.
+- **At most 3,000 changed rows** in one transaction.
