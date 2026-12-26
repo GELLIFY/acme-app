@@ -92,6 +92,21 @@ export async function readText(Bucket: string, Key: string) {
 export const sleep = (ms: number) =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
+/** Lambda refuses a change while another one runs, such as the pool's during a deploy. */
+export async function retryWhileBusy<T>(change: () => Promise<T>): Promise<T> {
+  const giveUp = Date.now() + 60_000;
+  for (;;) {
+    try {
+      return await change();
+    } catch (error) {
+      const busy =
+        error instanceof Error && error.name === "ResourceConflictException";
+      if (!busy || Date.now() > giveUp) throw error;
+      await sleep(1000);
+    }
+  }
+}
+
 /** Runs a step and prints how long it took. */
 export async function step<T>(name: string, run: () => Promise<T>): Promise<T> {
   const from = performance.now();

@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import {
   CloudFrontClient,
   CreateDistributionWithTagsCommand,
@@ -64,6 +65,7 @@ import {
   readSettings,
   readSetup,
   region,
+  retryWhileBusy,
   s3,
   step,
 } from "./shared";
@@ -486,16 +488,17 @@ async function updateSettings(slot: string, settings: Record<string, string>) {
     new GetFunctionConfigurationCommand(name),
   );
   const current = Environment?.Variables ?? {};
-  if (
-    Object.entries(settings).every(([key, value]) => current[key] === value)
-  ) {
-    return;
-  }
-  await lambda.send(
-    new UpdateFunctionConfigurationCommand({
-      ...name,
-      Environment: { Variables: { ...current, ...settings } },
-    }),
+  // Only these two were made up for it. Anything else that is no longer set has to go
+  const { BETTER_AUTH_SECRET = "", ORIGIN_SECRET = "" } = current;
+  const wanted = { BETTER_AUTH_SECRET, ...settings, ORIGIN_SECRET };
+  if (isDeepStrictEqual({ ...current }, wanted)) return;
+  await retryWhileBusy(() =>
+    lambda.send(
+      new UpdateFunctionConfigurationCommand({
+        ...name,
+        Environment: { Variables: wanted },
+      }),
+    ),
   );
 }
 

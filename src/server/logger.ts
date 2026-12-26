@@ -97,6 +97,26 @@ const createPinoConfig = (): LoggerOptions => ({
 
 export const pinoLogger = pino(createPinoConfig());
 
+/**
+ * An error as it may be logged. Drizzle puts a failed query's values in the message, and Postgres
+ * puts them in the cause's details. They can be personal data, so both stay out.
+ */
+export function describeError({ name, message, stack, cause }: Error) {
+  const safe = message.replace(/\nparams: [\s\S]*$/, "");
+  return {
+    name,
+    message: safe,
+    stack: stack?.replace(message, () => safe),
+    ...(cause instanceof Error && {
+      cause: {
+        name: cause.name,
+        message: cause.message,
+        code: "code" in cause ? cause.code : undefined,
+      },
+    }),
+  };
+}
+
 export class PinoLogger {
   constructor(private readonly logger = pinoLogger) {}
 
@@ -116,11 +136,7 @@ export class PinoLogger {
   error(message: string, error?: Error, context?: LogContext) {
     const enriched = this.enrich(context);
     if (error) {
-      enriched.error = {
-        name: error.name,
-        message: error.message,
-        stack: error.stack,
-      };
+      enriched.error = describeError(error);
     }
     this.logger.error(enriched, message);
   }

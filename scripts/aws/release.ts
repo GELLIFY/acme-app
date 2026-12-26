@@ -9,8 +9,8 @@ import {
   UpdateFunctionCodeCommand,
   waitUntilFunctionUpdated,
 } from "@aws-sdk/client-lambda";
-import { PutObjectCommand } from "@aws-sdk/client-s3";
-import { lambda, readText, s3, sleep, step } from "./shared";
+import { paginateListObjectsV2, PutObjectCommand } from "@aws-sdk/client-s3";
+import { lambda, readText, retryWhileBusy, s3, sleep, step } from "./shared";
 
 /** One environment to deploy to: a preview or production. */
 export type Target = {
@@ -85,6 +85,11 @@ export function putFile(
 }
 
 const keptPage = (release: string) => `releases/${release}/index.html`;
+const workedMark = (release: string) => `releases/${release}/worked`;
+
+/** Notes that a release passed its check, so a rollback may choose it. */
+export const markAsWorking = (target: Target, { id }: Release) =>
+  putFile(target, workedMark(id), "");
 
 /** Everything but the start page, which decides what visitors get and so goes last. */
 async function uploadPages(target: Target, release: string) {
@@ -134,15 +139,13 @@ async function publishApi(target: Target, release: string) {
   const name = { FunctionName: target.functionName };
   // A deploy that was stopped may have left an update running
   await waitUntilFunctionUpdated(waiting, name);
-  await lambda.send(
-    new UpdateFunctionCodeCommand({
-      ...name,
-      ZipFile: zipApi(target, release),
-    }),
+  const ZipFile = zipApi(target, release);
+  await retryWhileBusy(() =>
+    lambda.send(new UpdateFunctionCodeCommand({ ...name, ZipFile })),
   );
   await waitUntilFunctionUpdated(waiting, name);
-  const { Version } = await lambda.send(
-    new PublishVersionCommand({ ...name, Description: release }),
+  const { Version } = await retryWhileBusy(() =>
+    lambda.send(new PublishVersionCommand({ ...name, Description: release })),
   );
   if (!Version) throw new Error("Lambda returned no version");
   return Version;
@@ -216,8 +219,16 @@ export async function switchTo(
   }
 }
 
-/** Every release that can go live, newest first, and the one that is. */
-export async function readReleases({ functionName }: Target) {
+/** Every release that worked, newest first, and the one that is live. */
+export async function readReleases({ functionName, bucket, folder }: Target) {
+  const files = new Set<string>();
+  for await (const page of paginateListObjectsV2(
+    { client: s3 },
+    { Bucket: bucket, Prefix: `${folder}releases/` },
+  )) {
+    for (const { Key } of page.Contents ?? []) if (Key) files.add(Key);
+  }
+
   const releases: Release[] = [];
   for await (const page of paginateListVersionsByFunction(
     { client: lambda },
@@ -236,7 +247,7 @@ export async function readReleases({ functionName }: Target) {
     new GetAliasCommand({ FunctionName: functionName, Name: live }),
   );
   return {
-    releases,
+    releases: releases.filter(({ id }) => files.has(folder + workedMark(id))),
     current: releases.find((r) => r.version === alias.FunctionVersion),
   };
 }

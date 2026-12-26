@@ -50,9 +50,8 @@ jobs:
           RELEASE_COMMIT: ${{ github.event.pull_request.head.sha }}
         run: pnpm aws preview "$PR"
 
-      # The address stays the same, so one comment is enough
+      # Every time, because the next push may stop this run. It stays one comment
       - name: Comment on the pull request
-        if: ${{ github.event.action != 'synchronize' }}
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.number }}

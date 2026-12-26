@@ -2,7 +2,14 @@ import { existsSync } from "node:fs";
 import { chooseRelease } from "./choose-release";
 import { runMigrations } from "./database";
 import { claim, readClaims, readSlots, type Slot } from "./registry";
-import { build, readReleases, switchTo, type Target, upload } from "./release";
+import {
+  build,
+  markAsWorking,
+  readReleases,
+  switchTo,
+  type Target,
+  upload,
+} from "./release";
 import {
   previewFunction,
   productionFunction,
@@ -86,6 +93,7 @@ export async function deployProduction() {
   );
   const release = await step("Upload", () => upload(target));
   await switchTo(target, release, current);
+  await markAsWorking(target, release);
   setOutput("url", target.site);
   console.log(`Live at ${target.site}`);
 }

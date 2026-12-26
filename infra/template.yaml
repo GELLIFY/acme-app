@@ -45,7 +45,7 @@ Resources:
 
   ProductionFiles:
     Type: AWS::S3::Bucket
-    DeletionPolicy: Retain
+    DeletionPolicy: RetainExceptOnCreate # so a first setup that fails can run again
     UpdateReplacePolicy: Retain
     Properties:
       PublicAccessBlockConfiguration:
@@ -184,7 +184,7 @@ Resources:
 
   Database:
     Type: AWS::DSQL::Cluster
-    DeletionPolicy: Retain
+    DeletionPolicy: RetainExceptOnCreate # so a first setup that fails can run again
     UpdateReplacePolicy: Retain
     Properties:
       DeletionProtectionEnabled: true
@@ -194,7 +194,7 @@ Resources:
 
   Logs:
     Type: AWS::Logs::LogGroup
-    DeletionPolicy: Retain
+    DeletionPolicy: RetainExceptOnCreate # so a first setup that fails can run again
     UpdateReplacePolicy: Retain
     Properties:
       LogGroupName: !Sub "/${AWS::StackName}/production"
