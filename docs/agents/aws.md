@@ -53,7 +53,7 @@ release, see `src/server/lambda-settings.ts`.
 - **Logs:** CloudWatch, in `/acme-app/production` (kept 90 days) and `/acme-app/preview/<slot>`
   (kept 14 days, deleted with the environment).
 - Each line has `deployment.environment.name`, such as `production` or `pr-42`, and the release in
-  `service.version`. Filter with `{ $.["deployment.environment.name"] = "pr-42" }`.
+  `service.version`. Filter with `{ $.['deployment.environment.name'] = "pr-42" }`.
 - **Traces** carry the same two. They are off until `OTEL_EXPORTER_OTLP_ENDPOINT` has a value in
   Parameter Store, for each stage on its own.
 
