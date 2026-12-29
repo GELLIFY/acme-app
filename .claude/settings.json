@@ -1,7 +1,4 @@
 {
-  "env": {
-    "OTEL_RESOURCE_ATTRIBUTES": "gellify.project=acme-app"
-  },
   "permissions": {
     "deny": [
       "Read(.env)",
