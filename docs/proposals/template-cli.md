@@ -6,7 +6,7 @@ Status: draft, nothing is built yet. It would replace `docs/adr/0003-aws.md`.
 
 A developer who knows nothing about infrastructure runs one command and gets a repository, green
 pipelines and the app live on AWS. The features of today's app stay the same, previews and rollback
-included.
+included, and so does the setup for working with Claude Code.
 
 ```sh
 pnpm create @gellify/app
@@ -79,6 +79,37 @@ tooling/config/    TypeScript and lint settings
 Every step can run again and continues where it stopped. The local app is ready first. AWS takes
 minutes to create a database and a CloudFront address, so the command shows progress while it waits.
 
+## Working with Claude Code
+
+Every generated project comes with today's setup, ready on a laptop and in cloud sessions. It is part
+of the template like the code, and not an option.
+
+| Part                       | Today                                                      | In the generated project                                                  |
+| -------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `AGENTS.md`, `docs/agents` | Rules, and one page per topic                              | Same, for the monorepo. Only pages of the chosen modules                  |
+| `REVIEW.md`                | What `/code-review` looks for                              | Same, plus rules for infra                                                |
+| Skills                     | `verify`, and ten from others pinned in `skills-lock.json` | Same. UI skills only with a frontend, sign-in skills only with a database |
+| Session start hook         | Installs, starts Docker, gives the branch its database     | Same. The database step only with a database                              |
+| Stop hook                  | In the cloud, Claude can't finish while checks fail        | Same, but only checks what changed, so it stays quick                     |
+| Permissions                | Refuses secrets, merges, branch rules, wiping databases    | Same, plus deploying or deleting infra by hand                            |
+| Sandbox                    | Not in the repository's settings                           | To decide, see the open questions                                         |
+| Worktrees                  | Own database and address per branch                        | Same                                                                      |
+| Plugin, editor settings    | `mattpocock-skills`, VS Code, Zed                          | Same                                                                      |
+
+New for infra: a page in `docs/agents` and a skill that says how to change it, try it on the emulator
+and read the list of changes. With them, someone who doesn't know AWS can ask Claude for a change,
+and the pipeline still decides whether it may go live.
+
+Two things to get right:
+
+- **npm leaves symbolic links out of packages,** and `.claude/skills` is made of them. The generator
+  creates them again.
+- **This repository needs its own setup too,** for work on the CLI. It must not end up in generated
+  projects.
+
+The checks for every combination also cover this: the hooks run and pass on a new project, every link
+leads to a file, and no page or skill mentions a module that isn't there.
+
 ## Pipelines of the generated project
 
 ### Pull request
@@ -145,12 +176,12 @@ cover it until the merge.
 
 ## Testing the template
 
-| When             | What                                                                     | Combinations |
-| ---------------- | ------------------------------------------------------------------------ | ------------ |
-| Pull request     | Generate, lint, typecheck, test, build, start, smoke test                | 5            |
-| Pull request     | Create the CDK output, rules on it, lint of the workflows                | 5            |
-| Pull request     | On the emulator: create, deploy, deploy again, change, roll back, delete | 5            |
-| Before a release | On real AWS, in a sandbox account: the whole command, then delete it     | the full one |
+| When             | What                                                                         | Combinations |
+| ---------------- | ---------------------------------------------------------------------------- | ------------ |
+| Pull request     | Generate, lint, typecheck, test, build, start, smoke test, Claude Code setup | 5            |
+| Pull request     | Create the CDK output, rules on it, lint of the workflows                    | 5            |
+| Pull request     | On the emulator: create, deploy, deploy again, change, roll back, delete     | 5            |
+| Before a release | On real AWS, in a sandbox account: the whole command, then delete it         | the full one |
 
 Combinations run side by side, and only the rows a change touches run.
 
@@ -203,3 +234,4 @@ accepting this.
 2. **Which AWS account does a new project use,** and does its developer have admin rights there? If
    not, someone has to prepare each account once.
 3. **Is there a domain** for previews, such as a subdomain of `gellify.dev`?
+4. **Which sandbox rules** should projects start with? The repository has none today.
