@@ -79,7 +79,10 @@ describe("test summary check", () => {
     const code = `${passing}\nit("ends", () => process.exit(0));`;
     const setup = join(process.cwd(), "src/tests/happydom.ts");
     expect(bunTest(code).exitCode).toBe(0);
-    expect(bunTest(code, {}, "--preload", setup).exitCode).toBe(1);
+
+    const { exitCode, output } = bunTest(code, {}, "--preload", setup);
+    expect(exitCode).toBe(1);
+    expect(output).toContain("process.exit was called during the tests");
   });
 
   it("refuses a run where every test is skipped", () => {
