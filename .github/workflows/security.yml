@@ -2,6 +2,8 @@ name: Security
 
 on:
   pull_request:
+  # The merge queue waits for the required jobs, on a ref of its own for each group
+  merge_group:
   schedule:
     - cron: "0 6 * * 1" # Mondays, 06:00 UTC
   workflow_dispatch:
@@ -14,11 +16,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Blocks only vulnerabilities the PR introduces, not the existing backlog
+  # Blocks only vulnerabilities the PR introduces, not the existing backlog. Skipped in the merge
+  # queue, which GitHub counts as passed: it already answered on the pull request
   dependency_review:
     if: ${{ github.event_name == 'pull_request' }}
     name: Dependency review
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -34,6 +38,7 @@ jobs:
   signatures:
     name: Package signatures
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -44,9 +49,9 @@ jobs:
       - name: Verify registry signatures
         run: pnpm audit signatures
 
-  # Full audit of what is already installed: weekly or on demand, never on PRs
+  # Full audit of what is already installed: weekly or on demand, never on PRs or in the queue
   audit:
-    if: ${{ github.event_name != 'pull_request' }}
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
     name: Audit
     runs-on: ubuntu-latest
     steps:
