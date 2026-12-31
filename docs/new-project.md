@@ -12,8 +12,8 @@ pnpm install
 pnpm init:project "My Product" @GELLIFY/my-team "What it does and who uses it."
 ```
 
-The code owner must have write access to the repo. Use a GitHub team with at least two people,
-because nobody can approve their own pull request. The script changes the name, then removes
+The code owner must have write access to the repo. GitHub asks them for a review, but doesn't wait
+for it. The script changes the name, then removes
 itself. Look at the diff, commit and push it.
 
 It leaves two things to you: emails need a sender address verified in Resend, and database
@@ -68,18 +68,38 @@ Turn them on again with `gh workflow enable`. GitHub keeps a workflow off even w
 
 ## 3. Protect `main`
 
-In the GitHub repo, open **Settings → Branches** and add a rule for `main`:
+`.github/rulesets/main.json` holds the rules for `main`: a pull request without approvals, the
+merge queue, the required checks, no force push and no deletion. Nobody can bypass them, so get
+these ready first:
 
-- Require a pull request, with one approval and a review from code owners. Dismiss approvals
-  when new commits are pushed.
-- Require the checks `Lint`, `Typecheck`, `Test` and `Build`. GitHub lists them only after they
-  have passed once, so open a first pull request and wait for CI. Pick these exact names, not
-  the ones that start with `Code quality /`.
-- Require conversations to be resolved.
+1. **The `preview` label** from step 2.
+2. **On a public repo, the Actions policy for `Gate guard`.** GitHub blocks `pull_request_target`
+   in public repos by default, and `gate-guard.yml` needs it. In **Settings → Actions → Policies**,
+   add a policy for `.github/workflows/gate-guard.yml` only, with the events `pull_request_target`
+   and `merge_group`. It lists everything that is allowed, so without `merge_group` the check
+   doesn't answer in the queue. Why GitHub blocks the first one, and what makes it safe: [Securely using pull_request_target](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target).
+3. **`deploy-preview.yml`.** A workflow that is off never reports, and a required check that never
+   reports blocks every pull request. Without AWS, choose one:
+   - Turn it on again with `gh workflow enable deploy-preview.yml`. Pull requests that need no
+     preview pass. One that needs it, such as a migration, fails until AWS is connected.
+   - Leave it off, and delete `Preview needed` and `Deploy preview` from the ruleset file. Put
+     them back when you connect AWS.
+4. **A first pull request** where every check in the ruleset file passes or is skipped.
 
-**Private repos can't have these rules while GELLIFY is on GitHub's Free plan.** Checks still run
-there, but nothing stops a merge without them. Agree in the team to merge only with green checks
-and an approval.
+Then create the ruleset, as an admin of the repo:
+
+```sh
+gh api --method POST 'repos/{owner}/{repo}/rulesets' --input .github/rulesets/main.json
+```
+
+Or import the file in **Settings → Rulesets → New ruleset → Import a ruleset**. GitHub doesn't
+read it from the repo: after a change, update the ruleset too. If `main` also has an old rule in
+**Settings → Branches**, delete it once the ruleset is on, because GitHub applies both.
+
+**Private repos can't have these rules while GELLIFY is on GitHub's Free plan**, and the merge
+queue in a private repo needs Enterprise Cloud (`Dependency review` also needs GitHub Code
+Security). Until then, checks still run but nothing stops a merge without them, and `pnpm land`
+only says that the queue is off. Agree in the team to merge only with green checks.
 
 ## 4. Set up Claude
 
