@@ -8,8 +8,10 @@ plain `pnpm test` needs a `.env`.
 - **Routes with an id or a wildcard:** add each one to `routesWithId` in
   `src/server/api/rest/user-isolation.test.ts`, which tests it with two users. A wildcard that
   reaches no user's item goes in `routesWithoutId`, with its number of handlers. The tests fail if
-  a route is in neither, if that number changes, or if `index.ts`, `lambda.ts` or `handler.ts` in
-  `src/server` adds a route: routes go in `app.ts`. They don't see ids in a query string or a body.
+  a route of `app.ts` or `pages.ts` is in neither, if that number changes, or if a direct call such
+  as `.get(` or `.route(` is added to the server in `index.ts`, `lambda.ts` or `handler.ts`. Routes
+  go in `app.ts`: one added in those three files through a helper, another import or a new file is
+  not seen. Neither are ids in a query string or a body.
 - **UI:** use the helpers in `src/tests/test-utils.tsx`.
 - Test what users of the code can observe, not how it works inside.
 

@@ -43,48 +43,84 @@ const routesWithId: Record<string, { item: OwnedItem; body?: object }> = {
   "DELETE /api/rest/todos/:id": { item: todo },
 };
 
+/** The apps whose routes the test can read, and where to look for them. */
+const servers = {
+  app: { routes: app.routes, file: "src/server/app.ts or a router it mounts" },
+  pages: { routes: pages.routes, file: "src/server/pages.ts" },
+};
+
+type Server = keyof typeof servers;
+
 /**
  * Paths with a wildcard that reach no user's item, and how many handlers and
- * middleware each one has. The number makes a new one on the same path fail the
- * test. Change it only after checking that the new one reaches no user's item.
+ * middleware each app has there. The number makes a new one on the same path
+ * fail the test. Change it only after checking that it reaches no user's item.
  */
-const routesWithoutId: Record<string, number> = {
-  // Middleware of the app and of the pages
-  "ALL /*": 6,
-  "ALL /api/rest/*": 6,
+const routesWithoutId: Record<string, Partial<Record<Server, number>>> = {
+  // Middleware
+  "ALL /*": { app: 3, pages: 3 },
+  "ALL /api/rest/*": { app: 6 },
   // The 404 for unknown paths
-  "ALL /api/*": 1,
+  "ALL /api/*": { app: 1 },
   // Better Auth's own routes: the library checks who is asking
-  "GET /api/auth/*": 1,
-  "POST /api/auth/*": 1,
+  "GET /api/auth/*": { app: 1 },
+  "POST /api/auth/*": { app: 1 },
   // The files Vite built, the same for everyone
-  "ALL /assets/*": 2,
-  "GET /*": 1,
+  "ALL /assets/*": { pages: 2 },
+  "GET /*": { pages: 1 },
 };
 
 /**
- * What the files that start the server add around `app` and `pages`. Importing
- * them would start it, so the test reads their code instead: the first line of
- * each call, not what a middleware does inside.
+ * What the files that start the server add to it. Importing them would start
+ * it, so the test reads their code instead. It sees direct calls, not what a
+ * middleware does inside or what a helper or another file adds.
  */
 const entryFiles: Record<string, string[]> = {
-  "index.ts": [
-    ".use(async (c, next) => {",
-    '.route("/", app)',
-    '.route("/", pages)',
-  ],
-  "lambda.ts": [".use(async (c, next) => {", '.route("/", app)'],
+  "index.ts": [".use(middleware)", '.route("/", app)', '.route("/", pages)'],
+  "lambda.ts": [".use(middleware)", '.route("/", app)'],
   "handler.ts": [],
 };
+
+/** All that `entryFiles` may list, so that a route can't be allowed there. */
+const allowedInEntryFiles = [
+  ".use(middleware)",
+  '.route("/", app)',
+  '.route("/", pages)',
+];
+
+/** The calls in an entry file that add something to a Hono app. */
+function callsOnHono(file: string) {
+  const code = readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
+  const call =
+    /(?=\.(?:get|post|put|patch|delete|options|query|all|on|use|route|mount|basePath|openapi|notFound|onError)\()/;
+  return (
+    // Removes the comments, and puts a chain of calls at the start of the line
+    new Bun.Transpiler({ loader: "ts" })
+      .transformSync(code)
+      .split("\n")
+      // Indented lines are inside a function or a block. There, only calls on
+      // the apps themselves count
+      .filter((line) => /^\S|\b(site|app|pages)\.|new Hono\(/.test(line))
+      .flatMap((line) => line.split(call).slice(1))
+      .map((text) =>
+        text
+          .replace(/;$/, "")
+          .replace(/^\.use\((async )?\([\w, ]*\) => \{$/, ".use(middleware)"),
+      )
+  );
+}
 
 describe("a user cannot reach another user's data", () => {
   test("every route with an id is in routesWithId", () => {
     // A route is registered once for each of its middleware
-    const registered: Record<string, number> = {};
-    for (const { method, path } of [...app.routes, ...pages.routes]) {
-      if (!/[:*]/.test(path)) continue;
-      const route = `${method} ${path}`;
-      registered[route] = (registered[route] ?? 0) + 1;
+    const registered: Record<string, Partial<Record<Server, number>>> = {};
+    const names = Object.keys(servers) as Server[];
+    for (const name of names) {
+      for (const { method, path } of servers[name].routes) {
+        if (!/[:*]/.test(path)) continue;
+        const counts = (registered[`${method} ${path}`] ??= {});
+        counts[name] = (counts[name] ?? 0) + 1;
+      }
     }
     const known = [
       ...Object.keys(routesWithId),
@@ -105,12 +141,22 @@ describe("a user cannot reach another user's data", () => {
       `${removed.join(", ")} is not in the app any more. Remove it from this file.`,
     ).toEqual([]);
 
-    const changed = Object.entries(routesWithoutId)
-      .filter(([route, count]) => registered[route] !== count)
-      .map(([route, count]) => `${route} (${count} to ${registered[route]})`);
+    const changed = Object.entries(routesWithoutId).flatMap(([route, counts]) =>
+      names
+        .map((name) => ({
+          file: servers[name].file,
+          before: counts[name] ?? 0,
+          now: registered[route]?.[name] ?? 0,
+        }))
+        .filter(({ before, now }) => before !== now)
+        .map(
+          ({ file, before, now }) =>
+            `${route} in ${file} (${before} to ${now})`,
+        ),
+    );
     expect(
       changed,
-      `The number of handlers changed on ${changed.join(", ")}. If the new one reaches no user's item, update routesWithoutId. If it does, give it a path of its own.`,
+      `The number of handlers and middleware changed on ${changed.join(", ")}. Update routesWithoutId, but if one was added, first check that it reaches no user's item. If it does reach one, give it a path of its own.`,
     ).toEqual([]);
   });
 
@@ -122,24 +168,23 @@ describe("a user cannot reach another user's data", () => {
     ).toEqual([]);
   });
 
+  test("entryFiles lists only middleware and the apps the tests read", () => {
+    const refused = Object.values(entryFiles)
+      .flat()
+      .filter((call) => !allowedInEntryFiles.includes(call));
+    expect(
+      refused,
+      `entryFiles can't list ${refused.join(" ")}. Move the route to src/server/app.ts, where the tests above see it.`,
+    ).toEqual([]);
+  });
+
   test.each(Object.entries(entryFiles))(
     "%s adds no routes of its own",
     (file, expected) => {
-      const code = readFileSync(
-        new URL(`../../${file}`, import.meta.url),
-        "utf8",
-      );
-      // Each call that adds to a Hono app, with its first line of arguments
-      const calls = code.match(
-        /\.(get|post|put|patch|delete|options|query|all|on|use|route|mount|basePath|openapi|notFound|onError)(<.*>)?\(\s*.*/g,
-      );
-      const found = (calls ?? []).map((call) =>
-        call.replace(/\(\s+/, "(").replace(/;$/, ""),
-      );
-      const added = found.filter((call) => !expected.includes(call));
+      const found = callsOnHono(file);
       expect(
         found,
-        `src/server/${file} changed what it adds to the server: ${added.join(" ")}. Routes go in src/server/app.ts, where the tests above see them. For anything else, update entryFiles.`,
+        `src/server/${file} should add ${expected.join(" ") || "nothing"} to the server, in this order, but adds ${found.join(" ") || "nothing"}. Routes go in src/server/app.ts, where the tests above see them.`,
       ).toEqual(expected);
     },
   );
