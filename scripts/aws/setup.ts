@@ -205,7 +205,10 @@ export async function connectGitHub(account: string, run = gh) {
   const rules = hasNoBranchRules(repo, run) ? [] : Object.entries(environments);
   if (rules.length === 0) {
     console.log("GitHub's Free plan has no branch rules for a private repo.");
-    console.log("Only AWS keeps other branches out: see docs/agents/aws.md.");
+    console.log(
+      "Only the AWS roles can keep other branches out of production.",
+    );
+    console.log("Run `pnpm aws setup` and check them: see docs/agents/aws.md.");
   }
   for (const [name, branch] of rules) {
     const path = `repos/${repo}/environments/${name}`;

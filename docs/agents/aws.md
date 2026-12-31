@@ -59,7 +59,12 @@ and for an organization that means Team or Enterprise
 ([GitHub's documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#deployment-branches-and-tags)).
 A public repo that becomes private on the Free plan keeps its rules, but GitHub
 [ignores them](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
-There `pnpm aws github` skips the rules and says so.
+For a private repo of an organization on the Free plan, `pnpm aws github` skips the rules and says
+so. It stops with an error if GitHub refuses them for another reason, such as a personal account on
+the Free plan, or a plan you can't see because you aren't in the organization.
+
+Before you make a connected public repo private on the Free plan, check that AWS's lock is in force,
+as below.
 
 **AWS's lock** reads the branch from the token GitHub signs. The token's `sub` can't show it: for a
 job with an environment it [names only the environment](https://docs.github.com/en/actions/reference/security/oidc#filtering-for-a-specific-environment).
