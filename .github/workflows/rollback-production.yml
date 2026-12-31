@@ -1,7 +1,7 @@
 name: Roll back production
 
 # Puts an earlier release back. The database stays as it is.
-# Afterwards revert the change on main, or the next merge brings it back.
+# Afterwards revert the change on main, or the next release brings it back.
 on:
   workflow_dispatch:
     inputs:

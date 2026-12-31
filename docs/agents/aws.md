@@ -6,7 +6,7 @@ database. Every environment has its own four, in Frankfurt. Why: `docs/adr/0003-
 | Event            | Workflow                  | What happens                                            |
 | ---------------- | ------------------------- | ------------------------------------------------------- |
 | Push to a PR     | `deploy-preview.yml`      | Updates the PR's environment. A newer push stops it     |
-| Merge to `main`  | `deploy-production.yml`   | Checks, then goes live. Goes back by itself if it fails |
+| Started by hand  | `deploy-production.yml`   | Checks, then goes live. Goes back by itself if it fails |
 | Started by hand  | `rollback-production.yml` | Puts an earlier release back                            |
 | PR closed, daily | `preview-pool.yml`        | Deletes old environments and keeps one ready            |
 
@@ -20,10 +20,21 @@ keeps it, and the pool makes the next one. If two PRs open together, the second 
 Sign in with `dev@example.com` and `password`. Anyone with the address can open a preview, and code
 in a PR can read everything previews have. Use only test data and test keys there.
 
+## Release
+
+A merge to `main` releases nothing. To release, run **Deploy production** in GitHub on `main`, or:
+
+```sh
+gh workflow run deploy-production.yml --ref main
+```
+
+It releases everything merged until then, new migrations included. GitHub refuses the deploy from
+any other branch.
+
 ## Rollback
 
 Run **Roll back production** in GitHub. Empty means the release before the current one. Then revert
-the change on `main`, or the next merge brings it back. The database stays as it is.
+the change on `main`, or the next release brings it back. The database stays as it is.
 
 In an emergency, from a laptop with AWS access:
 
