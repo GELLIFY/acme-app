@@ -23,10 +23,27 @@ Deployed environments use Aurora DSQL, which is almost Postgres. The deploy conv
 for it, so write them as always. What differs:
 
 - **A migration must work with the release before it.** It runs before the new release goes live, and
-  a rollback doesn't undo it. Add first, and remove in a later release.
+  a rollback doesn't undo it. Add first, and remove in a later release. `pnpm check` refuses drops,
+  renames and column type changes, see below.
 - **Statements run one by one**, so a migration that fails stays half done. Running it again goes
   on where it stopped.
 - **Each index or foreign key adds 1 to 32 seconds** to the deploy.
 - **Two simultaneous changes to a row:** DSQL rejects one, and `src/server/db/dsql.ts` runs it
   again. That covers single queries. A transaction has to start over by itself.
 - **At most 3,000 changed rows** in one transaction.
+
+## Dropping, renaming or changing a type
+
+`pnpm check` fails on a migration that drops or renames a table or column, or changes a column's
+type, because the version still running would break. To rename or change a type, add the new column,
+copy the data, and drop the old one in a later release.
+
+Once no running release uses the old one, allow the statement with a comment on the line above it:
+
+```sql
+-- allow-destructive: nothing has read "nickname" since the previous release
+ALTER TABLE "acme_user" DROP COLUMN "nickname";
+```
+
+It covers only that statement and needs a reason. The check doesn't see everything that can break
+the running version, such as a new `NOT NULL` column without a default.

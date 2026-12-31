@@ -2,7 +2,7 @@
 # The checks a change has to pass. CI runs these same commands on every PR.
 #
 #   scripts/check.sh              run everything
-#   scripts/check.sh lint test    run only these (lint, typecheck, test, build)
+#   scripts/check.sh lint test    run only these (lint, migrations, typecheck, test, build)
 #
 # Works from a fresh clone: it needs Node, pnpm and bun, but no .env and no
 # database, because the tests use an in-memory one.
@@ -18,12 +18,14 @@ export BETTER_AUTH_URL="http://localhost:3000"
 export RESEND_API_KEY="re_fake_key_for_checks"
 # Skipping env validation also skips the defaults in src/env.ts
 export OTEL_TRACES_SAMPLER_ARG="0.05"
+# Same time zone everywhere, so a test can't pass in CI and fail on a laptop
+export TZ=UTC
 
-[ $# -gt 0 ] || set -- lint typecheck test build
+[ $# -gt 0 ] || set -- lint migrations typecheck test build
 for name in "$@"; do
   case "$name" in
-    lint | typecheck | test | build) ;;
-    *) echo "Unknown check: $name (use lint, typecheck, test or build)" >&2; exit 1 ;;
+    lint | migrations | typecheck | test | build) ;;
+    *) echo "Unknown check: $name (use lint, migrations, typecheck, test or build)" >&2; exit 1 ;;
   esac
 done
 
@@ -41,7 +43,10 @@ if ! pnpm install --frozen-lockfile >"$logs/install" 2>&1; then
 fi
 
 run() {
-  if pnpm run "$1" >"$logs/$1" 2>&1; then touch "$logs/$1.ok"; fi
+  local command=(pnpm run "$1")
+  # Not a package.json script, or the product could change what this check does
+  [ "$1" != migrations ] || command=(bun scripts/checks/migrations.ts)
+  if "${command[@]}" >"$logs/$1" 2>&1; then touch "$logs/$1.ok"; fi
 }
 
 for name in "$@"; do run "$name" & done

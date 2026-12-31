@@ -9,8 +9,8 @@ pnpm dev
 Use exactly that address, because sign-in refuses any other. It writes `DATABASE_URL` and
 `BETTER_AUTH_URL` to `.env.local`, which wins over `.env`.
 
-`pnpm check` runs lint, typecheck, tests and build with fake env values. For some of them:
-`scripts/check.sh lint test`. `pnpm build` alone ignores type errors.
+`pnpm check` runs lint, the migration check, typecheck, tests and build, with fake env values and in
+UTC. For some of them: `scripts/check.sh lint test`. `pnpm build` alone ignores type errors.
 
 `pnpm build` makes one build for every environment: it needs no variables, and the server checks
 them when it starts. `pnpm start` runs it.
