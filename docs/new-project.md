@@ -32,9 +32,12 @@ plan, skip both commands below and turn the workflows off. Details and GitHub's 
 ```sh
 export AWS_PROFILE=<profile>
 export AWS_ACCOUNT_ID=<account number>
-pnpm aws setup    # shows what it will create, and asks
 pnpm aws github
+pnpm aws setup    # shows what it will create, and asks
 ```
+
+Keep this order. The first command lets only `main` into production, and the second creates the AWS
+role that trusts it. If the first one fails, stop there.
 
 GitHub gives repos made after July 2026 a longer name when they sign in. For those, run the setup
 with `GITHUB_SUBJECT=repo:<owner>@<owner id>/<repo>@<repo id>`.
