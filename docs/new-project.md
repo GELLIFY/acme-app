@@ -41,7 +41,7 @@ creates the AWS role, which also accepts only `main`. If the first one fails, st
 move to a paid plan, run the first one again to get GitHub's lock too.
 
 The second also asks GitHub how the repo names itself when it signs in. Run it again if you rename
-or transfer the repo, or AWS refuses the workflows.
+or transfer the repo, or AWS refuses the workflows. To set the name yourself, use `GITHUB_SUBJECT`.
 
 Then add the secrets, see `docs/agents/aws.md`. Production is released only by hand. Start the
 first release, which also prepares the first preview environment when it ends:

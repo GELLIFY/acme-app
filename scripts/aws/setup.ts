@@ -195,7 +195,8 @@ function hasNoBranchRules(repo: string, run: typeof gh) {
     '[.private, .owner.type, .owner.login] | join(" ")',
   ]).split(" ");
   if (isPrivate !== "true" || ownerType !== "Organization") return false;
-  // Empty for people outside the organization. Then try the rules, and stop if GitHub refuses
+  // GitHub shows the plan only to owners of the organization. For others it is empty: then try the
+  // rules, and stop if GitHub refuses
   return run(["api", `orgs/${owner}`, "--jq", '.plan.name // ""']) === "free";
 }
 

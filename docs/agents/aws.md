@@ -60,8 +60,8 @@ and for an organization that means Team or Enterprise
 A public repo that becomes private on the Free plan keeps its rules, but GitHub
 [ignores them](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
 For a private repo of an organization on the Free plan, `pnpm aws github` skips the rules and says
-so. It stops with an error if GitHub refuses them for another reason, such as a personal account on
-the Free plan, or a plan you can't see because you aren't in the organization.
+so. Only an owner of the organization can see the plan, so an owner has to run it: for anyone else,
+and for a personal account on the Free plan, it stops at the first rule GitHub refuses.
 
 Before you make a connected public repo private on the Free plan, check that AWS's lock is in force,
 as below.
@@ -86,8 +86,10 @@ aws iam get-role --role-name acme-app-github-production \
   --query 'Role.AssumeRolePolicyDocument.Statement[].Condition'
 ```
 
-It must show `token.actions.githubusercontent.com:ref` with `refs/heads/main`. Then run **Preview
-pool** on `main`: it signs in with the same condition and doesn't touch production.
+It must show `token.actions.githubusercontent.com:ref` with `refs/heads/main`. Then look
+at the next **Preview pool** run that starts by itself: it must sign in, with the same condition. For
+production without a release, start **Roll back production** on `main` with the commit that is live:
+it must sign in, then fail with "already live" and change nothing.
 
 ## Rollback
 
