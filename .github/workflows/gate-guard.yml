@@ -6,6 +6,9 @@ name: Gate guard
 # `pull_request_target` runs main's version of this file, so a pull request can't change its own
 # guard. For the same reason: never check out or run the pull request's code here. The rule is
 # inline, so nothing has to be checked out at all. Its test is scripts/checks/gate-guard.test.ts
+#
+# GitHub blocks `pull_request_target` in public repositories, and the run ends in "Startup failure",
+# until an Actions policy allows the event: Settings > Actions > Policies.
 on:
   pull_request_target:
     # `edited` is there for a change of base branch, which changes the files without a new push
