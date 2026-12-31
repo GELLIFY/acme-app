@@ -41,6 +41,12 @@ first release, which also prepares the first preview environment when it ends:
 gh workflow run deploy-production.yml --ref main
 ```
 
+Create the label that asks for a preview, because a new repo doesn't have it:
+
+```sh
+gh label create preview --description "Deploy a preview of this pull request on AWS"
+```
+
 Until AWS is connected, turn the workflows off:
 
 ```sh
