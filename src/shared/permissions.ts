@@ -85,3 +85,5 @@ export function formatPermissions(permissions: Permissions) {
     )
     .join(", ");
 }
+
+// probe: Gate guard
