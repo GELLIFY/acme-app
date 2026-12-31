@@ -13,21 +13,21 @@ function check(command: string) {
   chmodSync(pnpm, 0o755);
 
   const { exitCode, stderr } = Bun.spawnSync(
-    [process.execPath, "scripts/checks/pnpm-version.ts"],
+    [process.execPath, "--no-env-file", "scripts/checks/pnpm-version.ts"],
     { env: { ...process.env, PATH: `${folder}:${process.env.PATH}` } },
   );
   return { exitCode, message: stderr.toString() };
 }
 
 describe("pnpm version check", () => {
-  it.each(["12.0.0", "12.30.1", "13.0.0", "13.0.0-rc.1"])(
+  it.each(["12.30.1", "12.31.0", "13.0.0", "13.0.0-rc.1"])(
     "accepts pnpm %s",
     (version) => {
       expect(check(`echo ${version}`)).toEqual({ exitCode: 0, message: "" });
     },
   );
 
-  it.each(["10.20.0", "9.15.0", "11.9.9", "1.12.0"])(
+  it.each(["12.30.1-rc.1", "12.30.0", "12.9.0", "12.0.0", "11.9.9", "10.20.0"])(
     "refuses pnpm %s, and says which one it found",
     (version) => {
       const { exitCode, message } = check(`echo ${version}`);

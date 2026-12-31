@@ -75,8 +75,11 @@ describe("test summary check", () => {
     expect(accepts(output)).toBe(false);
   });
 
-  it("fails the run itself when the app's test setup is loaded", () => {
-    const code = `${passing}\nit("ends", () => process.exit(0));`;
+  it.each([
+    "process.exit(0)",
+    "(process as unknown as { reallyExit(code: number): void }).reallyExit(0)",
+  ])("fails the run itself when the app's test setup is loaded: %s", (end) => {
+    const code = `${passing}\nit("ends", () => ${end});`;
     const setup = join(process.cwd(), "src/tests/happydom.ts");
     expect(bunTest(code).exitCode).toBe(0);
 

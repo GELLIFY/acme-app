@@ -16,7 +16,7 @@ runs:
 
     # scripts/check.sh does this too, but only after the install below
     - shell: bash
-      run: bun scripts/checks/pnpm-version.ts
+      run: bun --no-env-file scripts/checks/pnpm-version.ts
 
     # No install scripts and no pnpmfile: they run before the checks and could change them. The app
     # and the deploys need neither
