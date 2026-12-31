@@ -86,6 +86,7 @@ describe("test summary check", () => {
     const { exitCode, output } = bunTest(code, {}, "--preload", setup);
     expect(exitCode).toBe(1);
     expect(output).toContain("process.exit was called during the tests");
+    expect(output).not.toContain("Maximum call stack");
   });
 
   it("refuses a run where every test is skipped", () => {
