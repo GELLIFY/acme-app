@@ -12,15 +12,16 @@ database. Every environment has its own four, in Frankfurt. Why: `docs/adr/0003-
 
 ## Previews
 
-A PR gets a preview when it has the `preview` label, changes a migration, or changes what deploys to
-AWS. `deploy-preview.yml` has the exact list. To ask for one, no push needed:
+A PR gets a preview when it has the `preview` label, changes a migration, or changes the deploy
+itself: `infra/`, `scripts/aws.ts`, `scripts/aws/` and the workflows for AWS. For anything else that
+only shows on AWS, such as `src/server/lambda.ts`, ask for one. It needs no push:
 
 ```sh
 gh pr edit <number> --add-label preview
 ```
 
-Each push then updates it. Changing any label also deploys again, and a newer run stops the one
-before. Removing the label keeps the preview until the PR closes, but pushes may no longer update it.
+Each push then updates it, and stops the deploy of the one before. Changing any other label deploys
+again too. Removing the label keeps the preview until the PR closes, but pushes may no longer update it.
 PRs from forks and Renovate never get one.
 
 An environment takes minutes to create, so one is always ready: the spare. A PR takes it on its first

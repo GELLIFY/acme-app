@@ -11,10 +11,11 @@ permissions:
   contents: read
 
 # The last push or label wins: it stops the deploy of the one before. In the merge queue there is no
-# number, and each group needs its own answer
+# number, and each group needs its own answer. Removing a label waits instead: it may be the last
+# run that deploys, and stopping it halfway would leave the preview broken
 concurrency:
   group: preview-${{ github.event.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event.action != 'unlabeled' }}
 
 jobs:
   # Always runs, so it can be a required check. It only asks GitHub for the list of files: never
@@ -46,13 +47,17 @@ jobs:
               core.notice(`${needed ? "Preview" : "No preview"}: ${reason}`);
             };
 
-            const pr = context.payload.pull_request;
-            if (!pr) return answer(false, "this is not a pull request");
-            if (context.payload.action === "closed") {
+            const { action, pull_request } = context.payload;
+            if (!pull_request) return answer(false, "this is not a pull request");
+            // As it is now: the event may be older than the last label
+            const { owner, repo } = context.repo;
+            const pull = { owner, repo, pull_number: pull_request.number };
+            const { data: pr } = await github.rest.pulls.get(pull);
+            // Labels also change on closed pull requests
+            if (action === "closed" || pr.state === "closed") {
               return answer(false, "the pull request is closed");
             }
             // Forks get no sign-in to AWS, so they would only fail
-            const { owner, repo } = context.repo;
             if (pr.head.repo?.full_name !== `${owner}/${repo}`) {
               return answer(false, "the pull request comes from a fork");
             }
@@ -64,9 +69,7 @@ jobs:
             }
 
             const files = await github.paginate(github.rest.pulls.listFiles, {
-              owner,
-              repo,
-              pull_number: pr.number,
+              ...pull,
               per_page: 100,
             });
             // A rename touches both its old and its new path

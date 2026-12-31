@@ -10,7 +10,7 @@ const workflow = YAML.parse(
   readFileSync(".github/workflows/deploy-preview.yml", "utf8"),
 ) as {
   on: { pull_request: { types: string[] }; merge_group: null };
-  concurrency: { group: string };
+  concurrency: { group: string; "cancel-in-progress": string };
   jobs: {
     preview_needed: {
       name: string;
@@ -27,12 +27,16 @@ const script = runInThisContext(
   `(async ({ github, context, core }) => {${decision.steps[0]?.with.script}\n})`,
 ) as (tools: object) => Promise<void>;
 
-/** The `needed` output for this event. */
-async function decide(payload: object, files: ChangedFile[] = []) {
+/** The `needed` output for this event, when GitHub has this pull request and these files. */
+async function decide(
+  payload: object,
+  current?: object,
+  files: ChangedFile[] = [],
+) {
   const outputs: Record<string, string> = {};
   await script({
     github: {
-      rest: { pulls: { listFiles: {} } },
+      rest: { pulls: { get: async () => ({ data: current }), listFiles: {} } },
       paginate: async () => files,
     },
     context: { repo: { owner: "acme", repo: "app" }, payload },
@@ -50,19 +54,22 @@ const changed = (...paths: string[]) => paths.map((filename) => ({ filename }));
 
 function pullRequest({
   action = "synchronize",
+  state = "open",
   labels = [] as string[],
   from = "acme/app" as string | null,
   branch = "feature",
   files = changed("src/main.tsx"),
   changedFiles = undefined as number | undefined,
 }) {
-  const pull_request = {
-    number: 1,
+  const current = {
+    state,
     changed_files: changedFiles ?? files.length,
     labels: labels.map((name) => ({ name })),
     head: { ref: branch, repo: from === null ? null : { full_name: from } },
   };
-  return decide({ action, pull_request }, files);
+  // The event itself is out of date, to prove that its labels don't count
+  const pull_request = { number: 1, labels: [], state: "open" };
+  return decide({ action, pull_request }, current, files);
 }
 
 const migration = "src/server/db/migrations/0001_new.sql";
@@ -117,7 +124,8 @@ describe("preview needed", () => {
     ["a fork", { from: "someone/app" }],
     ["a deleted fork", { from: null }],
     ["Renovate", { branch: "renovate/react" }],
-    ["a closed pull request", { action: "closed" }],
+    ["a pull request that closes", { action: "closed" }],
+    ["a closed one that gets a label", { action: "labeled", state: "closed" }],
   ])("never deploys %s", async (_, pr) => {
     expect(await pullRequest({ ...reasons, changedFiles: 3001, ...pr })).toBe(
       "false",
@@ -137,6 +145,9 @@ describe("preview needed", () => {
     );
     // Without the ref, all merge groups would stop each other
     expect(workflow.concurrency.group).toContain("|| github.ref");
+    expect(workflow.concurrency["cancel-in-progress"]).toContain(
+      "github.event.action != 'unlabeled'",
+    );
     // The names that the merge queue requires
     expect([decision.name, deploy.name]).toEqual([
       "Preview needed",
