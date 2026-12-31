@@ -355,7 +355,8 @@ Resources:
   # GitHub, by `pnpm aws github`. The account's sign-in provider for GitHub must exist already:
   # AWS allows only one, and other projects may use it.
 
-  # Runs code from pull requests, so it can only put a new version in an existing preview
+  # Runs code from pull requests, so it can only put a new version in an existing preview. It has no
+  # condition on the branch: whoever can push one can also open a pull request
   GitHubPreview:
     Type: AWS::IAM::Role
     Properties:
@@ -403,7 +404,8 @@ Resources:
                     "aws:ResourceTag/stage": preview
                     "aws:ResourceTag/project": !Ref AWS::StackName
 
-  # Runs only main's code. Creates and deletes previews
+  # Runs only main's code. Creates and deletes previews. When a job uses an environment, `sub` names
+  # the environment and not the branch, so `ref` checks the branch
   GitHubPool:
     Type: AWS::IAM::Role
     Properties:
@@ -422,6 +424,7 @@ Resources:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
                 token.actions.githubusercontent.com:sub: !Sub "${GitHubSubject}:environment:preview-pool"
+                token.actions.githubusercontent.com:ref: refs/heads/main
       Policies:
         - PolicyName: pool
           PolicyDocument:
@@ -520,7 +523,7 @@ Resources:
                   - cloudfront:ListDistributions
                 Resource: "*"
 
-  # Runs only main's code. Deploys and rolls back production, and can't change its settings
+  # Runs only main's code, as above. Deploys and rolls back production, and can't change its settings
   GitHubProduction:
     Type: AWS::IAM::Role
     Properties:
@@ -539,6 +542,7 @@ Resources:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
                 token.actions.githubusercontent.com:sub: !Sub "${GitHubSubject}:environment:production"
+                token.actions.githubusercontent.com:ref: refs/heads/main
       Policies:
         - PolicyName: deploy
           PolicyDocument:

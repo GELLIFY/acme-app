@@ -42,24 +42,47 @@ It releases everything merged until then, new migrations included.
 
 ### What keeps other branches out
 
-The `production` environment on GitHub accepts only `main`, and `pnpm aws github` writes that rule.
-It is the only control: AWS trusts any job that runs in that environment, and doesn't look at the
-branch. The workflow also stops at once on another branch, but only to save time, because a branch
-can change its own copy of the file.
+Two locks. Each one alone refuses a release from a branch, and `Roll back production` too:
 
-The rule exists for every public repo. A private one needs GitHub Pro, Team or Enterprise, and for
-an organization that means Team or Enterprise
+|                     | GitHub: the `production` environment | AWS: the role `github-production`     |
+| ------------------- | ------------------------------------ | ------------------------------------- |
+| Accepts only `main` | With a deployment branch rule        | With a condition on the token's `ref` |
+| Written by          | `pnpm aws github`                    | `pnpm aws setup`                      |
+| Works for           | Public repos, private on a paid plan | Every repo                            |
+| Who could remove it | An admin of the repo                 | An admin of the AWS account           |
+
+The preview pool has the same two. The workflow also stops at once on another branch, but only to
+save time, because a branch can change its own copy of the file.
+
+**GitHub's lock** exists for every public repo. A private one needs GitHub Pro, Team or Enterprise,
+and for an organization that means Team or Enterprise
 ([GitHub's documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#deployment-branches-and-tags)).
-On the Free plan:
+A public repo that becomes private on the Free plan keeps its rules, but GitHub
+[ignores them](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
+There `pnpm aws github` skips the rules and says so.
 
-- A private repo can't configure environments, and a public repo that becomes private keeps its
-  rules, but GitHub
-  [ignores them](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
-- `pnpm aws github` has no fallback. It stops with an error at the first call GitHub refuses, and
-  doesn't save `AWS_ACCOUNT_ID`, which the workflows need to sign in.
-- So get a plan with the rule before `pnpm aws setup`, which creates the role that can release.
-  Do the same before you make a connected public repo private. Leaving out `AWS_ACCOUNT_ID` stops
-  the workflows but protects nothing: a branch can write the account number in its own copy.
+**AWS's lock** reads the branch from the token GitHub signs. The token's `sub` can't show it: for a
+job with an environment it [names only the environment](https://docs.github.com/en/actions/reference/security/oidc#filtering-for-a-specific-environment).
+So the role also checks `ref`, which AWS
+[supports since February 2026](https://aws.amazon.com/about-aws/whats-new/2026/01/aws-sts-supports-validation-identity-provider-claims/)
+([all the keys](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_iam-condition-keys.html#condition-keys-wif)).
+It needs no setting on GitHub.
+
+Neither lock protects `main` itself. A private repo on the Free plan can't have rules for `main`, so
+there anyone with write access can push to it and release. The `github-preview` role checks no
+branch, because it runs the code of pull requests and whoever can push a branch can open one.
+
+A project from before the second lock gets it with the new `infra/template.yaml` and
+`scripts/aws/setup.ts`, then `pnpm aws setup`. The list of changes must include `Modify` for
+`GitHubProduction` and `GitHubPool`, and nothing may say `REPLACED`. To check that it is in force:
+
+```sh
+aws iam get-role --role-name acme-app-github-production \
+  --query 'Role.AssumeRolePolicyDocument.Statement[].Condition'
+```
+
+It must show `token.actions.githubusercontent.com:ref` with `refs/heads/main`. Then run **Preview
+pool** on `main`: it signs in with the same condition and doesn't touch production.
 
 ## Rollback
 

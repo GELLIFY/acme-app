@@ -69,8 +69,21 @@ function gh(args: string[], input?: unknown) {
   return stdout.trim();
 }
 
-const repository = () =>
-  gh(["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"]);
+const repository = (run = gh) =>
+  run(["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"]);
+
+/**
+ * How the repository names itself when it signs in. GitHub adds ids to the name for newer
+ * repositories, so ask instead of building it: with a wrong name AWS refuses every workflow.
+ */
+export function gitHubSubject(run = gh) {
+  const path = `repos/${repository(run)}/actions/oidc/customization/sub`;
+  const subject = run(["api", path, "--jq", '.sub_claim_prefix // ""']);
+  if (!subject) {
+    throw new Error("GitHub gave no sub_claim_prefix. Set GITHUB_SUBJECT.");
+  }
+  return subject;
+}
 
 /** Creates or updates the shared AWS parts and production, after showing what would change. */
 export async function setUp() {
@@ -98,7 +111,7 @@ export async function setUp() {
         { ParameterKey: "OriginSecret", ParameterValue: originSecret },
         {
           ParameterKey: "GitHubSubject",
-          ParameterValue: process.env.GITHUB_SUBJECT ?? `repo:${repository()}`,
+          ParameterValue: process.env.GITHUB_SUBJECT ?? gitHubSubject(),
         },
       ],
       Tags: [{ Key: "project", Value: project }],
@@ -162,7 +175,10 @@ export async function applySettings() {
   }
 }
 
-/** Which branches may use each GitHub environment. The AWS roles trust these three. */
+/**
+ * Which branches may use each GitHub environment. The AWS roles trust these three, and the two that
+ * run only main also check the branch, see infra/template.yaml.
+ */
 const environments = {
   // Pull requests of this repository. GitHub gives those from forks no sign-in
   preview: "refs/pull/*/merge",
@@ -170,30 +186,50 @@ const environments = {
   production: "main",
 };
 
+/** True when GitHub has no branch rules for this repository: a private one of a Free organization. */
+function hasNoBranchRules(repo: string, run: typeof gh) {
+  const [isPrivate, ownerType, owner] = run([
+    "api",
+    `repos/${repo}`,
+    "--jq",
+    '[.private, .owner.type, .owner.login] | join(" ")',
+  ]).split(" ");
+  if (isPrivate !== "true" || ownerType !== "Organization") return false;
+  // Empty for people outside the organization. Then try the rules, and stop if GitHub refuses
+  return run(["api", `orgs/${owner}`, "--jq", '.plan.name // ""']) === "free";
+}
+
 /** Connects the repository to AWS. */
-export async function connectGitHub(account: string) {
-  const repo = repository();
-  for (const [name, branch] of Object.entries(environments)) {
+export async function connectGitHub(account: string, run = gh) {
+  const repo = repository(run);
+  const rules = hasNoBranchRules(repo, run) ? [] : Object.entries(environments);
+  if (rules.length === 0) {
+    console.log("GitHub's Free plan has no branch rules for a private repo.");
+    console.log("Only AWS keeps other branches out: see docs/agents/aws.md.");
+  }
+  for (const [name, branch] of rules) {
     const path = `repos/${repo}/environments/${name}`;
-    gh(["api", "-X", "PUT", path, "--input", "-"], {
+    run(["api", "-X", "PUT", path, "--input", "-"], {
       deployment_branch_policy: {
         protected_branches: false,
         custom_branch_policies: true,
       },
     });
     const policies = `${path}/deployment-branch-policies`;
-    const { branch_policies: existing } = JSON.parse(gh(["api", policies])) as {
+    const { branch_policies: existing } = JSON.parse(
+      run(["api", policies]),
+    ) as {
       branch_policies: { id: number; name: string }[];
     };
     for (const policy of existing.filter((p) => p.name !== branch)) {
-      gh(["api", "-X", "DELETE", `${policies}/${policy.id}`]);
+      run(["api", "-X", "DELETE", `${policies}/${policy.id}`]);
     }
     if (!existing.some((policy) => policy.name === branch)) {
-      gh(["api", "-X", "POST", policies, "--input", "-"], { name: branch });
+      run(["api", "-X", "POST", policies, "--input", "-"], { name: branch });
     }
     console.log(`${name}: only ${branch}`);
   }
   // Not a real secret, but the logs of a public repository are public
-  gh(["secret", "set", "AWS_ACCOUNT_ID", "--repo", repo, "--body", account]);
+  run(["secret", "set", "AWS_ACCOUNT_ID", "--repo", repo, "--body", account]);
   console.log("Saved the account number as AWS_ACCOUNT_ID.");
 }
