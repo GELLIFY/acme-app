@@ -1,6 +1,7 @@
 // Part of `pnpm check`, before the install: fails when package.json gets a package from anywhere
 // but its published version. `"oxlint": "link:tools/lint"` installs fine and could then pass any
-// code. It covers every package, because the tests and the build load most of them.
+// code. It covers every package, because the tests and the build load most of them. It only reads
+// package.json: pnpm-version.ts keeps out the pnpm versions that take a swap from other places.
 // Takes another package.json as its argument, for the tests.
 import { readFileSync } from "node:fs";
 
@@ -44,7 +45,7 @@ const problems = [
 
 if (problems.length > 0) {
   console.error(
-    `Every package in ${file} needs a version number, like "1.2.3", so nobody can swap one that the checks load:
+    `Every package in ${file} needs a version number, like "1.2.3", not a folder, an alias or an address, because the checks load them:
 ${problems.join("\n")}`,
   );
   process.exit(1);

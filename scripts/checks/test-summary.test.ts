@@ -19,7 +19,11 @@ function accepts(output: string) {
 }
 
 /** Runs the real `bun test` on this one test file, in a folder of its own. */
-function bunTest(code: string, env: Record<string, string | undefined> = {}) {
+function bunTest(
+  code: string,
+  env: Record<string, string | undefined> = {},
+  ...args: string[]
+) {
   const cwd = mkdtempSync(join(folder, "run-"));
   writeFileSync(
     join(cwd, "a.test.ts"),
@@ -27,7 +31,7 @@ function bunTest(code: string, env: Record<string, string | undefined> = {}) {
   );
   const { NO_COLOR: _, FORCE_COLOR: __, ...inherited } = process.env;
   const { exitCode, stdout, stderr } = Bun.spawnSync(
-    [process.execPath, "test"],
+    [process.execPath, "test", ...args],
     { cwd, env: { ...inherited, ...env } },
   );
   return { exitCode, output: stdout.toString() + stderr.toString() };
@@ -69,6 +73,13 @@ describe("test summary check", () => {
     );
     expect(exitCode).toBe(0);
     expect(accepts(output)).toBe(false);
+  });
+
+  it("fails the run itself when the app's test setup is loaded", () => {
+    const code = `${passing}\nit("ends", () => process.exit(0));`;
+    const setup = join(process.cwd(), "src/tests/happydom.ts");
+    expect(bunTest(code).exitCode).toBe(0);
+    expect(bunTest(code, {}, "--preload", setup).exitCode).toBe(1);
   });
 
   it("refuses a run where every test is skipped", () => {

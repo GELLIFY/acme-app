@@ -37,6 +37,10 @@ logs=$(mktemp -d)
 trap 'rm -rf "$logs"' EXIT
 
 # Before the install and whatever the checks asked for, because CI runs them in separate jobs
+if ! bun scripts/checks/pnpm-version.ts; then
+  echo "FAILED: pnpm version"
+  exit 1
+fi
 if ! bun scripts/checks/package-versions.ts; then
   echo "FAILED: package versions"
   exit 1

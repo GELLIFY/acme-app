@@ -1,6 +1,7 @@
 // Part of `pnpm check`, after the tests: reads what `bun test` printed and fails unless it ends with
 // a summary where tests ran and none failed. The exit code isn't enough: code that a test imports
-// can call `process.exit(0)` and stop the run before a failure is reported.
+// can stop the run before a failure is reported. src/tests/happydom.ts makes `process.exit` fail the
+// run too, because code that prints a summary of its own before it exits would pass here.
 import { readFileSync } from "node:fs";
 import { stripVTControlCharacters } from "node:util";
 
