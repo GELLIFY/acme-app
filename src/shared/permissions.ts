@@ -1,3 +1,4 @@
+// Probe for Gate guard, do not merge.
 import { createAccessControl } from "better-auth/plugins/access";
 import {
   adminAc,

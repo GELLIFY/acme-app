@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Probe for Gate guard, do not merge.
 # The checks a change has to pass. CI runs these same commands on every PR.
 #
 #   scripts/check.sh              run everything
