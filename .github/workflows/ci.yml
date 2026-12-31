@@ -27,8 +27,8 @@ jobs:
           persist-credentials: false
       - name: Install dependencies & tooling
         uses: ./.github/workflows/setup
-      - name: Run Oxlint and Oxfmt
-        run: scripts/check.sh lint
+      - name: Run Oxlint and Oxfmt, and check the migrations
+        run: scripts/check.sh lint migrations
 
   typecheck:
     name: "Typecheck"

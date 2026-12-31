@@ -1,0 +1,89 @@
+name: Gate guard
+
+# Fails a pull request that changes both the checks and the product, so nobody can loosen a check
+# in the same change that needs it loosened.
+#
+# `pull_request_target` runs main's version of this file, so a pull request can't change its own
+# guard. For the same reason: never check out or run the pull request's code here. The rule is
+# inline, so nothing has to be checked out at all. Its test is scripts/checks/gate-guard.test.ts
+on:
+  pull_request_target:
+    # `edited` is there for a change of base branch, which changes the files without a new push
+    types: [opened, reopened, synchronize, edited]
+  # The job has to answer here too, or the queue waits forever
+  merge_group:
+
+permissions:
+  pull-requests: read
+
+jobs:
+  gate_guard:
+    name: Gate guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Skipped in the merge queue: what is there already passed on its pull request
+      - name: Refuse checks and product in one pull request
+        if: ${{ github.event_name == 'pull_request_target' }}
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const checks = [
+              /^\.github\//,
+              /^\.claude\//,
+              /^scripts\/check\.sh$/,
+              /^scripts\/checks\//,
+              /^src\/tests\//,
+              // The build refuses server code in the browser
+              /^scripts\/vite\//,
+              /^vite[^/]*\.config\.[cm]?[jt]s$/,
+              // What pnpm does before the checks run
+              /^(pnpm-workspace\.yaml|\.npmrc|\.pnpmfile\.[^/]+)$/,
+              // In any folder, because a nested one changes the rules for that folder
+              /(^|\/)(tsconfig\.json|bunfig\.toml)$/,
+              // Every name Oxlint and Oxfmt look for
+              /(^|\/)\.(oxlintrc|oxfmtrc)\.jsonc?$/,
+              /(^|\/)(oxlint|oxfmt)\.config\.[cm]?[jt]s$/,
+              /(^|\/)\.(gitignore|eslintignore|prettierignore|editorconfig)$/,
+              /(^|\/)(AGENTS|CLAUDE)\.md$/,
+            ];
+            // Can go with either side. A skill has files in .claude and in .agents
+            const either = [
+              /\.test\.tsx?$/,
+              /^docs\//,
+              /^[^/]+\.md$/,
+              /^\.agents\//,
+              /^skills-lock\.json$/,
+            ];
+            const matches = (patterns, path) => patterns.some((p) => p.test(path));
+
+            const { number, changed_files } = context.payload.pull_request;
+            const files = await github.paginate(github.rest.pulls.listFiles, {
+              ...context.repo,
+              pull_number: number,
+              per_page: 100,
+            });
+            // GitHub lists at most 3,000 files
+            if (files.length < changed_files) {
+              core.setFailed(
+                `GitHub listed ${files.length} of ${changed_files} files, so the rest can't be checked. Split this pull request.`,
+              );
+              return;
+            }
+
+            // A rename touches both its old and its new path
+            const paths = files.flatMap((file) =>
+              file.previous_filename
+                ? [file.previous_filename, file.filename]
+                : [file.filename],
+            );
+            const changedChecks = paths.filter((path) => matches(checks, path));
+            const changedProduct = paths.filter(
+              (path) => !matches(checks, path) && !matches(either, path),
+            );
+            if (changedChecks.length > 0 && changedProduct.length > 0) {
+              const list = (items) => items.map((path) => `  ${path}`).join("\n");
+              core.setFailed(
+                `This pull request changes both the checks and the product. Split it in two.\nChecks:\n${list(changedChecks)}\nProduct:\n${list(changedProduct)}`,
+              );
+            }

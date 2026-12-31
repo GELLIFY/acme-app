@@ -14,5 +14,7 @@ runs:
       with:
         bun-version: 1.5.0
 
+    # No install scripts and no pnpmfile: they run before the checks and could change them. The app
+    # and the deploys need neither
     - shell: bash
-      run: pnpm install
+      run: pnpm install --frozen-lockfile --ignore-scripts --ignore-pnpmfile
