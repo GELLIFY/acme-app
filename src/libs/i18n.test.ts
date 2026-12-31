@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
 import { detectLocale, translate } from "./i18n";
 
@@ -27,6 +27,10 @@ describe("translate", () => {
 });
 
 describe("detectLocale", () => {
+  beforeEach(() => {
+    window.location.href = "http://localhost:3000/";
+  });
+
   afterEach(() => {
     localStorage.clear();
     window.history.replaceState(null, "", "/");

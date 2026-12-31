@@ -1,13 +1,13 @@
 name: Deploy production
 
+# Releases what is on main when a person starts it. A merge alone releases nothing.
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
-# One merge after the other, checks included, or a slow older one would replace a newer one
+# One release after the other, checks included, or a slow older one would replace a newer one
 concurrency:
   group: deploy-production
   cancel-in-progress: false
