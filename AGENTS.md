@@ -9,6 +9,7 @@ who uses it, and add your own rules below as you need them.
 - Schema, migrations, seed: `docs/agents/database.md`
 - Tests: `docs/agents/testing.md`
 - Previews, production, rollback, secrets, logs: `docs/agents/aws.md`
+- Landing a change, the merge queue: `docs/agents/landing.md`
 - Past decisions: `docs/adr/`. Product terms: `GLOSSARY.md`, once the team creates it.
 
 ## Code
@@ -33,7 +34,9 @@ who uses it, and add your own rules below as you need them.
   `src/routes` and documentation go with either.
 - On someone's machine, commit and push only when asked. In a cloud session, commit and push
   the session's branch when done, unless told not to: unpushed work is lost with the machine.
-- Open a pull request only when asked. A person merges it.
+- Open a pull request only when asked, and land it only when asked. Nobody approves it: the
+  required checks decide. Land it with `pnpm land <number>`, which puts it in the merge queue.
+  Never merge it another way.
 - Use [Conventional Commits](https://www.conventionalcommits.org).
 - If a permission rule refuses a command, say what you needed instead of working around it.
 
