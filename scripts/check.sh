@@ -36,6 +36,12 @@ done
 logs=$(mktemp -d)
 trap 'rm -rf "$logs"' EXIT
 
+# Before the install and whatever the checks asked for, because CI runs them in separate jobs
+if ! bun scripts/checks/tool-versions.ts; then
+  echo "FAILED: tool versions"
+  exit 1
+fi
+
 # No install scripts and no pnpmfile: they run before the checks and could change them
 if ! pnpm install --frozen-lockfile --ignore-scripts --ignore-pnpmfile >"$logs/install" 2>&1; then
   cat "$logs/install"
@@ -51,7 +57,11 @@ check() {
     lint) "$bin/oxlint" && "$bin/oxfmt" --check ;;
     migrations) bun scripts/checks/migrations.ts ;;
     typecheck) "$bin/tsc" --noEmit --project tsconfig.json ;;
-    test) bun test ;;
+    test)
+      # The exit code alone isn't enough: see test-summary.ts
+      bun test 2>&1 | tee "$logs/test-output" &&
+        bun scripts/checks/test-summary.ts "$logs/test-output"
+      ;;
     build)
       "$bin/vite" build --config vite.config.ts &&
         "$bin/vite" build --config vite.config.ts --ssr

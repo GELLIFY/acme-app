@@ -1,7 +1,8 @@
 # Testing
 
 Tests use `bun:test` and sit next to the code. Run them with `scripts/check.sh test`, because
-plain `pnpm test` needs a `.env`.
+plain `pnpm test` needs a `.env`. The check also fails if the run ends without Bun's summary, for
+example because code under test calls `process.exit`.
 
 - **Database:** import the app database as usual. `src/tests/testing-db.ts` replaces it with an
   in-memory one, migrated and reset for each test.

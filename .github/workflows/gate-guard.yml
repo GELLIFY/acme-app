@@ -39,6 +39,8 @@ jobs:
               /^vite[^/]*\.config\.[cm]?[jt]s$/,
               // What pnpm does before the checks run
               /^(pnpm-workspace\.yaml|\.npmrc|\.pnpmfile\.[^/]+)$/,
+              // Never committed. A TypeScript cache in there can hide type errors
+              /(^|\/)node_modules(\/|$)/,
               // In any folder, because a nested one changes the rules for that folder
               /(^|\/)(tsconfig\.json|bunfig\.toml)$/,
               // Every name Oxlint and Oxfmt look for
@@ -49,7 +51,8 @@ jobs:
             ];
             // Can go with either side. A skill has files in .claude and in .agents
             const either = [
-              /\.test\.tsx?$/,
+              // Not in src/routes, where every file is a page that the build ships
+              /^(?!src\/routes\/).*\.test\.tsx?$/,
               /^docs\//,
               /^[^/]+\.md$/,
               /^\.agents\//,

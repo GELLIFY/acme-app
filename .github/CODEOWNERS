@@ -13,6 +13,7 @@
 .oxfmtrc.json*                @matteobadini @IvanCompagnoni
 .oxlintrc.json*               @matteobadini @IvanCompagnoni
 .prettierignore               @matteobadini @IvanCompagnoni
+node_modules                  @matteobadini @IvanCompagnoni
 oxfmt.config.*                @matteobadini @IvanCompagnoni
 oxlint.config.*               @matteobadini @IvanCompagnoni
 bunfig.toml                   @matteobadini @IvanCompagnoni
