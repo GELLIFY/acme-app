@@ -25,9 +25,10 @@ You need an AWS account where the GitHub sign-in provider (`token.actions.github
 exists, a signed-in AWS CLI profile with admin rights, and admin rights on the GitHub repo.
 
 **A private repo also needs GitHub Team or Enterprise.** On the Free plan GitHub can't keep other
-branches out of production, and `pnpm aws github` stops with an error. Until the repo has such a
-plan, skip both commands below and turn the workflows off. Details and GitHub's documentation:
-"What keeps other branches out" in `docs/agents/aws.md`.
+branches out of production. Until the repo has such a plan, skip both commands below and turn the
+workflows off. Check the plan itself: `pnpm aws github` stops if GitHub refuses the rule, but a run
+without errors doesn't prove that GitHub applies it. Details and GitHub's documentation: "What keeps
+other branches out" in `docs/agents/aws.md`.
 
 ```sh
 export AWS_PROFILE=<profile>

@@ -25,7 +25,7 @@ jobs:
       - name: Refuse any other branch or tag
         run: |
           if [ "$GITHUB_REF" != "refs/heads/main" ]; then
-            echo "::error::Production is released only from main, and this run started from $GITHUB_REF_NAME. Merge first, then start it again on main."
+            echo "::error::Production is released only from main, and this run started from $GITHUB_REF. Merge first, then start it again on main."
             exit 1
           fi
 
