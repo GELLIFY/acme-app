@@ -7,34 +7,12 @@ import { db } from "@/server/db";
 import { user } from "@/server/db/schema/auth-schema";
 import { expandRoles } from "@/shared/permissions";
 import { requestWithCookies } from "../../../../tests/http";
+import { signUp } from "../../../../tests/sign-up";
 import type { Context } from "../init";
 import { withAuth } from "./auth";
 
 // Created before each test by src/tests/testing-db.ts
 const userId = "00000000-0000-0000-0000-000000000000";
-
-/** Sign up a real user and return its id with the signed session cookie. */
-async function signUp() {
-  const { headers, response } = await auth.api.signUpEmail({
-    body: {
-      email: "session@example.com",
-      name: "Session User",
-      password: "a-long-test-password",
-    },
-    returnHeaders: true,
-  });
-  const cookie = headers
-    .getSetCookie()
-    .map((value) => value.split(";")[0] ?? "")
-    .find((value) => value.includes("session_token="));
-  if (!cookie) throw new Error("Sign up did not set a session cookie");
-
-  const separator = cookie.indexOf("=");
-  return {
-    userId: response.user.id,
-    cookies: { [cookie.slice(0, separator)]: cookie.slice(separator + 1) },
-  };
-}
 
 describe("withAuth middleware", () => {
   const createProtectedApp = () => {
