@@ -7,19 +7,37 @@ on:
 permissions:
   contents: read
 
-# One release after the other, checks included, or a slow older one would replace a newer one
+# One release after the other, checks included, or a slow older one would replace a newer one.
+# With the branch in the name, a start from another branch can't push out a release that waits
 concurrency:
-  group: deploy-production
+  group: deploy-production-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  # Only saves time: a branch can change its own copy of this file. What keeps other branches out
+  # of production is the `production` environment, see docs/agents/aws.md
+  only_main:
+    name: Only from main
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Refuse any other branch or tag
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Production is released only from main, and this run started from $GITHUB_REF_NAME. Merge first, then start it again on main."
+            exit 1
+          fi
+
   code_quality:
     name: Code quality
+    needs: only_main
     uses: ./.github/workflows/ci.yml
 
   # Beside the checks, to save time. It runs the code of every dependency, so it has no AWS rights
   build:
     name: Build the release
+    needs: only_main
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

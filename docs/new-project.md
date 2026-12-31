@@ -24,6 +24,11 @@ tables keep the `acme_` prefix.
 You need an AWS account where the GitHub sign-in provider (`token.actions.githubusercontent.com`)
 exists, a signed-in AWS CLI profile with admin rights, and admin rights on the GitHub repo.
 
+**A private repo also needs GitHub Team or Enterprise.** On the Free plan GitHub can't keep other
+branches out of production, and `pnpm aws github` stops with an error. Until the repo has such a
+plan, skip both commands below and turn the workflows off. Details and GitHub's documentation:
+"What keeps other branches out" in `docs/agents/aws.md`.
+
 ```sh
 export AWS_PROFILE=<profile>
 export AWS_ACCOUNT_ID=<account number>
