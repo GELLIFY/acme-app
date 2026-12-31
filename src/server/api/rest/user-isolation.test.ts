@@ -28,11 +28,12 @@ const todo: OwnedItem = {
 };
 
 /**
- * Every REST route with a parameter in its path, and the item the parameter
+ * Every route with a parameter or a wildcard in its path, and the item it
  * identifies. Each entry becomes a test with two users. A new route with an id
  * fails the first test below until it is added here.
  *
- * `body` must be a valid change to the item, or the owner's request fails.
+ * `body` must be a valid change to the item, or the owner's request fails. Its
+ * fields must be named as in the item, which is checked against it.
  */
 const routesWithId: Record<string, { item: OwnedItem; body?: object }> = {
   "GET /api/rest/todos/:id": { item: todo },
@@ -40,16 +41,39 @@ const routesWithId: Record<string, { item: OwnedItem; body?: object }> = {
   "DELETE /api/rest/todos/:id": { item: todo },
 };
 
-describe("a user cannot reach another user's data", () => {
-  test("every REST route with an id is in routesWithId", () => {
-    const registered = app.routes
-      .filter(({ path }) => path.startsWith("/api/rest/") && path.includes(":"))
-      .map(({ method, path }) => `${method} ${path}`);
+/** Paths with a wildcard that reach no user's item. Exact, so they hide nothing else. */
+const routesWithoutId = [
+  // Middleware
+  "ALL /*",
+  "ALL /api/rest/*",
+  // The 404 for unknown paths
+  "ALL /api/*",
+  // Better Auth's own routes: the library checks who is asking
+  "GET /api/auth/*",
+  "POST /api/auth/*",
+];
 
+describe("a user cannot reach another user's data", () => {
+  test("every route with an id is in routesWithId", () => {
     // A route is registered once for each of its middleware
-    expect([...new Set(registered)].sort()).toEqual(
-      Object.keys(routesWithId).sort(),
+    const registered = new Set(
+      app.routes
+        .filter(({ path }) => /[:*]/.test(path))
+        .map(({ method, path }) => `${method} ${path}`),
     );
+    const known = [...Object.keys(routesWithId), ...routesWithoutId];
+
+    const untested = [...registered].filter((route) => !known.includes(route));
+    expect(
+      untested,
+      `No two-user test for ${untested.join(", ")}. Add it to routesWithId, or to routesWithoutId if it reaches no user's item.`,
+    ).toEqual([]);
+
+    const removed = known.filter((route) => !registered.has(route));
+    expect(
+      removed,
+      `${removed.join(", ")} is not in the app any more. Remove it from this file.`,
+    ).toEqual([]);
   });
 
   test.each(Object.entries(routesWithId))(
@@ -62,9 +86,9 @@ describe("a user cannot reach another user's data", () => {
       expect(before).toBeDefined();
 
       const [method = "", path = ""] = route.split(" ");
-      const send = (cookies: Record<string, string>) =>
+      const send = (cookies: Record<string, string>, itemId = id) =>
         app.request(
-          requestWithCookies(path.replace(/:[^/]+/, id), cookies, {
+          requestWithCookies(path.replace(/:[^/]+|\*/, itemId), cookies, {
             method,
             ...(body && {
               headers: { "content-type": "application/json" },
@@ -76,12 +100,17 @@ describe("a user cannot reach another user's data", () => {
       expect((await send({})).status).toBe(401);
 
       // The same answer as for an id that does not exist
-      expect((await send(other.cookies)).status).toBe(404);
+      const refused = await send(other.cookies);
+      const unknown = await send(other.cookies, crypto.randomUUID());
+      expect(refused.status).toBe(404);
+      expect(unknown.status).toBe(404);
+      expect(await refused.text()).toBe(await unknown.text());
       expect(await item.find(id)).toEqual(before);
 
       // The owner's request succeeds, so the 404 was about who asked
       expect((await send(owner.cookies)).ok).toBe(true);
       if (method !== "GET") expect(await item.find(id)).not.toEqual(before);
+      if (body) expect(await item.find(id)).toMatchObject(body);
     },
   );
 
