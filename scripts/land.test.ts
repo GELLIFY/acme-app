@@ -24,23 +24,38 @@ type Check = {
   state?: string;
   checkSuite?: {
     databaseId: number;
-    workflowRun: { event: string; workflow: { name: string } } | null;
+    app: { databaseId: number };
+    workflowRun: { event: string; workflow: { databaseId: number } } | null;
   };
 };
+// GitHub tells workflows apart by a number: two files can have the same `name:`
+const workflows = ["CI", "Gate guard", "Deploy preview", "Security", "Other"];
 /** A job, in a run of its workflow. A higher `run` is a later one. */
 const job = (
   workflow: string,
   name: string,
   conclusion: string | null,
   run = 1,
+  event = "pull_request",
 ): Check => ({
   name,
   status: conclusion ? "COMPLETED" : "IN_PROGRESS",
   conclusion,
   checkSuite: {
     databaseId: run,
-    workflowRun: { event: "pull_request", workflow: { name: workflow } },
+    app: { databaseId: 15368 },
+    workflowRun: {
+      event,
+      workflow: { databaseId: workflows.indexOf(workflow) },
+    },
   },
+});
+/** The same check from another app. GitHub Actions is app 15368. */
+const fromApp = (name: string, databaseId = 1): Check => ({
+  name,
+  status: "COMPLETED",
+  conclusion: "SUCCESS",
+  checkSuite: { databaseId, app: { databaseId: 99 }, workflowRun: null },
 });
 const lint = job("CI", "Lint", "SUCCESS");
 const others = [
@@ -72,6 +87,11 @@ const requiredChecks = {
     ],
   },
 };
+/** A second ruleset, with a check that may come from any app */
+const requireAlso = (context: string) => ({
+  type: "required_status_checks",
+  parameters: { required_status_checks: [{ context }] },
+});
 const mergeQueue = {
   type: "merge_queue",
   parameters: { merge_method: "SQUASH" },
@@ -102,7 +122,8 @@ const readPullRequest = [
   "commits(last: 1) { nodes { commit { oid statusCheckRollup {",
   "contexts(first: 100) { pageInfo { hasNextPage } nodes {",
   "... on CheckRun { name status conclusion",
-  "checkSuite { databaseId workflowRun { event workflow { name } } } }",
+  "checkSuite { databaseId app { databaseId }",
+  "workflowRun { event workflow { databaseId } } } }",
   "... on StatusContext { context state }",
   "} } } } } } } } }",
 ].join(" ");
@@ -193,7 +214,7 @@ function land(
   }
 
   const { exitCode, stdout, stderr } = Bun.spawnSync(
-    [Bun.which("bash") ?? "bash", script, ...args],
+    ["/bin/bash", script, ...args],
     { env: { ...process.env, PATH: path } },
   );
   const log = join(folder, "calls");
@@ -290,13 +311,17 @@ describe("pnpm land", () => {
     expect(land(["7"], answers)).toEqual(refused(reason, [readPullRequest]));
   });
 
-  it("refuses when the last commit is not the reviewed one", () => {
-    expect(land(["7", "--head", otherCommit])).toEqual(
-      refused(
-        `#7 is now at ${head}, not at the reviewed commit ${otherCommit}. Review the new commits`,
-        [readPullRequest],
-      ),
-    );
+  it("refuses when the last commit is not the reviewed one, even in the queue", () => {
+    for (const isInMergeQueue of [false, true]) {
+      expect(
+        land(["7", "--head", otherCommit], { pr: { isInMergeQueue } }),
+      ).toEqual(
+        refused(
+          `#7 is now at ${head}, not at the reviewed commit ${otherCommit}. Review the new commits`,
+          [readPullRequest],
+        ),
+      );
+    }
   });
 
   const missing = (...lines: string[]) =>
@@ -352,6 +377,54 @@ describe("pnpm land", () => {
       missing("Lint: failure"),
     ],
     [
+      "a failure hidden by a later run of another workflow",
+      {
+        checks: [
+          job("CI", "Lint", "FAILURE"),
+          job("Other", "Lint", "SUCCESS", 2),
+          ...others,
+        ],
+      },
+      missing("Lint: failure"),
+    ],
+    [
+      "a failure hidden by a later run for another event",
+      {
+        checks: [
+          job("CI", "Lint", "FAILURE"),
+          job("CI", "Lint", "SUCCESS", 2, "push"),
+          ...others,
+        ],
+      },
+      missing("Lint: failure"),
+    ],
+    [
+      "a commit status in place of the job",
+      { checks: [{ context: "Lint", state: "SUCCESS" }, ...others] },
+      missing("Lint: did not start"),
+    ],
+    [
+      "a commit status in place of Gate guard",
+      {
+        checks: [
+          lint,
+          { context: "Gate guard", state: "SUCCESS" },
+          ...others.slice(1),
+        ],
+      },
+      missing("Gate guard: did not start"),
+    ],
+    [
+      "a check of another app in place of the job",
+      { checks: [fromApp("Lint"), ...others] },
+      missing("Lint: did not start"),
+    ],
+    [
+      "a check that only the second ruleset requires",
+      { rules: [mergeQueue, requiredChecks, requireAlso("Extra")] },
+      missing("Extra: did not start"),
+    ],
+    [
       "more checks than it reads",
       { moreChecks: true },
       "it has more than 100 checks, and this script reads 100",
@@ -373,17 +446,18 @@ describe("pnpm land", () => {
     expect(land(["7"], { checks })).toEqual(landed);
   });
 
-  it("accepts a check that comes from outside GitHub Actions", () => {
-    const fromApp = (name: string, databaseId: number) => ({
-      name,
-      status: "COMPLETED",
-      conclusion: "SUCCESS",
-      checkSuite: { databaseId, workflowRun: null },
-    });
-    const checks = [fromApp("Lint", 1), fromApp("Other", 2), ...others];
+  it("accepts a neutral check", () => {
+    const checks = [job("CI", "Lint", "NEUTRAL"), ...others];
     expect(land(["7"], { checks })).toEqual(landed);
-    const status = { context: "Lint", state: "SUCCESS" };
-    expect(land(["7"], { checks: [status, ...others] }).exitCode).toBe(0);
+  });
+
+  it("accepts a check of any app when the rule names none", () => {
+    const rules = [mergeQueue, requiredChecks, requireAlso("Extra")];
+    const status = { context: "Extra", state: "SUCCESS" };
+    for (const extra of [status, fromApp("Extra")]) {
+      const checks = [lint, ...others, extra, fromApp("Unrelated", 2)];
+      expect(land(["7"], { checks, rules })).toEqual(landed);
+    }
   });
 
   it.each<[string, Answers, string, string[]]>([
@@ -463,6 +537,19 @@ describe("pnpm land", () => {
     expect(land(["7"], {}, { path: onlyJq })).toEqual(
       refused("missing tool: gh", []),
     );
+    // One in node_modules doesn't count
+    const shadow = join(folder, "node_modules/only-jq");
+    writeTool(shadow, "jq", "exit 1");
+    expect(land(["7"], {}, { path: `${shadow}:${bin}` })).toEqual(
+      refused("missing tool: jq", []),
+    );
+  });
+
+  it("starts with the system's bash, which no package can replace", () => {
+    const { scripts } = JSON.parse(readFileSync("package.json", "utf8")) as {
+      scripts: Record<string, string>;
+    };
+    expect(scripts.land).toBe("/bin/bash scripts/land.sh");
   });
 
   it("never runs a tool from node_modules or from the repo", () => {

@@ -59,7 +59,10 @@ pr=$(gh api graphql -F owner='{owner}' -F repo='{repo}' -F number="$number" -f q
                   nodes {
                     ... on CheckRun {
                       name status conclusion
-                      checkSuite { databaseId workflowRun { event workflow { name } } }
+                      checkSuite {
+                        databaseId app { databaseId }
+                        workflowRun { event workflow { databaseId } }
+                      }
                     }
                     ... on StatusContext { context state }
                   }
@@ -105,24 +108,25 @@ rules=$(gh api "repos/{owner}/{repo}/rules/branches/$(jq -rn --arg base "$base" 
 
 # Says "ready" only when every required check passed, so no answer can't look like a good one.
 # A workflow can run twice on a commit, for example after a new label: like GitHub, look only at
-# its last run
+# its last run. When the rule names an app, only a result from that app counts as the check
 verdict=$(jq -rn '
   input as $pr | input as $rules
   | ([$rules[] | select(.type == "required_status_checks")
-    | .parameters.required_status_checks[].context] | unique) as $required
+    | .parameters.required_status_checks[]] | unique) as $required
   | $pr.data.repository.pullRequest.commits.nodes[0].commit.statusCheckRollup.contexts as $checks
   | [$checks.nodes // [] | group_by(.checkSuite.workflowRun)[]
     | (map(.checkSuite.databaseId) | max) as $last
     | .[] | select(.checkSuite.workflowRun == null or .checkSuite.databaseId == $last)
-    | { name: (.name // .context),
+    | { name: (.name // .context), app: .checkSuite.app.databaseId,
         result: (if .status and .status != "COMPLETED" then .status else .conclusion // .state end) }
   ] as $results
-  | [$required[] as $name
-    | [$results[] | select(.name == $name).result] as $found
-    | ($found - ["SUCCESS", "SKIPPED", "NEUTRAL"] | unique) as $bad
-    | if $found == [] then "  \($name): did not start"
-      elif $bad != [] then "  \($name): \($bad | map(tostring | ascii_downcase) | join(", "))"
-      else empty end
+  | [$required[] as $check
+    | [$results[] | select(.name == $check.context)] as $found
+    | (($found | map(.result)) - ["SUCCESS", "SKIPPED", "NEUTRAL"] | unique) as $bad
+    | if $bad != []
+      then "  \($check.context): \($bad | map(tostring | ascii_downcase) | join(", "))"
+      elif any($found[]; $check.integration_id == null or .app == $check.integration_id) then empty
+      else "  \($check.context): did not start" end
   ] as $problems
   | if $required == [] then "no ruleset requires any check, so nothing would test it"
     elif $checks.pageInfo.hasNextPage then "it has more than 100 checks, and this script reads 100"
