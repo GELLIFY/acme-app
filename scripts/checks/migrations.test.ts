@@ -55,6 +55,9 @@ describe("findDestructive", () => {
     'ALTER TABLE "todo" /* why */ DROP COLUMN "text";',
     'DO $$ BEGIN ALTER TABLE "todo" DROP COLUMN "text"; END $$;',
     `INSERT INTO "todo" VALUES (E'it\\'s'); DROP TABLE "todo"; SELECT 'a';`,
+    "COMMENT ON TABLE a IS $$it's$$; DROP TABLE b; SELECT 'x';",
+    "-- allow-destructive: a\nDROP TABLE a\n--> statement-breakpoint\nDROP TABLE b",
+    "ALTER TABLE a ALTER COLUMN type TYPE integer;",
   ])("finds one in %s", (sql) => {
     expect(findDestructive(sql)).toHaveLength(1);
   });
@@ -68,6 +71,11 @@ describe("findDestructive", () => {
     'ALTER TABLE "todo" DROP CONSTRAINT "todo_key";',
     'ALTER TABLE "todo" RENAME CONSTRAINT "a" TO "b";',
     'ALTER INDEX "a" RENAME TO "b";',
+    'ALTER TABLE "todo"\n  DROP  CONSTRAINT "todo_key";',
+    'ALTER  INDEX "a" RENAME TO "b";',
+    "ALTER TABLE a ALTER COLUMN type SET NOT NULL;",
+    'ALTER TABLE a ADD COLUMN b text\n--> statement-breakpoint\nDROP INDEX "i"',
+    "DO $$ BEGIN\n-- allow-destructive: unused\nDROP TABLE a; END $$;",
     'DROP INDEX "todo_idx";',
     `ALTER TYPE "status" ADD VALUE 'done';`,
     '-- DROP TABLE "todo";',

@@ -8,7 +8,8 @@ name: Gate guard
 # inline, so nothing has to be checked out at all. Its test is scripts/checks/gate-guard.test.ts
 on:
   pull_request_target:
-    types: [opened, reopened, synchronize]
+    # `edited` is there for a change of base branch, which changes the files without a new push
+    types: [opened, reopened, synchronize, edited]
   # The job has to answer here too, or the queue waits forever
   merge_group:
 
@@ -37,8 +38,13 @@ jobs:
               /(^|\/)(\.oxlintrc\.json|\.oxfmtrc\.json|tsconfig\.json|bunfig\.toml)$/,
               /(^|\/)(AGENTS|CLAUDE)\.md$/,
             ];
-            // Can go with either side
-            const docs = [/^docs\//, /^[^/]+\.md$/];
+            // Can go with either side. A skill has files in .claude and in .agents
+            const either = [
+              /^docs\//,
+              /^[^/]+\.md$/,
+              /^\.agents\//,
+              /^skills-lock\.json$/,
+            ];
             const matches = (patterns, path) => patterns.some((p) => p.test(path));
 
             const { number, changed_files } = context.payload.pull_request;
@@ -63,7 +69,7 @@ jobs:
             );
             const changedChecks = paths.filter((path) => matches(checks, path));
             const changedProduct = paths.filter(
-              (path) => !matches(checks, path) && !matches(docs, path),
+              (path) => !matches(checks, path) && !matches(either, path),
             );
             if (changedChecks.length > 0 && changedProduct.length > 0) {
               const list = (items) => items.map((path) => `  ${path}`).join("\n");

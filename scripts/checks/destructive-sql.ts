@@ -1,4 +1,5 @@
-const name = String.raw`(?:"[^"]*"|\w+)`;
+const name = String.raw`(?!COLUMN\b)(?:"[^"]*"|\w+)`;
+const breakpoint = "--> statement-breakpoint";
 
 const rules: { pattern: RegExp; reason: string }[] = [
   {
@@ -8,17 +9,17 @@ const rules: { pattern: RegExp; reason: string }[] = [
   {
     // COLUMN is optional in SQL, so this names what else ALTER TABLE can drop
     pattern:
-      /\bALTER\s+TABLE\b[^]*\bDROP\s+(?!(?:CONSTRAINT|DEFAULT|NOT\s+NULL|IDENTITY|EXPRESSION)\b)/i,
+      /\bALTER\s+TABLE\b[^]*\bDROP\b(?!\s+(?:CONSTRAINT|DEFAULT|NOT\s+NULL|IDENTITY|EXPRESSION)\b)/i,
     reason: "drops a column the old version may still use",
   },
   {
     pattern:
-      /\bALTER\s+(?!INDEX\b)[^]*\b(?:RENAME\b(?!\s+CONSTRAINT\b)|SET\s+SCHEMA\b)/i,
+      /\bALTER\b(?!\s+INDEX\b)[^]*\b(?:RENAME\b(?!\s+CONSTRAINT\b)|SET\s+SCHEMA\b)/i,
     reason: "renames something the old version still looks for by its old name",
   },
   {
     pattern: new RegExp(
-      String.raw`\bALTER\s+(?!TABLE\b)(?:COLUMN\s+)?${name}\s+(?:SET\s+DATA\s+)?TYPE\b`,
+      String.raw`\bALTER\b(?!\s+TABLE\b)\s+(?:COLUMN\s+)?${name}\s+(?:SET\s+DATA\s+)?TYPE\b`,
       "i",
     ),
     reason: "changes the type of a column the old version reads and writes",
@@ -32,23 +33,38 @@ const blank = (text: string) => text.replace(/[^\n]/g, " ");
 
 /**
  * Splits SQL into its code and its `--` comments, so words in comments, texts and quoted names don't
- * count as SQL. Both keep every character in its place.
+ * count as SQL. Both keep every character in its place. Drizzle's breakpoints become a `;`, because
+ * they end a statement too.
  */
-function separate(sql: string) {
+function separate(sql: string): { code: string; comments: string } {
   let comments = "";
   let end = 0;
   const code = sql.replace(
-    /--[^\n]*|\/\*[^]*?\*\/|\bE'(?:[^'\\]|\\[^]|'')*'|'(?:[^']|'')*'|"(?:[^"]|"")*"/gi,
-    (token, start: number) => {
+    /--[^\n]*|\$([a-z_]\w*)?\$[^]*?\$\1\$|\/\*[^]*?\*\/|\bE'(?:[^'\\]|\\[^]|'')*'|'(?:[^']|'')*'|"(?:[^"]|"")*"/gi,
+    (token, tag: string | undefined, start: number) => {
       comments += blank(sql.slice(end, start));
-      comments += token.startsWith("--") ? token : blank(token);
       end = start + token.length;
+      if (token.startsWith("$")) {
+        // Can be code that runs, as in DO $$ ... $$, so look inside
+        const edge = " ".repeat((tag?.length ?? 0) + 2);
+        const body = separate(token.slice(edge.length, -edge.length));
+        comments += edge + body.comments + edge;
+        return edge + body.code + edge;
+      }
+      if (token.startsWith("--")) {
+        comments += token;
+        const at = token.indexOf(breakpoint);
+        return at < 0
+          ? blank(token)
+          : `${blank(token.slice(0, at))};${blank(token.slice(at + 1))}`;
+      }
+      comments += blank(token);
       return token.startsWith('"')
         ? `"${"_".repeat(token.length - 2)}"`
         : blank(token);
     },
   );
-  return { code, comments };
+  return { code, comments: comments + blank(sql.slice(end)) };
 }
 
 /** The statements that break the version still running, except those allowed on purpose. */

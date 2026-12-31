@@ -94,10 +94,15 @@ describe("gate guard", () => {
     ).toContain(inChecks);
   });
 
-  it("lets documentation go with either side", async () => {
-    const docs = ["docs/agents/build.md", "README.md"];
-    expect(await guard(changed(...docs, "scripts/check.sh"))).toBe("");
-    expect(await guard(changed(...docs, "src/main.tsx"))).toBe("");
+  it("lets documentation and skills go with either side", async () => {
+    const either = [
+      "docs/agents/build.md",
+      "README.md",
+      ".agents/skills/shadcn/SKILL.md",
+      "skills-lock.json",
+    ];
+    expect(await guard(changed(...either, "scripts/check.sh"))).toBe("");
+    expect(await guard(changed(...either, "src/main.tsx"))).toBe("");
   });
 
   it("fails when GitHub doesn't list every file", async () => {
