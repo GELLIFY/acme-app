@@ -34,8 +34,14 @@ pnpm aws github
 GitHub gives repos made after July 2026 a longer name when they sign in. For those, run the setup
 with `GITHUB_SUBJECT=repo:<owner>@<owner id>/<repo>@<repo id>`.
 
-Then add the secrets, see `docs/agents/aws.md`. The first merge to `main` deploys production and
-prepares the first preview environment. Until you do this, turn the workflows off:
+Then add the secrets, see `docs/agents/aws.md`. Production is released only by hand. Start the
+first release, which also prepares the first preview environment when it ends:
+
+```sh
+gh workflow run deploy-production.yml --ref main
+```
+
+Until AWS is connected, turn the workflows off:
 
 ```sh
 gh workflow disable deploy-preview.yml
