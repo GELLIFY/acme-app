@@ -40,7 +40,10 @@ jobs:
               /^scripts\/aws\.ts$/,
               /^scripts\/aws\//,
               /^\.github\/workflows\/(deploy-preview|deploy-production|rollback-production|preview-pool)\.yml$/,
-              /^\.github\/workflows\/aws-sign-in\//,
+              /^\.github\/workflows\/(aws-sign-in|setup)\//,
+              // Code that runs only on AWS, so the checks can't try it
+              /^src\/server\/(lambda|lambda-settings|db\/dsql)\.ts$/,
+              /^vite\.aws\.config\.ts$/,
             ];
             const answer = (needed, reason) => {
               core.setOutput("needed", String(needed));
@@ -77,7 +80,7 @@ jobs:
               .flatMap((file) => [file.filename, file.previous_filename ?? ""])
               .some((path) => awsOrDatabase.some((pattern) => pattern.test(path)));
             if (isAwsOrDatabase) {
-              return answer(true, "it changes a migration or what deploys to AWS");
+              return answer(true, "it changes a migration, the deploy or code that runs only on AWS");
             }
             // GitHub lists at most 3,000 files
             if (files.length < pr.changed_files) {

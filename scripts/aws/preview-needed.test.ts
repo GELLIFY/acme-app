@@ -92,6 +92,11 @@ describe("preview needed", () => {
     ".github/workflows/rollback-production.yml",
     ".github/workflows/preview-pool.yml",
     ".github/workflows/aws-sign-in/action.yml",
+    ".github/workflows/setup/action.yml",
+    "src/server/lambda.ts",
+    "src/server/lambda-settings.ts",
+    "src/server/db/dsql.ts",
+    "vite.aws.config.ts",
   ])("deploys a change to %s", async (path) => {
     const files = changed("src/main.tsx", path);
     expect(await pullRequest({ files })).toBe("true");
@@ -110,6 +115,10 @@ describe("preview needed", () => {
       "src/infra/a.ts",
       "scripts/aws.ts.md",
       "scripts/dev.ts",
+      "src/server/lambda.test.ts",
+      "vite.config.ts",
+      "package.json",
+      "pnpm-lock.yaml",
       ".github/workflows/ci.yml",
       "docs/agents/aws.md",
     );

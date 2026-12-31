@@ -12,9 +12,9 @@ database. Every environment has its own four, in Frankfurt. Why: `docs/adr/0003-
 
 ## Previews
 
-A PR gets a preview when it has the `preview` label, changes a migration, or changes the deploy
-itself: `infra/`, `scripts/aws.ts`, `scripts/aws/` and the workflows for AWS. For anything else that
-only shows on AWS, such as `src/server/lambda.ts`, ask for one. It needs no push:
+A PR gets a preview when it has the `preview` label, or changes a migration, the deploy itself or
+code that runs only on AWS, such as `src/server/lambda.ts`. `deploy-preview.yml` has the exact list.
+Dependencies are not on it. For those, or anything else to try on AWS, ask for one. It needs no push:
 
 ```sh
 gh pr edit <number> --add-label preview
