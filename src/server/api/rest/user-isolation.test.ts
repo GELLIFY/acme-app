@@ -72,8 +72,8 @@ const routesWithoutId: Record<string, Partial<Record<Server, number>>> = {
 
 /**
  * What the files that start the server add to it. Importing them would start
- * it, so the test reads their code instead. It sees direct calls, not what a
- * middleware does inside or what a helper or another file adds.
+ * it, so the test reads their code instead. It sees the calls in these files,
+ * not what a middleware does inside or what another file adds.
  */
 const entryFiles: Record<string, string[]> = {
   "index.ts": [".use(middleware)", '.route("/", app)', '.route("/", pages)'],
@@ -88,19 +88,20 @@ const allowedInEntryFiles = [
   '.route("/", pages)',
 ];
 
-/** The calls in an entry file that add something to a Hono app. */
-function callsOnHono(file: string) {
-  const code = readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
+/** The calls in the code of an entry file that add something to a Hono app. */
+function callsOnHono(code: string) {
   const call =
     /(?=\.(?:get|post|put|patch|delete|options|query|all|on|use|route|mount|basePath|openapi|notFound|onError)\()/;
   return (
-    // Removes the comments, and puts a chain of calls at the start of the line
-    new Bun.Transpiler({ loader: "ts" })
+    // Removes the comments, and puts a chain of calls at the start of the line.
+    // Without the option it also removes the code that can't run in a test,
+    // such as a route added only in production
+    new Bun.Transpiler({ loader: "ts", deadCodeElimination: false })
       .transformSync(code)
       .split("\n")
       // Indented lines are inside a function or a block. There, only calls on
-      // the apps themselves count
-      .filter((line) => /^\S|\b(site|app|pages)\.|new Hono\(/.test(line))
+      // the apps themselves or with a path count
+      .filter((line) => /^\S|\b(site|app|pages)\.|new Hono\(|"[/*]/.test(line))
       .flatMap((line) => line.split(call).slice(1))
       .map((text) =>
         text
@@ -109,6 +110,9 @@ function callsOnHono(file: string) {
       )
   );
 }
+
+/** Middleware for every path. With a path, `.use` can answer like a route. */
+const isMiddleware = (call: string) => /^\.use\((?!["'`])/.test(call);
 
 describe("a user cannot reach another user's data", () => {
   test("every route with an id is in routesWithId", () => {
@@ -174,17 +178,23 @@ describe("a user cannot reach another user's data", () => {
       .filter((call) => !allowedInEntryFiles.includes(call));
     expect(
       refused,
-      `entryFiles can't list ${refused.join(" ")}. Move the route to src/server/app.ts, where the tests above see it.`,
+      `entryFiles can't list ${refused.join(" ")}. A route goes in src/server/app.ts, where the tests above see it. For middleware, first check that it reaches no user's item, then add it to allowedInEntryFiles too.`,
     ).toEqual([]);
   });
 
   test.each(Object.entries(entryFiles))(
     "%s adds no routes of its own",
     (file, expected) => {
-      const found = callsOnHono(file);
+      const found = callsOnHono(
+        readFileSync(new URL(`../../${file}`, import.meta.url), "utf8"),
+      );
+      const routes = (calls: string[]) => calls.filter((c) => !isMiddleware(c));
+      const advice = Bun.deepEquals(routes(found), routes(expected))
+        ? "Only middleware changed: check that it reaches no user's item, then update entryFiles and allowedInEntryFiles."
+        : "Routes go in src/server/app.ts, where the tests above see them.";
       expect(
         found,
-        `src/server/${file} should add ${expected.join(" ") || "nothing"} to the server, in this order, but adds ${found.join(" ") || "nothing"}. Routes go in src/server/app.ts, where the tests above see them.`,
+        `src/server/${file} should add ${expected.join(" ") || "nothing"} to the server, in this order, but adds ${found.join(" ") || "nothing"}. ${advice}`,
       ).toEqual(expected);
     },
   );
@@ -241,5 +251,70 @@ describe("a user cannot reach another user's data", () => {
 
     expect(await list(other.cookies)).toEqual([]);
     expect(await list(owner.cookies)).toMatchObject([{ id }]);
+  });
+});
+
+describe("callsOnHono", () => {
+  const added = '.get("/files/:id", handler)';
+
+  test.each([
+    ["a chain", `const site = new Hono()\n  .get("/files/:id", handler);`],
+    ["a call over several lines", `site.get(\n  "/files/:id",\n  handler,\n);`],
+    [
+      "a block that runs only in production",
+      `if (process.env.NODE_ENV === "production") {\n  site${added};\n}`,
+    ],
+    [
+      "a block that runs only in tests",
+      `if (process.env.NODE_ENV === "test") {\n  site${added};\n}`,
+    ],
+    [
+      "an if on one line",
+      `if (process.env.NODE_ENV === "production") site${added};`,
+    ],
+    [
+      "a helper with its own name for the app",
+      `function addFiles(s: typeof site) {\n  s${added};\n}\naddFiles(site);`,
+    ],
+    [
+      "a loop with its own name for the app",
+      `for (const server of [site]) {\n  server${added};\n}`,
+    ],
+  ])("sees a route in %s", (_, code) => {
+    expect(callsOnHono(code)).toEqual([added]);
+  });
+
+  test("sees middleware and mounted apps in order", () => {
+    const code = `const site = new Hono()
+      .use(async (c, next) => { await next(); })
+      .use(compress())
+      .use("/files/:id", handler)
+      .route("/", app);`;
+
+    expect(callsOnHono(code)).toEqual([
+      ".use(middleware)",
+      ".use(compress())",
+      '.use("/files/:id", handler)',
+      '.route("/", app)',
+    ]);
+  });
+
+  test.each([
+    ["a comment", `// site${added}\n/* .use( */\nrun(); // app${added}`],
+    [
+      "the body of a middleware",
+      `const site = new Hono().use(async (ctx, next) => {
+        ctx.req.raw.headers.get("x-name");
+        ctx.req.raw.headers.delete("x-name");
+        ctx.req.query("name"); // .get(
+        await next();
+      });`,
+    ],
+    [
+      "a signal handler",
+      `for (const signal of ["SIGINT"]) {\n  process.on(signal, stop);\n}`,
+    ],
+  ])("sees no route in %s", (_, code) => {
+    expect(callsOnHono(code).filter((c) => !isMiddleware(c))).toEqual([]);
   });
 });
