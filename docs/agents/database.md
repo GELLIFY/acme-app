@@ -23,8 +23,8 @@ Deployed environments use Aurora DSQL, which is almost Postgres. The deploy conv
 for it, so write them as always. What differs:
 
 - **A migration must work with the release before it.** It runs before the new release goes live, and
-  a rollback doesn't undo it. Add first, and remove in a later release. `pnpm check` refuses drops,
-  renames, column type changes and `TRUNCATE`, see below.
+  a rollback doesn't undo it. Add first, and remove in a later release, not just a later merge.
+  `pnpm check` refuses drops, renames, column type changes and `TRUNCATE`, see below.
 - **Statements run one by one**, so a migration that fails stays half done. Running it again goes
   on where it stopped.
 - **Each index or foreign key adds 1 to 32 seconds** to the deploy.
@@ -38,6 +38,10 @@ for it, so write them as always. What differs:
 type, because the version still running would break. It also fails on `TRUNCATE`, because a rollback
 doesn't bring the data back. To rename or change a type, add the new column,
 copy the data, and drop the old one in a later release.
+
+"Stop using a column" and "drop it" must go out in two releases. Two merges are not enough: a
+release carries everything merged since the last one. Before you merge the drop, check that
+production already runs the code that stopped using the column.
 
 Once no running release uses the old one, allow the statement with a comment on the line above it:
 
