@@ -5,17 +5,27 @@ database. Every environment has its own four, in Frankfurt. Why: `docs/adr/0003-
 
 | Event            | Workflow                  | What happens                                            |
 | ---------------- | ------------------------- | ------------------------------------------------------- |
-| Push to a PR     | `deploy-preview.yml`      | Updates the PR's environment. A newer push stops it     |
+| Push or label    | `deploy-preview.yml`      | Updates the PR's environment, if the PR needs a preview |
 | Started by hand  | `deploy-production.yml`   | Checks, then goes live. Goes back by itself if it fails |
 | Started by hand  | `rollback-production.yml` | Puts an earlier release back                            |
 | PR closed, daily | `preview-pool.yml`        | Deletes old environments and keeps one ready            |
 
-PRs from forks and Renovate get no preview.
-
 ## Previews
 
-An environment takes minutes to create, so one is always ready: the spare. A new PR takes it and
-keeps it, and the pool makes the next one. If two PRs open together, the second waits.
+A PR gets a preview when it has the `preview` label, or changes a migration, the deploy itself or
+code that runs only on AWS, such as `src/server/lambda.ts`. `deploy-preview.yml` has the exact list.
+Dependencies are not on it. For those, or anything else to try on AWS, ask for one. It needs no push:
+
+```sh
+gh pr edit <number> --add-label preview
+```
+
+Each push then updates it, and stops the deploy of the one before. Changing any other label deploys
+again too. Removing the label keeps the preview until the PR closes, but pushes may no longer update it.
+PRs from forks and Renovate never get one.
+
+An environment takes minutes to create, so one is always ready: the spare. A PR takes it on its first
+deploy and keeps it, and the pool makes the next one. If two PRs need one together, the second waits.
 
 Sign in with `dev@example.com` and `password`. Anyone with the address can open a preview, and code
 in a PR can read everything previews have. Use only test data and test keys there.
@@ -99,4 +109,4 @@ Parameter Store, for each stage on its own. Until then OpenTelemetry is off.
 workflow applies it. Change it in a PR, and after the merge run `pnpm aws setup`, which shows the
 changes and asks. All commands are in `scripts/aws.ts`.
 
-AWS allows 20 databases in the region: production, the spare and about 18 open PRs.
+AWS allows 20 databases in the region: production, the spare and about 18 previews.

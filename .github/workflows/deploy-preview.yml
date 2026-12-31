@@ -3,24 +3,96 @@ name: Deploy preview
 on:
   pull_request:
     # `closed` deploys nothing. It stops a running deploy, and its end starts preview-pool.yml
-    types: [opened, reopened, synchronize, closed]
+    types: [opened, reopened, synchronize, closed, labeled, unlabeled]
+  # Deploys nothing. Both jobs have to answer here too, or the queue waits forever
+  merge_group:
 
 permissions:
   contents: read
 
-# The last push wins: it stops the deploy of the one before
+# The last push or label wins: it stops the deploy of the one before. In the merge queue there is no
+# number, and each group needs its own answer. Removing a label waits instead: it may be the last
+# run that deploys, and stopping it halfway would leave the preview broken
 concurrency:
-  group: preview-${{ github.event.number }}
-  cancel-in-progress: true
+  group: preview-${{ github.event.number || github.ref }}
+  cancel-in-progress: ${{ github.event.action != 'unlabeled' }}
 
 jobs:
+  # Always runs, so it can be a required check. It only asks GitHub for the list of files: never
+  # check out or run the pull request's code here. Its test is scripts/aws/preview-needed.test.ts
+  preview_needed:
+    name: Preview needed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      needed: ${{ steps.decide.outputs.needed }}
+    steps:
+      - name: Decide
+        id: decide
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const awsOrDatabase = [
+              /^src\/server\/db\/migrations\//,
+              /^infra\//,
+              /^scripts\/aws\.ts$/,
+              /^scripts\/aws\//,
+              /^\.github\/workflows\/(deploy-preview|deploy-production|rollback-production|preview-pool)\.yml$/,
+              /^\.github\/workflows\/(aws-sign-in|setup)\//,
+              // Code that runs only on AWS, so the checks can't try it
+              /^src\/server\/(lambda|lambda-settings|db\/dsql)\.ts$/,
+              /^vite\.aws\.config\.ts$/,
+            ];
+            const answer = (needed, reason) => {
+              core.setOutput("needed", String(needed));
+              core.notice(`${needed ? "Preview" : "No preview"}: ${reason}`);
+            };
+
+            const { action, pull_request } = context.payload;
+            if (!pull_request) return answer(false, "this is not a pull request");
+            // As it is now: the event may be older than the last label
+            const { owner, repo } = context.repo;
+            const pull = { owner, repo, pull_number: pull_request.number };
+            const { data: pr } = await github.rest.pulls.get(pull);
+            // Labels also change on closed pull requests
+            if (action === "closed" || pr.state === "closed") {
+              return answer(false, "the pull request is closed");
+            }
+            // Forks get no sign-in to AWS, so they would only fail
+            if (pr.head.repo?.full_name !== `${owner}/${repo}`) {
+              return answer(false, "the pull request comes from a fork");
+            }
+            if (pr.head.ref.startsWith("renovate/")) {
+              return answer(false, "the pull request comes from Renovate");
+            }
+            if (pr.labels.some(({ name }) => name === "preview")) {
+              return answer(true, "the pull request has the preview label");
+            }
+
+            const files = await github.paginate(github.rest.pulls.listFiles, {
+              ...pull,
+              per_page: 100,
+            });
+            // A rename touches both its old and its new path
+            const isAwsOrDatabase = files
+              .flatMap((file) => [file.filename, file.previous_filename ?? ""])
+              .some((path) => awsOrDatabase.some((pattern) => pattern.test(path)));
+            if (isAwsOrDatabase) {
+              return answer(true, "it changes a migration, the deploy or code that runs only on AWS");
+            }
+            // GitHub lists at most 3,000 files
+            if (files.length < pr.changed_files) {
+              return answer(true, "GitHub didn't list every changed file");
+            }
+            answer(false, "nothing in it needs AWS. To get one, add the preview label");
+
+  # Skipped when no preview is needed, which GitHub counts as passed
   deploy:
     name: Deploy preview
-    # Pull requests from forks get no sign-in to AWS, so they would only fail
-    if: >-
-      github.event.action != 'closed'
-      && github.event.pull_request.head.repo.full_name == github.repository
-      && !startsWith(github.head_ref, 'renovate/')
+    needs: preview_needed
+    if: needs.preview_needed.outputs.needed == 'true'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 25
     # The AWS role trusts this environment. It can only update previews
