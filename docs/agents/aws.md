@@ -38,8 +38,28 @@ A merge to `main` releases nothing. To release, run **Deploy production** in Git
 gh workflow run deploy-production.yml --ref main
 ```
 
-It releases everything merged until then, new migrations included. GitHub refuses the deploy from
-any other branch.
+It releases everything merged until then, new migrations included.
+
+### What keeps other branches out
+
+The `production` environment on GitHub accepts only `main`, and `pnpm aws github` writes that rule.
+It is the only control: AWS trusts any job that runs in that environment, and doesn't look at the
+branch. The workflow also stops at once on another branch, but only to save time, because a branch
+can change its own copy of the file.
+
+The rule exists for every public repo. A private one needs GitHub Pro, Team or Enterprise, and for
+an organization that means Team or Enterprise
+([GitHub's documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#deployment-branches-and-tags)).
+On the Free plan:
+
+- A private repo can't configure environments, and a public repo that becomes private keeps its
+  rules, but GitHub
+  [ignores them](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
+- `pnpm aws github` has no fallback. It stops with an error at the first call GitHub refuses, and
+  doesn't save `AWS_ACCOUNT_ID`, which the workflows need to sign in.
+- So get a plan with the rule before `pnpm aws setup`, which creates the role that can release.
+  Do the same before you make a connected public repo private. Leaving out `AWS_ACCOUNT_ID` stops
+  the workflows but protects nothing: a branch can write the account number in its own copy.
 
 ## Rollback
 
@@ -56,7 +76,7 @@ pnpm rollback            # or: pnpm rollback <commit>
 ## Settings and secrets
 
 They live in AWS Parameter Store, as `/acme-app/production/<NAME>` and `/acme-app/preview/<NAME>`.
-Add a value before you merge the code that needs it:
+Add a value before you release the code that needs it:
 
 ```sh
 aws ssm put-parameter --region eu-central-1 --type SecureString --overwrite \
