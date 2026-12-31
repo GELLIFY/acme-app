@@ -79,3 +79,5 @@ for name in "$@"; do
   if [ -e "$logs/$name.ok" ]; then echo "ok      $name"; else echo "FAILED  $name"; fi
 done
 [ ${#failed[@]} -eq 0 ]
+
+# probe: Gate guard
