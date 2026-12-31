@@ -9,6 +9,8 @@
 # land whatever is pushed later. So don't use it here, and don't pass arguments through.
 # shellcheck disable=SC2016 # The dollars in single quotes belong to GraphQL and jq
 set -euo pipefail
+# For what nobody foresaw, such as an empty answer: `set -e` stops the script, and this says so
+trap 'echo "Stopped: GitHub gave an unexpected answer. Look at the pull request before you try again" >&2' ERR
 
 refuse() {
   echo "Not landed: $1" >&2
@@ -22,61 +24,118 @@ usage="Usage: pnpm land <pull request number> [--head <full commit sha>]"
 number=$1
 reviewed=${3:-}
 
+# pnpm puts node_modules/.bin first in PATH, so a package could bring its own gh, jq or git. Leave
+# out every folder of the repo and of node_modules. Only builtins up to here
+cd "${0%/*}/.."
+root=$(pwd -P)
+IFS=: read -ra folders <<<"$PATH"
+safe=
+for folder in "${folders[@]}"; do
+  [[ "$folder" == /* ]] || continue
+  folder=$(cd "$folder" 2>/dev/null && pwd -P) || continue
+  [[ "$folder/" == "$root"/* || "$folder/" == */node_modules/* ]] || safe+="${safe:+:}$folder"
+done
+PATH=${safe:-/usr/bin:/bin}
 for tool in gh jq; do
   command -v "$tool" >/dev/null || refuse "missing tool: $tool"
 done
 
+# The commit and its checks in one answer, so the checks can't belong to another commit.
 # gh fills in {owner} and {repo} from the folder it runs in
 pr=$(gh api graphql -F owner='{owner}' -F repo='{repo}' -F number="$number" -f query='
   query($owner: String!, $repo: String!, $number: Int!) {
     repository(owner: $owner, name: $repo) {
+      defaultBranchRef { name }
       pullRequest(number: $number) {
-        id state isDraft mergeable headRefOid baseRefName isInMergeQueue isMergeQueueEnabled
+        id state isDraft isCrossRepository mergeable headRefOid baseRefName
+        isInMergeQueue isMergeQueueEnabled
+        commits(last: 1) {
+          nodes {
+            commit {
+              oid
+              statusCheckRollup {
+                contexts(first: 100) {
+                  pageInfo { hasNextPage }
+                  nodes {
+                    ... on CheckRun {
+                      name status conclusion
+                      checkSuite { databaseId workflowRun { event workflow { name } } }
+                    }
+                    ... on StatusContext { context state }
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     }
-  }') || refuse "can't read pull request #$number"
-field() { jq -r ".data.repository.pullRequest.$1" <<<"$pr"; }
-head=$(field headRefOid)
-base=$(field baseRefName)
+  }') || refuse "can't read pull request #$number and its checks"
+# `input` fails on an empty answer. Every comparison below names the value that lets it through
+field() { jq -rn "input | .data.repository$1" <<<"$pr"; }
+state=$(field .pullRequest.state)
+head=$(field .pullRequest.headRefOid)
+base=$(field .pullRequest.baseRefName)
+default=$(field .defaultBranchRef.name)
 
-[ "$(field state)" = OPEN ] || refuse "#$number is not open"
+[ "$state" = OPEN ] || refuse "#$number is $state, not open"
+[ "$(field .pullRequest.isCrossRepository)" = false ] ||
+  refuse "#$number comes from a fork. A person has to bring its commits into a branch of this repo"
+[ "$base" = "$default" ] || refuse "#$number goes into $base, not into $default"
 [ -z "$reviewed" ] || [ "$reviewed" = "$head" ] ||
   refuse "#$number is now at $head, not at the reviewed commit $reviewed. Review the new commits"
-[ "$(field isMergeQueueEnabled)" = true ] ||
+[ "$(field .pullRequest.isMergeQueueEnabled)" = true ] ||
   refuse "the merge queue is off for $base. An admin turns it on, see docs/new-project.md"
-if [ "$(field isInMergeQueue)" = true ]; then
+if [ "$(field .pullRequest.isInMergeQueue)" = true ]; then
   echo "#$number is already in the merge queue"
   exit
 fi
-[ "$(field isDraft)" = false ] || refuse "#$number is a draft"
-case "$(field mergeable)" in
+[ "$(field .pullRequest.isDraft)" = false ] || refuse "#$number is a draft"
+case "$(field .pullRequest.mergeable)" in
   MERGEABLE) ;;
   CONFLICTING) refuse "#$number has conflicts with $base" ;;
   *) refuse "GitHub doesn't know yet if #$number can be merged. Try again in a moment" ;;
 esac
+[ "$(field '.pullRequest.commits.nodes[0].commit.oid')" = "$head" ] ||
+  refuse "GitHub is still reading the last push to #$number. Try again in a moment"
 
 # From the rules of the branch, because a check that never started is in no list of results
-required=$(gh api "repos/{owner}/{repo}/rules/branches/$(jq -rn --arg base "$base" '$base | @uri')?per_page=100") ||
+rules=$(gh api "repos/{owner}/{repo}/rules/branches/$(jq -rn --arg base "$base" '$base | @uri')?per_page=100") ||
   refuse "can't read the rules of $base"
-required=$(jq '[.[] | select(.type == "required_status_checks")
-  | .parameters.required_status_checks[].context] | unique' <<<"$required")
-[ "$required" != "[]" ] || refuse "no ruleset of $base requires any check, so nothing would test #$number"
 
-# gh fails here when no check has started: then every one of them is missing
-results=$(gh pr checks "$number" --json name,bucket) || results="[]"
-problems=$(jq -r --argjson required "$required" '. as $results | $required[] as $name
-  | [$results[] | select(.name == $name).bucket] as $buckets
-  | if $buckets == [] then "  \($name): did not start"
-    elif $buckets - ["pass", "skipping"] == [] then empty
-    else "  \($name): \($buckets - ["pass", "skipping"] | unique | join(", "))" end' <<<"$results")
-[ -z "$problems" ] || refuse "#$number needs these checks to pass first:
-$problems"
+# Says "ready" only when every required check passed, so no answer can't look like a good one.
+# A workflow can run twice on a commit, for example after a new label: like GitHub, look only at
+# its last run
+verdict=$(jq -rn '
+  input as $pr | input as $rules
+  | ([$rules[] | select(.type == "required_status_checks")
+    | .parameters.required_status_checks[].context] | unique) as $required
+  | $pr.data.repository.pullRequest.commits.nodes[0].commit.statusCheckRollup.contexts as $checks
+  | [$checks.nodes // [] | group_by(.checkSuite.workflowRun)[]
+    | (map(.checkSuite.databaseId) | max) as $last
+    | .[] | select(.checkSuite.workflowRun == null or .checkSuite.databaseId == $last)
+    | { name: (.name // .context),
+        result: (if .status and .status != "COMPLETED" then .status else .conclusion // .state end) }
+  ] as $results
+  | [$required[] as $name
+    | [$results[] | select(.name == $name).result] as $found
+    | ($found - ["SUCCESS", "SKIPPED", "NEUTRAL"] | unique) as $bad
+    | if $found == [] then "  \($name): did not start"
+      elif $bad != [] then "  \($name): \($bad | map(tostring | ascii_downcase) | join(", "))"
+      else empty end
+  ] as $problems
+  | if $required == [] then "no ruleset requires any check, so nothing would test it"
+    elif $checks.pageInfo.hasNextPage then "it has more than 100 checks, and this script reads 100"
+    elif $problems != [] then "these checks have to pass first:\n\($problems | join("\n"))"
+    else "ready" end' <<<"$pr$rules")
+[ "$verdict" = ready ] || refuse "#$number is not ready: $verdict"
 
 # GitHub refuses if someone pushed since the answers above
-entry=$(gh api graphql -f id="$(field id)" -f head="$head" -f query='
+entry=$(gh api graphql -f id="$(field .pullRequest.id)" -f head="$head" -f query='
   mutation($id: ID!, $head: GitObjectID!) {
     enqueuePullRequest(input: { pullRequestId: $id, expectedHeadOid: $head }) {
       mergeQueueEntry { position }
     }
   }') || refuse "GitHub didn't accept #$number in the merge queue"
-echo "#$number is in the merge queue at $head, position $(jq -r '.data.enqueuePullRequest.mergeQueueEntry.position' <<<"$entry")"
+position=$(jq -ern 'input | .data.enqueuePullRequest.mergeQueueEntry.position' <<<"$entry")
+echo "#$number is in the merge queue at $head, position $position"
