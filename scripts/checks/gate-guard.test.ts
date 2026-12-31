@@ -46,7 +46,17 @@ const checks = [
   ".claude/settings.json",
   "scripts/check.sh",
   "scripts/checks/migrations.ts",
+  "scripts/checks/gate-guard.test.ts",
+  "scripts/vite/import-boundaries.ts",
   "src/tests/testing-db.ts",
+  "src/tests/http.test.ts",
+  "vite.config.ts",
+  "vite.config.js",
+  "vite.aws.config.ts",
+  "pnpm-workspace.yaml",
+  ".npmrc",
+  ".pnpmfile.cjs",
+  ".pnpmfile.mjs",
   ".oxlintrc.json",
   ".oxfmtrc.json",
   "tsconfig.json",
@@ -54,11 +64,23 @@ const checks = [
   "AGENTS.md",
   "CLAUDE.md",
   "src/server/.oxlintrc.json",
+  "src/.oxlintrc.jsonc",
+  "src/oxlint.config.ts",
+  "src/oxlint.config.mts",
+  "src/.oxfmtrc.jsonc",
+  "src/oxfmt.config.ts",
+  "src/oxfmt.config.mts",
+  "src/tsconfig.json",
+  ".gitignore",
+  "src/.gitignore",
+  ".eslintignore",
+  "src/.prettierignore",
+  ".editorconfig",
 ];
 const product = [
   "src/server/app.ts",
-  "src/server/app.test.ts",
   "src/testsuite.ts",
+  "src/latest.ts",
   "scripts/check.sh.ts",
   "scripts/dev.ts",
   "package.json",
@@ -94,8 +116,10 @@ describe("gate guard", () => {
     ).toContain(inChecks);
   });
 
-  it("lets documentation and skills go with either side", async () => {
+  it("lets tests, documentation and skills go with either side", async () => {
     const either = [
+      "src/server/app.test.ts",
+      "src/components/todo/create-todo-form.test.tsx",
       "docs/agents/build.md",
       "README.md",
       ".agents/skills/shadcn/SKILL.md",

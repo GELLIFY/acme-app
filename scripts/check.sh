@@ -36,17 +36,31 @@ done
 logs=$(mktemp -d)
 trap 'rm -rf "$logs"' EXIT
 
-if ! pnpm install --frozen-lockfile >"$logs/install" 2>&1; then
+# No install scripts and no pnpmfile: they run before the checks and could change them
+if ! pnpm install --frozen-lockfile --ignore-scripts --ignore-pnpmfile >"$logs/install" 2>&1; then
   cat "$logs/install"
   echo "FAILED: install"
   exit 1
 fi
 
+# Straight to the tools, not through package.json scripts: a change to the product may edit
+# package.json, and must not decide what a check does
+bin=node_modules/.bin
+check() {
+  case "$1" in
+    lint) "$bin/oxlint" && "$bin/oxfmt" --check ;;
+    migrations) bun scripts/checks/migrations.ts ;;
+    typecheck) "$bin/tsc" --noEmit --project tsconfig.json ;;
+    test) bun test ;;
+    build)
+      "$bin/vite" build --config vite.config.ts &&
+        "$bin/vite" build --config vite.config.ts --ssr
+      ;;
+  esac
+}
+
 run() {
-  local command=(pnpm run "$1")
-  # Not a package.json script, or the product could change what this check does
-  [ "$1" != migrations ] || command=(bun scripts/checks/migrations.ts)
-  if "${command[@]}" >"$logs/$1" 2>&1; then touch "$logs/$1.ok"; fi
+  if check "$1" >"$logs/$1" 2>&1; then touch "$logs/$1.ok"; fi
 }
 
 for name in "$@"; do run "$name" & done

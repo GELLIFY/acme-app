@@ -58,6 +58,16 @@ describe("findDestructive", () => {
     "COMMENT ON TABLE a IS $$it's$$; DROP TABLE b; SELECT 'x';",
     "-- allow-destructive: a\nDROP TABLE a\n--> statement-breakpoint\nDROP TABLE b",
     "ALTER TABLE a ALTER COLUMN type TYPE integer;",
+    'SELECT 1;--> statement-breakpoint DROP TABLE "todo";',
+    'SELECT 1; -- a note --> statement-breakpoint DROP TABLE "todo";',
+    "-- a note\rDROP TABLE a;",
+    "ALTER TABLE a ALTER COLUMN città TYPE integer;",
+    "ALTER TABLE a ALTER COLUMN b$1 SET DATA TYPE integer;",
+    'ALTER TABLE a ALTER COLUMN U&"b" TYPE integer;',
+    'ALTER TABLE a ALTER COLUMN"b"TYPE integer;',
+    "ALTER TABLE a DROP default$1;",
+    'TRUNCATE "todo";',
+    "TRUNCATE TABLE todo CASCADE;",
   ])("finds one in %s", (sql) => {
     expect(findDestructive(sql)).toHaveLength(1);
   });
@@ -74,6 +84,8 @@ describe("findDestructive", () => {
     'ALTER TABLE "todo"\n  DROP  CONSTRAINT "todo_key";',
     'ALTER  INDEX "a" RENAME TO "b";',
     "ALTER TABLE a ALTER COLUMN type SET NOT NULL;",
+    "ALTER TABLE a ALTER COLUMN mytype SET NOT NULL;",
+    "ALTER TABLE a ALTER COLUMN b DROP DEFAULT, ADD COLUMN c text;",
     'ALTER TABLE a ADD COLUMN b text\n--> statement-breakpoint\nDROP INDEX "i"',
     "DO $$ BEGIN\n-- allow-destructive: unused\nDROP TABLE a; END $$;",
     'DROP INDEX "todo_idx";',
@@ -99,6 +111,7 @@ describe("findDestructive", () => {
   it.each([
     "-- allow-destructive:\nDROP TABLE a;",
     "SELECT 1; -- allow-destructive: this is about the line before\nDROP TABLE a;",
+    "SELECT 1;--> statement-breakpoint -- allow-destructive: so is this\nDROP TABLE a;",
     "SELECT '\n-- allow-destructive: only a text\n';DROP TABLE a;",
   ])("doesn't accept %j", (sql) => {
     expect(findDestructive(sql)).toHaveLength(1);

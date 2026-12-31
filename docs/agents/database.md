@@ -24,7 +24,7 @@ for it, so write them as always. What differs:
 
 - **A migration must work with the release before it.** It runs before the new release goes live, and
   a rollback doesn't undo it. Add first, and remove in a later release. `pnpm check` refuses drops,
-  renames and column type changes, see below.
+  renames, column type changes and `TRUNCATE`, see below.
 - **Statements run one by one**, so a migration that fails stays half done. Running it again goes
   on where it stopped.
 - **Each index or foreign key adds 1 to 32 seconds** to the deploy.
@@ -35,7 +35,8 @@ for it, so write them as always. What differs:
 ## Dropping, renaming or changing a type
 
 `pnpm check` fails on a migration that drops or renames a table or column, or changes a column's
-type, because the version still running would break. To rename or change a type, add the new column,
+type, because the version still running would break. It also fails on `TRUNCATE`, because a rollback
+doesn't bring the data back. To rename or change a type, add the new column,
 copy the data, and drop the old one in a later release.
 
 Once no running release uses the old one, allow the statement with a comment on the line above it:

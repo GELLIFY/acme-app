@@ -5,9 +5,18 @@
 
 # What decides whether a change passes
 /.github/                     @matteobadini @IvanCompagnoni
-/.oxfmtrc.json                @matteobadini @IvanCompagnoni
-/.oxlintrc.json               @matteobadini @IvanCompagnoni
-/bunfig.toml                  @matteobadini @IvanCompagnoni
+/.npmrc                       @matteobadini @IvanCompagnoni
+/.pnpmfile.*                  @matteobadini @IvanCompagnoni
+.editorconfig                 @matteobadini @IvanCompagnoni
+.eslintignore                 @matteobadini @IvanCompagnoni
+.gitignore                    @matteobadini @IvanCompagnoni
+.oxfmtrc.json*                @matteobadini @IvanCompagnoni
+.oxlintrc.json*               @matteobadini @IvanCompagnoni
+.prettierignore               @matteobadini @IvanCompagnoni
+oxfmt.config.*                @matteobadini @IvanCompagnoni
+oxlint.config.*               @matteobadini @IvanCompagnoni
+bunfig.toml                   @matteobadini @IvanCompagnoni
+/vite*.config.*               @matteobadini @IvanCompagnoni
 /package.json                 @matteobadini @IvanCompagnoni
 /pnpm-workspace.yaml          @matteobadini @IvanCompagnoni
 /renovate.json                @matteobadini @IvanCompagnoni
@@ -15,7 +24,8 @@
 /scripts/aws/                 @matteobadini @IvanCompagnoni
 /scripts/check.sh             @matteobadini @IvanCompagnoni
 /scripts/checks/              @matteobadini @IvanCompagnoni
-/tsconfig.json                @matteobadini @IvanCompagnoni
+/scripts/vite/                @matteobadini @IvanCompagnoni
+tsconfig.json                 @matteobadini @IvanCompagnoni
 /src/tests/                   @matteobadini @IvanCompagnoni
 
 # What coding agents are told and allowed to do
@@ -35,5 +45,4 @@
 /src/server/pages.ts          @matteobadini @IvanCompagnoni
 /src/shared/permissions.ts    @matteobadini @IvanCompagnoni
 /infra/                       @matteobadini @IvanCompagnoni
-/scripts/vite/import-boundaries.ts  @matteobadini @IvanCompagnoni
 /src/server/db/               @matteobadini @IvanCompagnoni

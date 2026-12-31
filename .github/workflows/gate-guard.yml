@@ -34,12 +34,22 @@ jobs:
               /^scripts\/check\.sh$/,
               /^scripts\/checks\//,
               /^src\/tests\//,
+              // The build refuses server code in the browser
+              /^scripts\/vite\//,
+              /^vite[^/]*\.config\.[cm]?[jt]s$/,
+              // What pnpm does before the checks run
+              /^(pnpm-workspace\.yaml|\.npmrc|\.pnpmfile\.[^/]+)$/,
               // In any folder, because a nested one changes the rules for that folder
-              /(^|\/)(\.oxlintrc\.json|\.oxfmtrc\.json|tsconfig\.json|bunfig\.toml)$/,
+              /(^|\/)(tsconfig\.json|bunfig\.toml)$/,
+              // Every name Oxlint and Oxfmt look for
+              /(^|\/)\.(oxlintrc|oxfmtrc)\.jsonc?$/,
+              /(^|\/)(oxlint|oxfmt)\.config\.[cm]?[jt]s$/,
+              /(^|\/)\.(gitignore|eslintignore|prettierignore|editorconfig)$/,
               /(^|\/)(AGENTS|CLAUDE)\.md$/,
             ];
             // Can go with either side. A skill has files in .claude and in .agents
             const either = [
+              /\.test\.tsx?$/,
               /^docs\//,
               /^[^/]+\.md$/,
               /^\.agents\//,
