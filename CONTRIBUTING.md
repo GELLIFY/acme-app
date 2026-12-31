@@ -7,8 +7,10 @@
    in CI does this for you.
 4. Open a pull request with a [Conventional Commits](https://www.conventionalcommits.org)
    title, such as `fix(auth): refuse expired API keys`. Say what changes and how you tried it.
+5. When its checks are green, run `pnpm land <number>`. It puts the pull request in GitHub's merge
+   queue, which runs the checks again on top of the latest `main` and then merges it.
 
-It needs green checks and an approval from a [code owner](.github/CODEOWNERS). If an AI agent
-wrote the code, you are still its author: read it all before asking for a review.
+Nobody has to approve it: the [required checks](docs/agents/landing.md) decide. If an AI agent
+wrote the code, you are still its author: read it all before landing it.
 
 Report security problems as described in [`SECURITY.md`](SECURITY.md), not in an issue.
