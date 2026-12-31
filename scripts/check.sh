@@ -37,8 +37,8 @@ logs=$(mktemp -d)
 trap 'rm -rf "$logs"' EXIT
 
 # Before the install and whatever the checks asked for, because CI runs them in separate jobs
-if ! bun scripts/checks/tool-versions.ts; then
-  echo "FAILED: tool versions"
+if ! bun scripts/checks/package-versions.ts; then
+  echo "FAILED: package versions"
   exit 1
 fi
 
@@ -50,21 +50,27 @@ if ! pnpm install --frozen-lockfile --ignore-scripts --ignore-pnpmfile >"$logs/i
 fi
 
 # Straight to the tools, not through package.json scripts: a change to the product may edit
-# package.json, and must not decide what a check does
-bin=node_modules/.bin
+# package.json, and must not decide what a check does. Not through node_modules/.bin either: any
+# package can put a command with the same name there
+oxlint=node_modules/oxlint/bin/oxlint
+oxfmt=node_modules/oxfmt/bin/oxfmt
+tsc=node_modules/typescript/bin/tsc
+vite=node_modules/vite/bin/vite.js
+# Oxlint looks for this one in .bin too, unless it is told where it is
+export OXLINT_TSGOLINT_PATH="$PWD/node_modules/oxlint-tsgolint/bin/tsgolint.js"
 check() {
   case "$1" in
-    lint) "$bin/oxlint" && "$bin/oxfmt" --check ;;
+    lint) node "$oxlint" && node "$oxfmt" --check ;;
     migrations) bun scripts/checks/migrations.ts ;;
-    typecheck) "$bin/tsc" --noEmit --project tsconfig.json ;;
+    typecheck) node "$tsc" --noEmit --project tsconfig.json ;;
     test)
       # The exit code alone isn't enough: see test-summary.ts
       bun test 2>&1 | tee "$logs/test-output" &&
         bun scripts/checks/test-summary.ts "$logs/test-output"
       ;;
     build)
-      "$bin/vite" build --config vite.config.ts &&
-        "$bin/vite" build --config vite.config.ts --ssr
+      node "$vite" build --config vite.config.ts &&
+        node "$vite" build --config vite.config.ts --ssr
       ;;
   esac
 }

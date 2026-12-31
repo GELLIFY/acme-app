@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const folder = mkdtempSync(join(tmpdir(), "tool-versions-"));
+const folder = mkdtempSync(join(tmpdir(), "package-versions-"));
 afterAll(() => rmSync(folder, { recursive: true }));
 
 /** Runs the check on the app's package.json with these changes to it. */
@@ -17,13 +17,13 @@ function check(changes: Record<string, Record<string, string | undefined>>) {
 
   const { exitCode, stderr } = Bun.spawnSync([
     process.execPath,
-    "scripts/checks/tool-versions.ts",
+    "scripts/checks/package-versions.ts",
     file,
   ]);
   return { exitCode, message: stderr.toString() };
 }
 
-describe("tool versions check", () => {
+describe("package versions check", () => {
   it("passes the app's own package.json", () => {
     expect(check({})).toEqual({ exitCode: 0, message: "" });
   });
@@ -54,6 +54,8 @@ describe("tool versions check", () => {
     "typescript",
     "vite",
     "@vitejs/plugin-react",
+    "@testing-library/jest-dom",
+    "a-new-package",
   ])("also covers %s", (tool) => {
     const { exitCode, message } = check({
       devDependencies: { [tool]: "link:tools/fake" },
@@ -78,7 +80,10 @@ describe("tool versions check", () => {
     expect(message).toContain("oxlint is missing");
   });
 
-  it("allows other packages from anywhere", () => {
-    expect(check({ dependencies: { ours: "link:../ours" } }).exitCode).toBe(0);
-  });
+  it.each(["1.0.0-beta.2", "^1.2.3", "~1.2.3"])(
+    "allows a package that isn't a tool to be %s",
+    (version) => {
+      expect(check({ dependencies: { a: version } }).exitCode).toBe(0);
+    },
+  );
 });
