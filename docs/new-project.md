@@ -12,8 +12,8 @@ pnpm install
 pnpm init:project "My Product" @GELLIFY/my-team "What it does and who uses it."
 ```
 
-The code owner must have write access to the repo. Use a GitHub team with at least two people,
-because nobody can approve their own pull request. The script changes the name, then removes
+The code owner must have write access to the repo. GitHub asks them for a review, but doesn't wait
+for it. The script changes the name, then removes
 itself. Look at the diff, commit and push it.
 
 It leaves two things to you: emails need a sender address verified in Resend, and database
@@ -75,8 +75,9 @@ these ready first:
 1. **The `preview` label** from step 2.
 2. **On a public repo, the Actions policy for `Gate guard`.** GitHub blocks `pull_request_target`
    in public repos by default, and `gate-guard.yml` needs it. In **Settings → Actions → Policies**,
-   allow that event for `.github/workflows/gate-guard.yml` only. Why it is blocked, and what makes
-   it safe: [Securely using pull_request_target](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target).
+   add a policy for `.github/workflows/gate-guard.yml` only, with the events `pull_request_target`
+   and `merge_group`. It lists everything that is allowed, so without `merge_group` the check
+   doesn't answer in the queue. Why GitHub blocks the first one, and what makes it safe: [Securely using pull_request_target](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target).
 3. **`deploy-preview.yml`.** A workflow that is off never reports, and a required check that never
    reports blocks every pull request. Without AWS, choose one:
    - Turn it on again with `gh workflow enable deploy-preview.yml`. Pull requests that need no
