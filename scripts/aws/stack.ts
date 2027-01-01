@@ -27,7 +27,11 @@ export async function confirm(question: string, wanted = "yes") {
     input: process.stdin,
     output: process.stdout,
   });
-  const answer = await prompt.question(`${question} Type ${wanted}: `);
+  const answer = await Promise.race([
+    prompt.question(`${question} Type ${wanted}: `),
+    // Without a terminal nobody can answer, and the question would wait forever
+    new Promise<string>((resolve) => prompt.once("close", () => resolve(""))),
+  ]);
   prompt.close();
   return answer.trim() === wanted;
 }
