@@ -170,6 +170,102 @@ Parameter Store, for each stage on its own. Until then OpenTelemetry is off.
 - Visitors don't wait for it. Lambda streams the response, and the app sends the rest after its end,
   for at most a second. Until then that instance takes no other request.
 
+## Stages from the container image
+
+A stage is the app from its [container image](build.md#the-container-image) on Lambda, with its own
+Aurora PostgreSQL database. Stages will replace the production and the previews above. Today they
+stand next to them: no workflow uses them, and a person runs the commands from a laptop with AWS
+access and Docker.
+
+```sh
+pnpm aws push                         # build the image, put it in the registry, print its digest
+pnpm aws up staging                   # create the stage, or change it. Shows the changes and asks
+pnpm aws release staging sha256:…     # the migrations of that image, then the image
+pnpm aws promote staging production   # run there the image that staging runs
+pnpm aws back production              # the image from before
+pnpm aws stages                       # what each one runs, and what it can go back to
+pnpm aws down try-1                   # delete a stage and all its data
+```
+
+`push` builds the folder as it is, for arm64. A digest names one image forever, so what you promote is
+exactly what you tried. An image that didn't change keeps its digest. `push` and `up` ask only when
+something would change, and `--yes` answers for you.
+
+### What is where
+
+Everything is named `acme-app-stage-<stage>` and has the tags `project` and `stage`.
+
+| Part                                                                | Made by                             |
+| ------------------------------------------------------------------- | ----------------------------------- |
+| Function, address, role, logs (30 days) and database                | `up`, from `infra/stage.yaml`       |
+| Database user `app` and its database `main`                         | `up`, because AWS can't create them |
+| Secret `BETTER_AUTH_SECRET`, in Parameter Store                     | `up`, if it is missing              |
+| The function's variables and versions, and where its address points | `release`, `promote` and `back`     |
+| The registry `acme-app-images`, one for all the stages              | `push`, from `infra/registry.yaml`  |
+
+- **Settings** are in Parameter Store, as `/acme-app-stage-<stage>/<NAME>`. Add them as
+  [above](#settings-and-secrets). The next release uses them, also one of the same image. `APP_ENV`,
+  `RELEASE`, `BETTER_AUTH_URL` and the database come from the release.
+- **The database has no password and no VPC.** Its address is public, and it lets in only AWS
+  identities with `rds-db:connect`. The function's role has it for the user `app` only. An
+  administrator of the account always gets in.
+- **The function keeps the history.** Each release is a version, and the description of the alias
+  `live` lists the ones before it, up to ten.
+
+### What a release does
+
+1. Gets the image and runs its migrations from your machine, with a token for that database that lasts
+   15 minutes. If they fail, the function doesn't change. As always, a migration must work with the
+   version still running: see `docs/agents/database.md`.
+2. Makes a version of the function with the image and today's settings, and asks that version for
+   `/api/health`. Visitors still get the old one. If it isn't healthy within two minutes, the command
+   fails and they never notice.
+3. Points the address at it and asks again there, for 30 seconds. If it isn't healthy, the version from
+   before comes back and the command fails.
+
+`back` skips the migrations: the database stays as it is. It always leads to another image, and
+running it twice goes back twice. To go forward again, release the digest.
+
+Don't run two releases on one stage at once: the second could migrate at the same time.
+
+### Cost and the pause
+
+Without requests the database pauses. Then a stage costs only its storage, $0.119 per GB and month.
+Awake, the database costs $0.14 per capacity unit and hour, between 0.5 and 2 units.
+The registry costs $0.10 per GB and month. Prices of January 2027 in Frankfurt.
+
+PAUSE_TEXT
+
+### Taking everything down
+
+`pnpm aws down <stage>` deletes the database with its backups, the function, the logs and the
+settings. It asks for the name of the stage. `staging` and `production` are protected: AWS refuses to
+delete their database, and `down` refuses too unless you add `--even-staging` or `--even-production`.
+
+The images stay, because other stages may use them. Nothing in the registry expires, so delete old
+ones yourself, but never one that `pnpm aws stages` lists. Once no stage is left, delete the registry:
+
+```sh
+aws ecr delete-repository --region eu-central-1 --repository-name acme-app-images --force
+aws cloudformation delete-stack --region eu-central-1 --stack-name acme-app-images
+```
+
+### What is missing
+
+- **Nothing stands in front of the address.** It is public, has no CloudFront and no origin secret, so
+  anyone can call the function directly. Use only test data until that changes.
+- **A caller can choose the address the app sees**, with an `x-forwarded-for` header, so the limit on sign-in
+  attempts doesn't hold.
+- **Telemetry can get lost.** Lambda stops the app as soon as a response ends, and the image sends its
+  logs, traces and metrics later. The log lines in CloudWatch are not affected.
+- No workflow and no role for GitHub.
+- The database keeps backups for one day, the default, and there is no alarm.
+
+### Trying a change to the stages
+
+`STAGE_REGISTRY=<name>` uses another registry, and `STAGE_TAGS=key=value` adds tags to everything, so you
+can find what a trial made. Set both for every command, `down` included.
+
 ## Changing the AWS setup
 
 `infra/template.yaml` holds what exists once: storage, production and the roles for GitHub. No
