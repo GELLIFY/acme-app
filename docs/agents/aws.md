@@ -6,6 +6,7 @@ database. Every environment has its own four, in Frankfurt. Why: `docs/adr/0003-
 | Event            | Workflow                  | What happens                                            |
 | ---------------- | ------------------------- | ------------------------------------------------------- |
 | Push or label    | `deploy-preview.yml`      | Updates the PR's environment, if the PR needs a preview |
+| Merge to `main`  | `deploy-staging.yml`      | Releases to the stage `staging`, if the project has it  |
 | Started by hand  | `deploy-production.yml`   | Checks, then goes live. Goes back by itself if it fails |
 | Started by hand  | `rollback-production.yml` | Puts an earlier release back                            |
 | PR closed, daily | `preview-pool.yml`        | Deletes old environments and keeps one ready            |
@@ -32,7 +33,7 @@ in a PR can read everything previews have. Use only test data and test keys ther
 
 ## Release
 
-A merge to `main` releases nothing. To release, run **Deploy production** in GitHub on `main`, or:
+A merge to `main` doesn't release production. To release, run **Deploy production** in GitHub on `main`, or:
 
 ```sh
 gh workflow run deploy-production.yml --ref main
@@ -174,8 +175,8 @@ Parameter Store, for each stage on its own. Until then OpenTelemetry is off.
 
 A stage is the app from its [container image](build.md#the-container-image) on Lambda, with its own
 Aurora PostgreSQL database. Stages will replace the production and the previews above. Today they
-stand next to them: no workflow uses them, and a person runs the commands from a laptop with AWS
-access and Docker.
+stand next to them. A workflow releases to [`staging`](#a-release-at-every-merge), and for the rest a
+person runs the commands from a laptop with AWS access and Docker.
 
 ```sh
 pnpm aws push                         # build the image, put it in the registry, print its digest
@@ -281,6 +282,31 @@ environments are in use already. If GitHub refuses the rule, see
 `down` doesn't touch GitHub. After it, delete the environment too:
 `gh api -X DELETE 'repos/{owner}/{repo}/environments/staging'`.
 
+### A release at every merge
+
+`deploy-staging.yml` runs at every push to `main`, and by hand on `main`. One job builds the image
+without AWS rights, and another puts it in the registry and releases it. The digest and the address are
+in the run's summary: give that digest to `pnpm aws release` to run the same image on another stage.
+
+- **Until `staging` exists, the run is green and skips both jobs.** One line says what to run. The
+  workflow looks only at the GitHub environment, so create that last.
+- **Runs wait for each other.** After several merges only the newest waiting run stays, and the others
+  show as cancelled. Each run takes `main` as it is when it starts, so staging ends on the last merge.
+  That is also true when you run an old one again, so its summary says which commit it built.
+- **If the migrations or the new version fail, the run is red** and visitors keep the image from before.
+
+To create `staging` in a new project, in this order:
+
+```sh
+pnpm aws push                    # the registry and a first image
+pnpm aws up staging              # the stage
+pnpm aws up staging --github     # its role for GitHub
+pnpm aws github staging          # the environment, only for main. Shows the rule it read back
+gh workflow run deploy-staging.yml --ref main
+```
+
+Run the last one only when you don't merge something right after: the next merge releases too.
+
 ### Cost and the pause
 
 Without requests the database pauses. Then a stage costs only its storage, $0.119 per GB and month.
@@ -322,7 +348,8 @@ aws cloudformation delete-stack --region eu-central-1 --stack-name acme-app-imag
   whoever can read functions in the account. Production does the same today.
 - **The token for the migrations is visible in `docker inspect`** on your machine while they run. It
   opens only that database, and for 15 minutes.
-- No workflow uses the role for GitHub yet.
+- No workflow promotes an image from `staging` to another stage. A person does it with
+  `pnpm aws promote`.
 - The database keeps backups for one day, the default, and there is no alarm.
 
 ### Trying a change to the stages

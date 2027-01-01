@@ -107,6 +107,9 @@ gh workflow enable preview-pool.yml
 gh workflow run deploy-production.yml --ref main
 ```
 
+To release every merge to a `staging` of its own, see "A release at every merge" in
+`docs/agents/aws.md`. Until then `Deploy staging` is green and does nothing.
+
 When `Preview pool` is green, create the label that asks for a preview, because a new repo doesn't
 have it, and turn previews on:
 

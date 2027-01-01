@@ -136,7 +136,8 @@ The pull request stays open. If it is already in the queue, see
 - **Decisions.** It always stops before a release to production, a change to a repository setting,
   ruleset or Actions policy, and anything on a cloud account.
 
-Landing releases nothing. Production is released by hand, see `docs/agents/aws.md`.
+Landing releases to `staging`, if the project has it. Production is released by hand, see
+`docs/agents/aws.md`.
 
 ## Where to look
 
