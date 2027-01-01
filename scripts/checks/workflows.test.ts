@@ -65,7 +65,7 @@ describe("dependency review", () => {
       github: { request: async () => answer() },
       context: {
         repo: { owner: "acme", repo: "app" },
-        payload: { pull_request: { base: { sha: "a" }, head: { sha: "b" } } },
+        payload: { pull_request: { base: { sha: "a" } } },
       },
       core: {
         setOutput: (name: string, value: string) => {

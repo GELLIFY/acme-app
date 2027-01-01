@@ -94,7 +94,9 @@ auto-merge. GitHub also doesn't ask code owners for a review there, and accepts 
    agent never merges: it says that the pull request is ready.
 2. GitHub doesn't wait for the checks, so look at them first. Each one must be green or skipped.
    `Preview needed` and `Deploy preview` are not in the list while `deploy-preview.yml` is off.
-3. The checks may have run before other changes landed. `CI` runs on `main` after the merge: if it
+3. Renovate is the exception. It can merge by itself the updates with `automerge` in `renovate.json`,
+   also where `Dependency review` is skipped. If you don't want that, set it to `false`.
+4. The checks may have run before other changes landed. `CI` runs on `main` after the merge: if it
    fails, fix or revert that before you merge anything else. When several merges come close together,
    GitHub may cancel the runs in between, and the last one tests them all.
 

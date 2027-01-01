@@ -17,7 +17,8 @@ concurrency:
 
 jobs:
   # In a private repository the review needs GitHub Code Security. No setting that a workflow can
-  # read says whether it is there, so ask for the same list of changes as the review. Public
+  # read says whether it is there, so ask for a list of changes like the review does, but of main with
+  # itself: then the answer is about the repository, and not about this pull request. Public
   # repositories always have it. Its test is scripts/checks/workflows.test.ts
   review_available:
     if: ${{ github.event_name == 'pull_request' && github.event.repository.private }}
@@ -32,11 +33,11 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
-            const { base, head } = context.payload.pull_request;
+            const { sha } = context.payload.pull_request.base;
             try {
               await github.request("GET /repos/{owner}/{repo}/dependency-graph/compare/{basehead}", {
                 ...context.repo,
-                basehead: `${base.sha}...${head.sha}`,
+                basehead: `${sha}...${sha}`,
               });
             } catch (error) {
               // Only GitHub's answer for a repository without Code Security. A missing permission
@@ -47,7 +48,7 @@ jobs:
               }
               core.setOutput("available", "false");
               core.notice(
-                "Dependency review is skipped: a private repository needs GitHub Code Security for it. Nobody checked the new packages of this pull request for known vulnerabilities.",
+                "Dependency review is skipped: GitHub doesn't offer it here. A private repository needs the dependency graph and GitHub Code Security. Nobody checked the new packages of this pull request for known vulnerabilities.",
               );
             }
 
