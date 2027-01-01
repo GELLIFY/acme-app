@@ -6,8 +6,13 @@
 # nothing reaches GitHub. Its test is scripts/checks/issue-ready.test.ts
 set -euo pipefail
 
-[[ $# -eq 2 && -s "$1" && -s "$2" ]] || {
+[[ $# -eq 2 && -f "$1" && -s "$1" && -f "$2" && -s "$2" ]] || {
   echo "Usage: draft-ready.sh <title file> <body file>, neither of them empty" >&2
+  exit 1
+}
+title=$(<"$1")
+[[ "$title" =~ [^[:space:]] && "$title" != *$'\n'* ]] || {
+  echo "Would be refused: the title has to be one line with text in it" >&2
   exit 1
 }
 command -v jq >/dev/null || {

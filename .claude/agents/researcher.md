@@ -75,33 +75,30 @@ For the helper that runs one, in a worktree of its own.
 
 1. `git rev-parse --git-dir` must print a path with `/worktrees/` in it. If not, you are in someone's
    own checkout: stop and report it.
-2. Run `git fetch origin main && git switch --detach origin/main`, then `pnpm install`. Commit nothing.
-3. If you need a database, create it in a container of its own on a free port, and write host and port
-   in the command. Never take the address from a variable or a file that was already there:
+2. Run `git fetch origin main && git switch --detach origin/main`. Commit nothing.
+3. Run every command that starts code of this repo or of a package through
+   `.claude/agents/experiment.sh`, the install too. It hides the variables of the shell and replaces
+   the worktree's `.env`, a copy of the real one, with `.env.example`:
 
    ```sh
-   docker run --rm -d --name <name> -e POSTGRES_PASSWORD=postgres -p 127.0.0.1:<port>:5432 postgres:17
+   .claude/agents/experiment.sh pnpm install
+   .claude/agents/experiment.sh <command>        # no database
+   .claude/agents/experiment.sh --db <command>   # with a Postgres of this worktree's own
    ```
 
-4. The worktree has a copy of the real `.env`, and the app reads it: it can name a cloud database or a
-   real mail key. So before any command that runs the app or a `db:*` script, write this file in your
-   scratch folder, and load it in the same call each time, as in `. <file> && pnpm dev`:
-
-   ```sh
-   export POSTGRES_BASE_URL=postgres://postgres:postgres@localhost:<port>
-   export DSQL_ENDPOINT= DB_AUTH= OTEL_EXPORTER_OTLP_HEADERS=
-   export OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
-   export OTEL_EXPORTER_OTLP_LOGS_ENDPOINT=http://localhost:4318/v1/logs
-   export OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://localhost:4318/v1/traces
-   export BETTER_AUTH_SECRET=fake-secret-for-experiments-only-0123456789
-   export RESEND_API_KEY=re_fake_key_for_experiments
-   ```
-
-   Then run `. <file> && bun scripts/provision-db.ts --env-only` once. Until it has written
-   `.env.local`, `db:migrate` and `db:seed` use the database of `.env`, and the seed empties it.
-5. To use the app, follow the `verify` skill from `pnpm dev` on. Skip its `docker compose` line, which
-   starts the shared database.
-6. At the end stop what you started and remove the containers you created.
+   To give a command a variable, write `env NAME=value` before it. Never one with a real key or a
+   remote address.
+4. With `--db` it starts a container of its own on this machine, and prints host, port and database
+   before the command runs. If the command would go anywhere else, it stops: report what it said. The
+   database is still empty the first time, so create it, with its tables and test data:
+   `.claude/agents/experiment.sh --db pnpm db:reset`. After that, `db:migrate`, `db:seed` and `db:push`
+   work on it.
+5. To use the app, run `.claude/agents/experiment.sh --db pnpm dev` in the background and follow the
+   `verify` skill from there. Skip its `docker compose` line, which starts the shared database, and its
+   two fake values, which `.env.example` has.
+6. What you install can still read the files of this computer. Try only packages that you would
+   propose to add, and name them in your report.
+7. At the end stop what you started, and run `.claude/agents/experiment.sh --stop`.
 
 ## Limits
 
