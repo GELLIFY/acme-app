@@ -44,11 +44,20 @@ AWS_REGION=eu-central-1
 DATABASE_URL=postgres://app@<host>:5432/main
 ```
 
-- It uses only the host, port, user and database of the URL, and `sslmode=no-verify`. A password
-  there is ignored.
+What it needs on AWS:
+
+- the database user has the role for it: `GRANT rds_iam TO app;`
+- the AWS role of the container allows `rds-db:connect` for that user
+- the container has `AWS_REGION` and the credentials of that role
+
+What it does with the URL:
+
+- It uses only the host, port, user and database, and `sslmode=no-verify`. A password there is
+  ignored. Without a host or a user it refuses to start.
 - **The connection always uses TLS and checks the certificate**, unless the URL has
-  `sslmode=no-verify`. Node doesn't know the authority that signs RDS certificates: download its
-  bundle from AWS and give the path in `NODE_EXTRA_CA_CERTS`. RDS Proxy doesn't need it.
+  `sslmode=no-verify`. Instance and cluster endpoints use Amazon's own RDS authorities, which Node
+  doesn't know: mount AWS's bundle in the container and set `NODE_EXTRA_CA_CERTS`. RDS Proxy and
+  Aurora express (internet access gateway) use public AWS certificates and need nothing.
 
 ## On AWS
 
