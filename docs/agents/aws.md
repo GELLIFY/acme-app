@@ -62,7 +62,8 @@ and applied them: it kept a branch and a pull request out of `production`, and l
 doesn't document that, so it can stop without notice. Its documentation even says that a public repo
 that becomes private on that plan keeps its rules and
 [ignores them](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
-There, rely on AWS's lock.
+There, rely on AWS's lock: before you make a connected public repo private, check that it is in force,
+as [below](#getting-awss-lock-in-an-older-project).
 
 Two things look like a lock and are not. GitHub creates an environment, without rules, when the first
 run names it. And an environment limited to "selected branches" with an empty list lets every branch
@@ -85,7 +86,7 @@ branch, because it runs the code of pull requests and whoever can push a branch 
 #### When GitHub refuses its lock
 
 `pnpm aws github` then stops before it saves the account number, and without that number no workflow
-can sign in to AWS. First read its message: you need admin rights on the repo. If the plan is the reason, AWS's lock is
+can sign in to AWS. One saved earlier still works. First read its message: you need admin rights on the repo. If the plan is the reason, AWS's lock is
 the only one. If that is enough for you, run `pnpm aws setup`, read the condition as in step 1
 [below](#getting-awss-lock-in-an-older-project), then save the number yourself:
 

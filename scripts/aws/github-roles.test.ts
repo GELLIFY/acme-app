@@ -96,8 +96,12 @@ type Call = (args: string[], input?: unknown) => string;
 /** Answers like `gh`, with environments that keep their rules. `answer` can replace an answer. */
 function fakeGitHub(prefix = "", answer?: (call: string) => string | void) {
   const changes: string[] = [];
-  const rules: Record<string, { id: number; name: string }[]> = {
-    production: [{ id: 7, name: "old" }],
+  const rules: Record<string, { id: number; name: string; type: string }[]> = {
+    // A tag called main is not the branch
+    production: [
+      { id: 6, name: "main", type: "tag" },
+      { id: 7, name: "old", type: "branch" },
+    ],
   };
   const limited = new Set<string>();
   const run: Call = (args, input) => {
@@ -131,7 +135,7 @@ function fakeGitHub(prefix = "", answer?: (call: string) => string | void) {
     changes.push(call);
     if (call.startsWith("api -X PUT")) limited.add(name);
     if (call.startsWith("api -X POST")) {
-      list.push({ id: 8, name: (input as { name: string }).name });
+      list.push({ id: 8, ...(input as { name: string; type: string }) });
     }
     if (call.startsWith("api -X DELETE")) {
       rules[name] = list.filter(({ id }) => id !== Number(policy));
@@ -152,14 +156,17 @@ describe("connectGitHub", () => {
     const names = Object.fromEntries(
       Object.entries(rules).map(([key, kept]) => [
         key,
-        kept.map((r) => r.name),
+        kept.map((r) => `${r.type} ${r.name}`),
       ]),
     );
     expect(names).toEqual({
-      preview: ["refs/pull/*/merge"],
-      "preview-pool": ["main"],
-      production: ["main"],
+      preview: ["branch refs/pull/*/merge"],
+      "preview-pool": ["branch main"],
+      production: ["branch main"],
     });
+    // Never an empty list on the way, which would let every branch in
+    const onProduction = changes.filter((call) => call.includes(list));
+    expect(onProduction[0]).toContain("-X POST");
     expect(changes).toContain(`api -X DELETE repos/acme/app/${list}/7`);
     expect(changes.at(-1)).toBe(secret);
   });
@@ -193,13 +200,16 @@ describe("connectGitHub", () => {
     ],
     [
       "accepts the rule and keeps none",
-      (call) => (call.startsWith("api -X POST") ? "" : undefined),
+      (call) =>
+        call.endsWith("preview/deployment-branch-policies")
+          ? '{"branch_policies":[]}'
+          : undefined,
       "It has: none",
     ],
     [
       "keeps another rule too",
       (call) => (call.startsWith("api -X DELETE") ? "" : undefined),
-      "It has: old, main",
+      "It has: tag main, branch old, branch main",
     ],
     [
       "keeps the rule but not the limit",
@@ -207,7 +217,7 @@ describe("connectGitHub", () => {
         call.endsWith("environments/production")
           ? '{"deployment_branch_policy":null}'
           : undefined,
-      "GitHub didn't keep the rule",
+      "GitHub didn't keep only this rule",
     ],
   ])("stops when GitHub %s", async (_, answer, reason) => {
     const { run, changes } = fakeGitHub("", answer);

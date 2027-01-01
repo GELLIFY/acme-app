@@ -219,9 +219,12 @@ function limitEnvironment(path: string, branch: string, run: typeof gh) {
   const read = () =>
     (
       JSON.parse(run(["api", policies])) as {
-        branch_policies: { id: number; name: string }[];
+        branch_policies: { id: number; name: string; type: string }[];
       }
     ).branch_policies;
+  // A tag can have the same name
+  const isWanted = (rule: { name: string; type: string }) =>
+    rule.name === branch && rule.type === "branch";
 
   run(["api", "-X", "PUT", path, "--input", "-"], {
     deployment_branch_policy: {
@@ -230,21 +233,30 @@ function limitEnvironment(path: string, branch: string, run: typeof gh) {
     },
   });
   const existing = read();
-  for (const policy of existing.filter((p) => p.name !== branch)) {
+  // The new rule first: with an empty list GitHub lets every branch in
+  if (!existing.some(isWanted)) {
+    run(["api", "-X", "POST", policies, "--input", "-"], {
+      name: branch,
+      type: "branch",
+    });
+  }
+  for (const policy of existing.filter((rule) => !isWanted(rule))) {
     run(["api", "-X", "DELETE", `${policies}/${policy.id}`]);
   }
-  if (!existing.some((policy) => policy.name === branch)) {
-    run(["api", "-X", "POST", policies, "--input", "-"], { name: branch });
-  }
 
-  // With an empty list GitHub lets every branch in, so a request without an error isn't enough
+  // A request without an error doesn't prove that GitHub kept the rule
   const { deployment_branch_policy: kept } = JSON.parse(run(["api", path])) as {
     deployment_branch_policy: { custom_branch_policies: boolean } | null;
   };
-  const names = read().map((policy) => policy.name);
-  if (!kept?.custom_branch_policies || names.join() !== branch) {
+  const rules = read();
+  if (
+    !kept?.custom_branch_policies ||
+    rules.length !== 1 ||
+    !rules.every(isWanted)
+  ) {
+    const list = rules.map(({ type, name }) => `${type} ${name}`).join(", ");
     throw new Error(
-      `GitHub didn't keep the rule. It has: ${names.join(", ") || "none"}`,
+      `GitHub didn't keep only this rule. It has: ${list || "none"}`,
     );
   }
 }
@@ -260,7 +272,8 @@ export async function connectGitHub(account: string, run = gh) {
         `GitHub doesn't limit the environment ${name} to ${branch}.
 ${error instanceof Error ? error.message : String(error)}
 Now only the condition on \`ref\` in the AWS roles keeps other branches out of production.
-This command didn't save AWS_ACCOUNT_ID. What to do: "When GitHub refuses its lock" in docs/agents/aws.md.`,
+Check that your roles have it. This run saved no AWS_ACCOUNT_ID, but an earlier one still works.
+What to do: "When GitHub refuses its lock" in docs/agents/aws.md.`,
         { cause: error },
       );
     }

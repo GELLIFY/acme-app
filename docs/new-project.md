@@ -56,7 +56,10 @@ Then open a small pull request, for example one that changes only a file in `doc
 be green or skipped. In a private repo without Code Security, `Dependency review` is skipped.
 
 If Renovate is installed in your organization, it opens issue 1, "Dependency Dashboard", so your first
-pull request may be number 2. Leave the issue open: Renovate lists its updates there.
+pull request may be number 2. Leave the issue open: Renovate lists its updates there. It can also merge
+by itself the updates with `automerge` in `renovate.json`, once the checks pass. Without
+`Dependency review` nobody looks for known vulnerabilities in those first: if you don't want that, set
+`automerge` to `false` there.
 
 Every Monday `Audit`, in the workflow `Security`, fails if a package has a known serious
 vulnerability, also one that came with the template. It blocks no pull request. Update the package.
