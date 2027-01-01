@@ -7,9 +7,9 @@ pnpm land <number>                  # put the pull request in the queue
 pnpm land <number> --head <sha>     # only if this full commit is still its last one
 ```
 
-Use `--head` with the commit you reviewed. `pnpm land` refuses a draft, a conflict, and a required
-check that failed, is still running or never started. It never merges by itself: if the queue is
-off, it says so and stops.
+Use `--head` with the commit you reviewed. `pnpm land` refuses a draft, a conflict, a fork, a base
+other than `main`, and a required check that failed, is still running or never started. It never
+merges by itself: if the queue is off, it says so and stops.
 
 The queue puts the change on top of `main` and of the changes ahead of it, runs the checks again,
 and squashes it into `main` when they pass. Your branch doesn't have to be up to date. It tests up to
