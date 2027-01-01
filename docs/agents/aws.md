@@ -275,8 +275,8 @@ It can't change a stack or a permission, or touch another stage, production or t
 **The second one limits the GitHub environment `staging` to `main`**, reads the rule back, and stops if
 it is missing. It changes no other environment. Then it saves the account number as a secret of that
 environment. It refuses a stage called `production`, `preview` or `preview-pool`, because those
-environments are in use already. Without the rule
-GitHub can't release to the stage: use `pnpm aws release` from a laptop.
+environments are in use already. Without the rule GitHub can't release to the stage: use
+`pnpm aws release` from a laptop.
 
 `down` doesn't touch GitHub. After it, delete the environment too:
 `gh api -X DELETE 'repos/{owner}/{repo}/environments/staging'`.

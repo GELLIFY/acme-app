@@ -43,8 +43,9 @@ const yes = flags.includes("--yes");
 const commands: Record<string, (account: string) => Promise<unknown>> = {
   setup: setUp,
   settings: applySettings,
+  // Also with an empty name, such as a variable without a value: that must not reach production
   github: async (account) =>
-    argument
+    process.argv.length > 3
       ? (await import("./aws/stage-github")).connectStage(account, argument)
       : connectGitHub(account),
   releases: listReleases,
