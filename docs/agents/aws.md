@@ -291,7 +291,8 @@ in the run's summary: give that digest to `pnpm aws release` to run the same ima
   workflow looks only at the GitHub environment, so create that last.
 - **Runs wait for each other.** After several merges only the newest waiting run stays, and the others
   show as cancelled. Each run takes `main` as it is when it starts, so staging ends on the last merge.
-  That is also true when you run an old one again, so its summary says which commit it built.
+  Its summary says which commit it built. "Re-run all jobs" on an old run also takes `main` as it is now.
+  "Re-run failed jobs" keeps the old image, so it stops if `main` has moved.
 - **If the migrations or the new version fail, the run is red** and visitors keep the image from before.
 
 To create `staging` in a new project, in this order:

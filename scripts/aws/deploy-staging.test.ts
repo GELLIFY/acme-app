@@ -10,6 +10,7 @@ type Job = {
   permissions?: Record<string, string>;
   steps: {
     id?: string;
+    if?: string;
     uses?: string;
     run?: string;
     with?: Record<string, string>;
@@ -34,13 +35,18 @@ describe("whether staging exists", () => {
 
   /** What the job says when GitHub answers like this about the environment. */
   async function look(getEnvironment: () => Promise<unknown>) {
-    const said = { ready: "", notices: [] as string[] };
+    const said = {
+      ready: "",
+      notices: [] as string[],
+      warnings: [] as string[],
+    };
     await script({
       github: { rest: { repos: { getEnvironment } } },
       context: { repo: { owner: "acme", repo: "app" } },
       core: {
         setOutput: (_: string, value: string) => (said.ready = value),
         notice: (line: string) => said.notices.push(line),
+        warning: (line: string) => said.warnings.push(line),
       },
     });
     return said;
@@ -54,18 +60,28 @@ describe("whether staging exists", () => {
 
   it("releases when the environment has its list of branches", async () => {
     const answer = environment({ custom_branch_policies: true });
-    expect(await look(answer)).toEqual({ ready: "true", notices: [] });
+    expect(await look(answer)).toEqual({
+      ready: "true",
+      notices: [],
+      warnings: [],
+    });
+  });
+
+  it("says what to run when the environment is missing", async () => {
+    const said = await look(fails(404));
+    expect(said).toMatchObject({ ready: "false", warnings: [] });
+    expect(said.notices).toHaveLength(1);
+    expect(said.notices[0]).toContain("pnpm aws github staging");
   });
 
   it.each([
-    ["is missing", fails(404)],
-    ["lets every branch in", environment(null)],
-    ["has no list", environment({ custom_branch_policies: false })],
-  ])("says what to run when the environment %s", async (_, answer) => {
-    const said = await look(answer);
-    expect(said.ready).toBe("false");
-    expect(said.notices).toHaveLength(1);
-    expect(said.notices[0]).toContain("pnpm aws github staging");
+    ["has no rule", null],
+    ["has no list", { custom_branch_policies: false }],
+  ])("warns when the environment %s", async (_, policy) => {
+    const said = await look(environment(policy));
+    expect(said).toMatchObject({ ready: "false", notices: [] });
+    expect(said.warnings).toHaveLength(1);
+    expect(said.warnings[0]).toContain("is not limited to main");
   });
 
   // A release that silently doesn't happen would be worse than a failed run
@@ -120,6 +136,15 @@ describe("which image staging ends on", () => {
     expect(release.steps[0]?.with?.ref).toBe(
       "${{ needs.build.outputs.commit }}",
     );
+  });
+
+  it("checks the commit when only the release runs again", () => {
+    const check = release.steps.findIndex((s) => s.env?.BUILT);
+    expect(release.steps[check]?.if).toBe("${{ github.run_attempt > 1 }}");
+    const signIn = release.steps.findIndex((s) =>
+      s.uses?.includes("aws-sign-in"),
+    );
+    expect(check).toBeLessThan(signIn);
   });
 
   it("releases the digest that the registry gave", () => {

@@ -37,18 +37,20 @@ jobs:
           script: |
             // `pnpm aws github staging` makes it as the last step, and limits it to main
             const name = "staging";
-            const limited = await github.rest.repos
+            const environment = await github.rest.repos
               .getEnvironment({ ...context.repo, environment_name: name })
-              .then(
-                ({ data }) =>
-                  data.deployment_branch_policy?.custom_branch_policies === true,
-                (error) => {
-                  if (error.status !== 404) throw error;
-                  return false;
-                },
+              .catch((error) => {
+                if (error.status !== 404) throw error;
+              });
+            const policy = environment?.data.deployment_branch_policy;
+            const ready = policy?.custom_branch_policies === true;
+            core.setOutput("ready", String(ready));
+            if (ready) return;
+            if (environment) {
+              core.warning(
+                `Nothing was released, because the environment ${name} is not limited to main. Run: pnpm aws github ${name}. See docs/agents/aws.md`,
               );
-            core.setOutput("ready", String(limited));
-            if (!limited) {
+            } else {
               core.notice(
                 `Nothing was released, because this project has no ${name} yet. To create it, run: pnpm aws push, pnpm aws up ${name} --github, pnpm aws github ${name}. See docs/agents/aws.md`,
               );
@@ -113,6 +115,19 @@ jobs:
         with:
           ref: ${{ needs.build.outputs.commit }}
           persist-credentials: false
+
+      # "Re-run failed jobs" keeps the image of the first attempt, and a later merge may be out already
+      - name: Refuse an image that is no longer main's
+        if: ${{ github.run_attempt > 1 }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILT: ${{ needs.build.outputs.commit }}
+        run: |
+          now=$(gh api "repos/$GITHUB_REPOSITORY/commits/heads/$GITHUB_REF_NAME" --jq .sha)
+          if [ "$now" != "$BUILT" ]; then
+            echo "::error::This image is from $BUILT, and $GITHUB_REF_NAME is at $now. The run of the last merge releases that one. To release it from here, use Re-run all jobs."
+            exit 1
+          fi
 
       - name: Install dependencies & tooling
         uses: ./.github/workflows/setup
