@@ -43,15 +43,16 @@ export async function sendBeforeEnd(
   send: () => Promise<void>,
   { withoutBody = false } = {},
 ): Promise<Response> {
-  if (withoutBody || !response.body) {
+  const length = Number(
+    response.headers.get("content-length") ?? Number.POSITIVE_INFINITY,
+  );
+  // Here the headers are all there is
+  if (withoutBody || !response.body || length === 0) {
     await send();
     return response;
   }
 
   const reader = response.body.getReader();
-  const length = Number(
-    response.headers.get("content-length") ?? Number.POSITIVE_INFINITY,
-  );
   let passed = 0;
   let sent: Promise<void> | undefined;
   const once = () => (sent ??= send());

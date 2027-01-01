@@ -87,6 +87,11 @@ it("holds the part that completes the content-length", async () => {
 
 it.each([
   ["without a body", new Response(null, { status: 204 }), false],
+  [
+    "with an empty body",
+    new Response(new ReadableStream(), { headers: { "content-length": "0" } }),
+    false,
+  ],
   ["to HEAD", new Response("never read"), true],
 ])("holds a response %s", async (_, response, withoutBody) => {
   const { send, finish } = controlled();
