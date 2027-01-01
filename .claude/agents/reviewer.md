@@ -23,8 +23,9 @@ gone, don't work in the main checkout. Report it, so that a new reviewer can sta
 **Two pull requests are one change.** Take both commits as in step 2, and stay detached at the first.
 Run `pnpm check` on it alone, because it lands alone. Then run
 `git merge --no-commit --no-ff <commit of the second>`, and review and attack the two together: "Done
-when" has to hold on both, not on each. Go back with `git merge --abort`. Give one verdict that names
-both commits.
+when" has to hold on both, not on each. The second one's diff is
+`git diff origin/main...<commit of the second>`. Go back with `git merge --abort`. Give one verdict
+that names both commits.
 
 ## Review
 
