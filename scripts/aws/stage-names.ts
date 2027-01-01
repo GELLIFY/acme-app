@@ -1,3 +1,4 @@
+import type { Tag } from "@aws-sdk/client-cloudformation";
 import { project, region } from "./shared";
 
 // What everything of a stage is called on AWS. "-stage-" keeps a stage called "production" apart
@@ -18,6 +19,10 @@ export function stackName(stage: string) {
       `"${stage}" can't be a stage. Use at most 20 lowercase letters, numbers and single dashes, such as staging`,
     );
   }
+  // Kept for registries, so that a stage and a registry never share a name
+  if (/(^|-)images$/.test(stage)) {
+    throw new Error(`A stage can't end with "images": "${stage}"`);
+  }
   return stackPrefix + stage;
 }
 
@@ -26,23 +31,60 @@ export const isProtected = (stage: string) => protectedStages.includes(stage);
 /** Where the settings and secrets of a stage are in Parameter Store. */
 export const settingsPath = (stage: string) => `/${stackName(stage)}`;
 
-/** The registry for the images of every stage. Another one is only for trying changes to it. */
-export const registryName = (env = process.env) =>
-  env.STAGE_REGISTRY || `${project}-images`;
+/**
+ * The registry for the images of every stage, and its stack. Another one is only for trying changes
+ * to it. The ending keeps it apart from every stage and from the stack of infra/template.yaml.
+ */
+export function registryName(env = process.env, own = project) {
+  const name = env.STAGE_REGISTRY || `${own}-images`;
+  if (!/^[a-z][a-z0-9]*(-[a-z0-9]+)*-images$/.test(name) || name === own) {
+    throw new Error(
+      `STAGE_REGISTRY can't be "${name}". It has to end with -images, in lowercase letters, numbers and single dashes`,
+    );
+  }
+  return name;
+}
+
+/** The stack of a stage, or without one that of the registry. */
+export const nameOf = (stage?: string) =>
+  stage === undefined ? registryName() : stackName(stage);
 
 export const registryHost = (account: string) =>
   `${account}.dkr.ecr.${region}.amazonaws.com`;
 
-/** The tags of a stage, or without one those of what the stages share. */
+/** What says that a stack is a stage of this project, or without one its registry. */
+const ownTags = (stage?: string): Record<string, string> =>
+  stage === undefined
+    ? { project, kind: "registry" }
+    : { project, kind: "stage", stage };
+
+/**
+ * Whether these commands made a stack for this very purpose. The name alone doesn't say it: another
+ * project, or production, can have a stack with the same one.
+ */
+export const isOurs = (tags: Tag[] | undefined, stage?: string) =>
+  Object.entries(ownTags(stage)).every(([key, value]) =>
+    tags?.some((tag) => tag.Key === key && tag.Value === value),
+  );
+
+/** Stops before anything touches a stack that isn't ours. Without a stack there is nothing to check. */
+export function checkOurs(stack: { Tags?: Tag[] } | undefined, stage?: string) {
+  if (!stack || isOurs(stack.Tags, stage)) return;
+  const wanted = Object.entries(ownTags(stage)).map((pair) => pair.join("="));
+  throw new Error(
+    `AWS has a stack ${nameOf(stage)} that these commands didn't make for this: it doesn't have the tags ${wanted.join(", ")}. Nothing changed`,
+  );
+}
+
+/** The tags of a stage, or without one those of the registry. */
 export function tagsFor(stage?: string, env = process.env) {
-  const tags: Record<string, string> = { project };
-  if (stage) tags.stage = stage;
+  const tags = ownTags(stage);
   for (const pair of env.STAGE_TAGS?.split(",") ?? []) {
     const [key, value, ...rest] = pair.split("=");
     if (!key || !value || rest.length > 0) {
       throw new Error(`STAGE_TAGS must look like key=value,key=value`);
     }
-    // The commands find a stage by these two
+    // The commands know what is theirs by these
     if (key in tags) throw new Error(`STAGE_TAGS can't change "${key}"`);
     tags[key] = value;
   }
@@ -68,3 +110,7 @@ export function checkDown(stage: string, flags: string[]) {
     );
   }
 }
+
+/** Whether `down` can go on without asking. The protected ones always ask. */
+export const isSure = (stage: string, flags: string[]) =>
+  flags.includes("--yes") && !isProtected(stage);

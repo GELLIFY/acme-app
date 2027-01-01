@@ -22,6 +22,9 @@ function answers(...list: Answer[]) {
 it("is healthy only with the status and the body", () => {
   expect(isHealthy(good)).toBe(true);
   expect(isHealthy(bad)).toBe(false);
+  for (const status of [0, 201, 204, 302, 500, 503]) {
+    expect(isHealthy({ ...good, status })).toBe(false);
+  }
   // The start page, which the app sends for any other address
   expect(isHealthy({ status: 200, body: "<!doctype html>" })).toBe(false);
   expect(isHealthy({ problem: "timeout" })).toBe(false);

@@ -107,7 +107,6 @@ export async function newestImage() {
 
 async function createRegistry(yes: boolean) {
   const plan = await planStack({
-    name: registryName(),
     template: "infra/registry.yaml",
     tags: tagsFor(),
   });

@@ -18,6 +18,7 @@ import {
 } from "@aws-sdk/client-cloudformation";
 import { describeChange } from "./setup";
 import { cfn } from "./shared";
+import { checkOurs, nameOf } from "./stage-names";
 
 const waiting = { client: cfn, minDelay: 2, maxDelay: 5, maxWaitTime: 1800 };
 
@@ -36,16 +37,29 @@ export async function confirm(question: string, wanted = "yes") {
   return answer.trim() === wanted;
 }
 
-/** The stack, or undefined when there is none. */
-export async function findStack(StackName: string) {
-  try {
-    const { Stacks } = await cfn.send(new DescribeStacksCommand({ StackName }));
-    // A question that nobody answered leaves an empty one
-    return Stacks?.find((s) => s.StackStatus !== "REVIEW_IN_PROGRESS");
-  } catch (error) {
-    if (String(error).includes("does not exist")) return undefined;
-    throw error;
-  }
+/** What AWS has under a name, whoever made it. */
+async function describeStack(StackName: string) {
+  const { Stacks } = await cfn
+    .send(new DescribeStacksCommand({ StackName }))
+    .catch((error) => {
+      if (String(error).includes("does not exist")) return { Stacks: [] };
+      throw error;
+    });
+  return Stacks?.[0];
+}
+
+/** A question that nobody answered leaves a stack with nothing in it. AWS shows no tags for it. */
+const isEmpty = (stack?: Stack) => stack?.StackStatus === "REVIEW_IN_PROGRESS";
+
+/**
+ * The stack of a stage, or without one that of the registry. Undefined when there is none. Every
+ * command finds its stack here, so none of them gets one that something else made.
+ */
+export async function findStack(stage?: string) {
+  const stack = await describeStack(nameOf(stage));
+  if (isEmpty(stack)) return undefined;
+  checkOurs(stack, stage);
+  return stack;
 }
 
 /**
@@ -53,23 +67,25 @@ export async function findStack(StackName: string) {
  * Without a template it keeps the one the stack has.
  */
 export async function planStack(change: {
-  name: string;
+  stage?: string;
   template?: string;
   parameters?: Parameter[];
   tags: Tag[];
 }) {
-  const stack = { StackName: change.name };
-  const existing = await findStack(change.name);
+  const name = nameOf(change.stage);
+  const stack = { StackName: name };
+  const existing = await findStack(change.stage);
   if (existing && !/^(CREATE|UPDATE.*)_COMPLETE$/.test(existing.StackStatus!)) {
     throw new Error(
-      `The stack ${change.name} is ${existing.StackStatus}. Look at it in CloudFormation first`,
+      `The stack ${name} is ${existing.StackStatus}. Look at it in CloudFormation first`,
     );
   }
+  const wasEmpty = isEmpty(await describeStack(name));
   const set = { ...stack, ChangeSetName: `change-${Date.now()}` };
   const discard = async () => {
     await cfn.send(new DeleteChangeSetCommand(set));
-    // The question alone has created an empty one
-    if (!existing) await cfn.send(new DeleteStackCommand(stack));
+    // The question alone has created an empty one. One from before may be somebody else's
+    if (!existing && !wasEmpty) await cfn.send(new DeleteStackCommand(stack));
   };
   await cfn.send(
     new CreateChangeSetCommand({
@@ -105,12 +121,13 @@ export async function planStack(change: {
       try {
         await done(waiting, stack);
       } catch (error) {
-        const reasons = await failures(change.name);
+        const reasons = await failures(name);
         // AWS has undone everything and only the empty stack is left, which can't be used again
-        const { StackStatus } = (await findStack(change.name)) ?? {};
-        if (StackStatus === "ROLLBACK_COMPLETE") await deleteStack(change.name);
+        const { StackStatus } = (await findStack(change.stage)) ?? {};
+        if (StackStatus === "ROLLBACK_COMPLETE")
+          await deleteStack(change.stage);
         throw new Error(
-          `AWS couldn't change ${change.name}:\n${reasons.join("\n") || String(error)}`,
+          `AWS couldn't change ${name}:\n${reasons.join("\n") || String(error)}`,
         );
       }
     },
@@ -136,7 +153,10 @@ async function failures(StackName: string) {
     .map((e) => `${e.LogicalResourceId}: ${e.ResourceStatusReason}`);
 }
 
-export async function deleteStack(StackName: string) {
+export async function deleteStack(stage?: string) {
+  const StackName = nameOf(stage);
+  // Checks whose it is
+  await findStack(stage);
   await cfn.send(new DeleteStackCommand({ StackName }));
   try {
     await waitUntilStackDeleteComplete(waiting, { StackName });

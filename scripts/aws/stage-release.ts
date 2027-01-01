@@ -1,10 +1,12 @@
 import { isDeepStrictEqual } from "node:util";
 import type { Stack } from "@aws-sdk/client-cloudformation";
 import {
+  type FunctionConfiguration,
   GetAliasCommand,
   GetFunctionCommand,
   GetFunctionConfigurationCommand,
   InvokeCommand,
+  PreconditionFailedException,
   PublishVersionCommand,
   ResourceNotFoundException,
   UpdateAliasCommand,
@@ -33,6 +35,7 @@ import { findStack, output } from "./stack";
 import { migrate, wakeDatabase } from "./stage-database";
 import { checkDigest, stackName } from "./stage-names";
 import { appVariables, readStageSettings } from "./stage-settings";
+import { switchVersion } from "./switch";
 
 const Name = "live";
 const waiting = { client: lambda, minDelay: 1, maxDelay: 2, maxWaitTime: 300 };
@@ -43,8 +46,9 @@ export const addresses = (stack: Stack) => ({
   host: output(stack, "DatabaseHost"),
 });
 
+/** Also stops when the stack isn't a stage of this project, so call it before anything else. */
 export async function readStage(stage: string) {
-  const stack = await findStack(stackName(stage));
+  const stack = await findStack(stage);
   if (!stack) throw new Error(`There is no stage ${stage}. Run "up" first`);
   return addresses(stack);
 }
@@ -81,7 +85,31 @@ export async function readLive(stage: string) {
 
 type Live = Awaited<ReturnType<typeof readLive>>;
 
-/** Makes a version with the image and the stage's settings of today. No visitor gets it yet. */
+/**
+ * Makes one change that AWS refuses when the function or the alias is no longer as this release saw
+ * it. Only another release can have changed it.
+ */
+async function ifAlone<T>(change: () => Promise<T>): Promise<T> {
+  try {
+    return await retryWhileBusy(change);
+  } catch (error) {
+    throw error instanceof PreconditionFailedException
+      ? new AnotherRelease()
+      : error;
+  }
+}
+
+class AnotherRelease extends Error {
+  override message =
+    "Another release is running on this stage, so this one stopped. Visitors don't get it. Run it again when the other is done";
+}
+
+/**
+ * Makes a version with the image and the stage's settings of today. No visitor gets it yet.
+ *
+ * The image and the variables are two changes, and another release can come between them. So each
+ * step names the revision that the one before left: of two releases at once, one stops.
+ */
 async function publish(account: string, stage: string, digest: string) {
   const FunctionName = stackName(stage);
   const [settings, { address, host }] = await Promise.all([
@@ -89,37 +117,51 @@ async function publish(account: string, stage: string, digest: string) {
     readStage(stage),
   ]);
   const Variables = appVariables(settings, { stage, digest, address, host });
-  // A release that was stopped may have left an update running
-  await waitUntilFunctionUpdated(waiting, { FunctionName });
-  const now = await lambda.send(
-    new GetFunctionConfigurationCommand({ FunctionName }),
-  );
-  if (!isDeepStrictEqual(now.Environment?.Variables, Variables)) {
-    await retryWhileBusy(() =>
+  // Also waits for an update that a stopped release left running
+  const read = async () => {
+    await waitUntilFunctionUpdated(waiting, { FunctionName });
+    return lambda.send(new GetFunctionConfigurationCommand({ FunctionName }));
+  };
+  const hasVariables = (now: FunctionConfiguration) =>
+    isDeepStrictEqual(now.Environment?.Variables, Variables);
+
+  let now = await read();
+  if (!hasVariables(now)) {
+    const { RevisionId } = now;
+    await ifAlone(() =>
       lambda.send(
         new UpdateFunctionConfigurationCommand({
           FunctionName,
           Environment: { Variables },
+          RevisionId,
         }),
       ),
     );
-    await waitUntilFunctionUpdated(waiting, { FunctionName });
+    now = await read();
+    if (!hasVariables(now)) throw new AnotherRelease();
   }
-  await retryWhileBusy(() =>
+  const { RevisionId } = now;
+  await ifAlone(() =>
     lambda.send(
       new UpdateFunctionCodeCommand({
         FunctionName,
         ImageUri: imageUri(account, digest),
+        RevisionId,
       }),
     ),
   );
-  await waitUntilFunctionUpdated(waiting, { FunctionName });
-  const { Version: version } = await retryWhileBusy(() =>
+  now = await read();
+  const CodeSha256 = digest.slice("sha256:".length);
+  if (!hasVariables(now) || now.CodeSha256 !== CodeSha256) {
+    throw new AnotherRelease();
+  }
+  const { RevisionId: checked } = now;
+  const { Version: version } = await ifAlone(() =>
     lambda.send(
       new PublishVersionCommand({
         FunctionName,
-        // Lambda refuses when another release changed the image in the meantime
-        CodeSha256: digest.slice("sha256:".length),
+        CodeSha256,
+        RevisionId: checked,
       }),
     ),
   );
@@ -149,10 +191,7 @@ async function askVersion(
     : readStreamed(text);
 }
 
-/**
- * Gives visitors another version, and the one from before again if it doesn't work. The version has
- * to answer by itself first: the public address doesn't say which version answered.
- */
+/** Gives visitors another version of a stage, see switch.ts. */
 async function switchTo(
   stage: string,
   live: Live,
@@ -160,54 +199,51 @@ async function switchTo(
 ) {
   const FunctionName = stackName(stage);
   const { address } = await readStage(stage);
-  await step(`Check version ${next.version}`, () =>
-    waitUntilHealthy(() => askVersion(FunctionName, next.version)),
-  ).catch((error) => {
-    throw new Error(
-      `Version ${next.version} doesn't work, so visitors still get version ${live.version}. ${String(error)}`,
-    );
-  });
-  const move = (
-    FunctionVersion: string,
-    Description: string,
-    RevisionId?: string,
-  ) =>
-    lambda.send(
-      new UpdateAliasCommand({
-        FunctionName,
-        Name,
-        FunctionVersion,
-        Description,
-        RevisionId,
-      }),
-    );
   // With the revision, AWS refuses when somebody else moved it since
-  const moved = await step(`Switch to version ${next.version}`, () =>
-    move(next.version, writeHistory(next.history), live.revision),
-  );
+  let revision = live.revision;
+  const move = async (FunctionVersion: string, Description: string) => {
+    const moved = await ifAlone(() =>
+      lambda.send(
+        new UpdateAliasCommand({
+          FunctionName,
+          Name,
+          FunctionVersion,
+          Description,
+          RevisionId: revision,
+        }),
+      ),
+    );
+    revision = moved.RevisionId;
+  };
   // Shorter, because visitors get it already. The check before has woken the database. For half a
   // second the address can still give the old version, so a few good answers are not enough
-  const checkAddress = () =>
+  const askVisitors = () =>
     waitUntilHealthy(() => askAddress(address), { seconds: 30, inARow: 6 });
-  try {
-    await step("Check the address", checkAddress);
-  } catch (error) {
-    await step(`Put version ${live.version} back`, async () => {
-      await move(live.version, live.description, moved.RevisionId);
-      if (live.history) await checkAddress();
-    });
-    throw new Error(
-      `Version ${next.version} doesn't work at the address, so version ${live.version} is back. ${String(error)}`,
-    );
-  }
+  await switchVersion(live.version, next.version, {
+    checkVersion: () =>
+      step(`Check version ${next.version}`, () =>
+        waitUntilHealthy(() => askVersion(FunctionName, next.version)),
+      ),
+    move: () =>
+      step(`Switch to version ${next.version}`, () =>
+        move(next.version, writeHistory(next.history)),
+      ),
+    checkAddress: () => step("Check the address", askVisitors),
+    putBack: () =>
+      step(`Put version ${live.version} back`, async () => {
+        await move(live.version, live.description);
+        // The version a stage is created with never answers
+        if (live.history) await askVisitors();
+      }),
+  });
   return address;
 }
 
 /** Runs an image on a stage: first its migrations, then the app. */
 export async function release(account: string, stage: string, wanted: string) {
   const digest = checkDigest(wanted);
-  const live = await readLive(stage);
   const { host } = await readStage(stage);
+  const live = await readLive(stage);
   await checkImage(digest);
   await step("Get the image", async () => {
     await signInDocker(account);
@@ -228,15 +264,17 @@ export async function release(account: string, stage: string, wanted: string) {
 
 /** Runs on one stage the image that another one runs now. */
 export async function promote(account: string, from: string, to: string) {
+  if (from === to) throw new Error("Give two different stages");
+  await readStage(from);
   const { history, digest } = await readLive(from);
   if (!history) throw new Error(`${from} runs nothing yet`);
-  if (from === to) throw new Error("Give two different stages");
   console.log(`${from} runs ${digest}`);
   await release(account, to, digest);
 }
 
 /** Puts the image from before back. The database stays as it is. */
 export async function back(stage: string) {
+  await readStage(stage);
   const live = await readLive(stage);
   const next = stepBack(live.history);
   const address = await switchTo(stage, live, next);

@@ -1,13 +1,19 @@
 import {
   type Parameter,
   paginateDescribeStacks,
-  type Stack,
 } from "@aws-sdk/client-cloudformation";
 import { imageUri, newestImage } from "./images";
-import { cfn, project, step } from "./shared";
+import { cfn, step } from "./shared";
 import { confirm, deleteStack, findStack, planStack } from "./stack";
 import { prepareDatabase } from "./stage-database";
-import { checkDown, isProtected, stackName, tagsFor } from "./stage-names";
+import {
+  checkDown,
+  isOurs,
+  isProtected,
+  isSure,
+  stackName,
+  tagsFor,
+} from "./stage-names";
 import { addresses, digestOf, readLive, readStage } from "./stage-release";
 import {
   createSecret,
@@ -18,10 +24,9 @@ import {
 
 /** Creates or updates a stage, after showing what would change. It releases nothing. */
 export async function up(account: string, stage: string, yes: boolean) {
-  const name = stackName(stage);
-  const existing = await findStack(name);
+  const existing = await findStack(stage);
   const change = (image: Parameter, locked: boolean) => ({
-    name,
+    stage,
     template: "infra/stage.yaml",
     parameters: [
       image,
@@ -79,17 +84,13 @@ export async function up(account: string, stage: string, yes: boolean) {
   );
 }
 
-const tag = ({ Tags }: Stack, key: string) =>
-  Tags?.find((t) => t.Key === key)?.Value;
-
 /** Prints every stage with the image it runs and those it can go back to. */
 export async function listStages() {
   let found = false;
   for await (const { Stacks } of paginateDescribeStacks({ client: cfn }, {})) {
     for (const stack of Stacks ?? []) {
-      const stage = tag(stack, "stage");
-      if (!stage || tag(stack, "project") !== project) continue;
-      if (stack.StackName !== stackName(stage)) continue;
+      const stage = stack.Tags?.find((tag) => tag.Key === "stage")?.Value;
+      if (!stage || !isOurs(stack.Tags, stage)) continue;
       found = true;
       console.log(`${stage}  ${stack.StackStatus}`);
       if (!/^(CREATE|UPDATE.*)_COMPLETE$/.test(stack.StackStatus!)) continue;
@@ -97,7 +98,7 @@ export async function listStages() {
       console.log(`  address  ${addresses(stack).address}`);
       console.log(`  runs     ${history ? digest : "nothing yet"}`);
       for (const version of history ?? []) {
-        console.log(`  before   ${await digestOf(stack.StackName, version)}`);
+        console.log(`  before   ${await digestOf(stackName(stage), version)}`);
       }
     }
   }
@@ -106,9 +107,8 @@ export async function listStages() {
 
 /** Deletes a stage and everything it made, data included. The images stay. */
 export async function down(stage: string, flags: string[]) {
-  const name = stackName(stage);
   checkDown(stage, flags);
-  const stack = await findStack(name);
+  const stack = await findStack(stage);
   const settings = Object.keys(await readStageSettings(stage));
   if (!stack && settings.length === 0) {
     throw new Error(`There is no stage ${stage}`);
@@ -117,8 +117,7 @@ export async function down(stage: string, flags: string[]) {
   the database with all its data and its backups
   the function, its address and its logs
   the settings and secrets: ${settings.sort().join(", ") || "none"}`);
-  const sure = flags.includes("--yes") && !isProtected(stage);
-  if (!sure && !(await confirm("Delete all of it?", stage))) {
+  if (!isSure(stage, flags) && !(await confirm("Delete all of it?", stage))) {
     console.log("Nothing changed.");
     return;
   }
@@ -129,7 +128,7 @@ export async function down(stage: string, flags: string[]) {
     );
     if (locked && !stack.StackStatus?.startsWith("DELETE")) {
       const unlock = await planStack({
-        name,
+        stage,
         parameters: [
           { ParameterKey: "Image", UsePreviousValue: true },
           { ParameterKey: "Protected", ParameterValue: "false" },
@@ -138,7 +137,7 @@ export async function down(stage: string, flags: string[]) {
       });
       if (unlock) await step("Unlock the database", unlock.apply);
     }
-    await step("Delete the stage", () => deleteStack(name));
+    await step("Delete the stage", () => deleteStack(stage));
   }
   // Last, so a delete that fails can run again
   await deleteSettings(stage, settings);

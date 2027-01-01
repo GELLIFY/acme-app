@@ -10,6 +10,7 @@ Resources:
     Properties:
       RepositoryName: !Ref AWS::StackName
       ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration: { ScanOnPush: true }
       # Lambda reads an image again long after a release. Without this it would add its own
       RepositoryPolicyText:
         Version: "2012-10-17"

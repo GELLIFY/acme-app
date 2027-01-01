@@ -95,6 +95,8 @@ export async function migrate(account: string, digest: string, host: string) {
       [
         "run",
         "--rm",
+        // Passes on Ctrl+C, which Node ignores as the first process of a container
+        "--init",
         "--pull=never",
         `--platform=${platform}`,
         // Only the name: the value would be in the list of processes
