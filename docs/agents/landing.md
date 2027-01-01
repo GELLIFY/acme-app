@@ -1,6 +1,7 @@
 # Landing a change
 
-`main` moves only through GitHub's merge queue. Nobody approves a change: the checks decide.
+`main` moves only through GitHub's merge queue, except in a project
+[without one](#without-the-merge-queue). Nobody approves a change: the checks decide.
 
 ```sh
 pnpm land <number>                  # put the pull request in the queue
@@ -11,9 +12,14 @@ Use `--head` with the commit you reviewed. `pnpm land` refuses a draft, a confli
 other than `main`, and a required check that failed, is still running or never started. It never
 merges by itself: if the queue is off, it says so and stops.
 
+It works from any checkout that has the script: the pull request's branch doesn't have to be there.
+Right after a push it can answer "GitHub doesn't know yet if #123 can be merged. Try again in a
+moment". Nothing is wrong: wait a little and run it again.
+
 The queue puts the change on top of `main` and of the changes ahead of it, runs the checks again,
 and squashes it into `main` when they pass. Your branch doesn't have to be up to date. It tests up to
-three changes at a time. A merge releases nothing: production is released by hand.
+three changes at a time. The first landing took about 80 seconds. A merge releases nothing:
+production is released by hand.
 
 ## Required checks
 
@@ -34,6 +40,8 @@ you rename a job, rename it in the ruleset file and in GitHub's settings too, or
 
 ## When the queue removes a change
 
+A change that fails in the queue is dropped: `main` doesn't move, and the pull request stays open.
+
 1. The pull request's timeline says why. For a failed check, find the run and read its log:
 
    ```sh
@@ -49,6 +57,30 @@ you rename a job, rename it in the ruleset file and in GitHub's settings too, or
    as a network error, land it again without a new commit.
 
 The queue also removes a change when its checks don't answer within 15 minutes.
+
+## When every pull request hangs
+
+A required check that never reports blocks every pull request, and nobody can bypass the ruleset. If
+a pull request can't fix it, an admin opens the ruleset in **Settings → Rules → Rulesets** and does
+one of these:
+
+- **Removes the one check that hangs** from the required checks. Everything else in the ruleset still
+  protects `main`, and `pnpm land` works as before.
+- **Disables the whole ruleset**, when that is not enough. Then it protects nothing: no merge queue,
+  no required checks, and no block on direct pushes, force pushes or deleting `main`. Checks still
+  run on pull requests, but GitHub doesn't wait for them. Only an old rule in **Settings →
+  Branches**, if the repo has one, still holds. Until the ruleset is back, a person merges only what
+  fixes the problem, and looks at the checks first.
+
+As soon as the cause is fixed, the admin has to put the check back or turn the ruleset on again.
+`.github/rulesets/main.json` has the full list to compare with.
+
+## Without the merge queue
+
+A private repo on GitHub's Free plan has no rulesets and no merge queue. There `pnpm land` stops with
+"the merge queue is off", and a person merges the pull request on GitHub after its checks pass.
+GitHub doesn't wait for them there, so look at them first. An agent never merges: it says that the
+pull request is ready.
 
 ## Taking a change out of the queue
 
