@@ -23,11 +23,12 @@ tables keep the `acme_` prefix.
 You need an AWS account where the GitHub sign-in provider (`token.actions.githubusercontent.com`)
 exists, a signed-in AWS CLI profile with admin rights, and admin rights on the GitHub repo.
 
-**A private repo also needs GitHub Team or Enterprise.** On the Free plan GitHub can't keep other
-branches out of production. Until the repo has such a plan, skip both commands below and turn the
-workflows off. Check the plan itself: `pnpm aws github` stops if GitHub refuses the rule, but a run
-without errors doesn't prove that GitHub applies it. Details and GitHub's documentation: "What keeps
-other branches out" in `docs/agents/aws.md`.
+**A private repo on GitHub's Free plan has one lock instead of two.** AWS refuses a release from
+another branch, but GitHub can't, and nothing stops a direct push to `main`. If that isn't enough,
+get GitHub Team or Enterprise first. Nobody has tried this case yet: if the first release can't sign
+in, AWS is refusing `main` too, which is safe but releases nothing. Run the commands below as an
+owner of the organization, after `gh auth refresh -s admin:org`, so that the first one can see the
+plan. Details: "What keeps other branches out" in `docs/agents/aws.md`.
 
 ```sh
 export AWS_PROFILE=<profile>
@@ -36,11 +37,12 @@ pnpm aws github
 pnpm aws setup    # shows what it will create, and asks
 ```
 
-Keep this order. The first command lets only `main` into production, and the second creates the AWS
-role that trusts it. If the first one fails, stop there.
+The first command lets only `main` into production on GitHub, where the plan allows it. The second
+creates the AWS role, which also accepts only `main`. If the first one fails, stop there. After a
+move to a paid plan, run the first one again to get GitHub's lock too.
 
-GitHub gives repos made after July 2026 a longer name when they sign in. For those, run the setup
-with `GITHUB_SUBJECT=repo:<owner>@<owner id>/<repo>@<repo id>`.
+The second also asks GitHub how the repo names itself when it signs in. Run it again if you rename
+or transfer the repo, or AWS refuses the workflows. To set the name yourself, use `GITHUB_SUBJECT`.
 
 Then add the secrets, see `docs/agents/aws.md`. Production is released only by hand. Start the
 first release, which also prepares the first preview environment when it ends:

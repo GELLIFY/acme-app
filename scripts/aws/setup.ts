@@ -8,6 +8,7 @@ import {
   DescribeChangeSetCommand,
   DescribeStacksCommand,
   ExecuteChangeSetCommand,
+  type ResourceChange,
   waitUntilChangeSetCreateComplete,
   waitUntilStackCreateComplete,
   waitUntilStackUpdateComplete,
@@ -69,11 +70,52 @@ function gh(args: string[], input?: unknown) {
   return stdout.trim();
 }
 
-const repository = () =>
-  gh(["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"]);
+const repository = (run = gh) =>
+  run(["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"]);
+
+/**
+ * How the repository names itself when it signs in. GitHub adds ids to the name for newer
+ * repositories, so ask instead of building it: with a wrong name AWS refuses every workflow.
+ * It must name this repository and nothing wider, because all three roles trust it.
+ */
+export function gitHubSubject(wanted = process.env.GITHUB_SUBJECT, run = gh) {
+  const repo = repository(run);
+  const path = `repos/${repo}/actions/oidc/customization/sub`;
+  const subject =
+    wanted ?? run(["api", path, "--jq", '.sub_claim_prefix // ""']);
+  const [, owner, name] =
+    /^repo:([^/@:]+)(?:@\d+)?\/([^/@:]+)(?:@\d+)?$/.exec(subject) ?? [];
+  if (`${owner}/${name}` !== repo) {
+    const source =
+      wanted === undefined
+        ? "GitHub gave this name. The roles need GitHub's default format: reset it in the repo's OIDC settings."
+        : "It comes from GITHUB_SUBJECT.";
+    throw new Error(
+      `The roles on AWS would trust "${subject}", which is not the name of ${repo}.
+It must be repo:${repo}, where the owner and the repo may each end with @<id>.
+${source}`,
+    );
+  }
+  return subject;
+}
+
+/** One line of the list a person reads before saying yes. */
+export function describeChange(item: ResourceChange = {}) {
+  const { Action = "", LogicalResourceId, ResourceType, Replacement } = item;
+  // Only AWS knows the value behind "Conditional", and only once it makes the change
+  const replaced =
+    !Replacement || Replacement === "False"
+      ? ""
+      : Replacement === "True"
+        ? "  REPLACED"
+        : "  MAY BE REPLACED";
+  return `${Action.padEnd(8)}${LogicalResourceId}  ${ResourceType}${replaced}`;
+}
 
 /** Creates or updates the shared AWS parts and production, after showing what would change. */
 export async function setUp() {
+  // First, because a wrong one must stop the setup before it changes anything
+  const subject = gitHubSubject();
   const [originSecret] = await Promise.all([
     ensureSecret("ORIGIN_SECRET"),
     ensureSecret("BETTER_AUTH_SECRET"),
@@ -98,7 +140,7 @@ export async function setUp() {
         { ParameterKey: "OriginSecret", ParameterValue: originSecret },
         {
           ParameterKey: "GitHubSubject",
-          ParameterValue: process.env.GITHUB_SUBJECT ?? `repo:${repository()}`,
+          ParameterValue: subject,
         },
       ],
       Tags: [{ Key: "project", Value: project }],
@@ -120,11 +162,9 @@ export async function setUp() {
   }
 
   const { Changes = [] } = await cfn.send(new DescribeChangeSetCommand(change));
+  console.log(`The roles for GitHub trust ${subject}`);
   for (const { ResourceChange: item } of Changes) {
-    const replaced = item?.Replacement === "True" ? "  REPLACED" : "";
-    console.log(
-      `${item?.Action?.padEnd(8)}${item?.LogicalResourceId}  ${item?.ResourceType}${replaced}`,
-    );
+    console.log(describeChange(item));
   }
   if (!(await confirm("Make these changes?"))) {
     await cfn.send(new DeleteChangeSetCommand(change));
@@ -162,7 +202,10 @@ export async function applySettings() {
   }
 }
 
-/** Which branches may use each GitHub environment. The AWS roles trust these three. */
+/**
+ * Which branches may use each GitHub environment. The AWS roles trust these three, and the two that
+ * run only main also check the branch, see infra/template.yaml.
+ */
 const environments = {
   // Pull requests of this repository. GitHub gives those from forks no sign-in
   preview: "refs/pull/*/merge",
@@ -170,30 +213,61 @@ const environments = {
   production: "main",
 };
 
+/** True when GitHub has no branch rules for this repository: a private one of a Free organization. */
+function hasNoBranchRules(repo: string, run: typeof gh) {
+  const [isPrivate, ownerType, owner] = run([
+    "api",
+    `repos/${repo}`,
+    "--jq",
+    '[.private, .owner.type, .owner.login] | join(" ")',
+  ]).split(" ");
+  if (isPrivate !== "true" || ownerType !== "Organization") return false;
+  const plan = run(["api", `orgs/${owner}`, "--jq", '.plan.name // ""']);
+  if (!plan) {
+    console.log(`GitHub doesn't show this sign-in the plan of ${owner}.`);
+    console.log("An owner of the organization can see it, after running");
+    console.log(
+      "`gh auth refresh -s admin:org`. Trying the branch rules. On the",
+    );
+    console.log("Free plan they don't apply, even if GitHub gives no error.");
+  }
+  return plan === "free";
+}
+
 /** Connects the repository to AWS. */
-export async function connectGitHub(account: string) {
-  const repo = repository();
-  for (const [name, branch] of Object.entries(environments)) {
+export async function connectGitHub(account: string, run = gh) {
+  const repo = repository(run);
+  const rules = hasNoBranchRules(repo, run) ? [] : Object.entries(environments);
+  if (rules.length === 0) {
+    console.log("GitHub's Free plan has no branch rules for a private repo.");
+    console.log(
+      "Only the AWS roles can keep other branches out of production.",
+    );
+    console.log("Run `pnpm aws setup` and check them: see docs/agents/aws.md.");
+  }
+  for (const [name, branch] of rules) {
     const path = `repos/${repo}/environments/${name}`;
-    gh(["api", "-X", "PUT", path, "--input", "-"], {
+    run(["api", "-X", "PUT", path, "--input", "-"], {
       deployment_branch_policy: {
         protected_branches: false,
         custom_branch_policies: true,
       },
     });
     const policies = `${path}/deployment-branch-policies`;
-    const { branch_policies: existing } = JSON.parse(gh(["api", policies])) as {
+    const { branch_policies: existing } = JSON.parse(
+      run(["api", policies]),
+    ) as {
       branch_policies: { id: number; name: string }[];
     };
     for (const policy of existing.filter((p) => p.name !== branch)) {
-      gh(["api", "-X", "DELETE", `${policies}/${policy.id}`]);
+      run(["api", "-X", "DELETE", `${policies}/${policy.id}`]);
     }
     if (!existing.some((policy) => policy.name === branch)) {
-      gh(["api", "-X", "POST", policies, "--input", "-"], { name: branch });
+      run(["api", "-X", "POST", policies, "--input", "-"], { name: branch });
     }
     console.log(`${name}: only ${branch}`);
   }
   // Not a real secret, but the logs of a public repository are public
-  gh(["secret", "set", "AWS_ACCOUNT_ID", "--repo", repo, "--body", account]);
+  run(["secret", "set", "AWS_ACCOUNT_ID", "--repo", repo, "--body", account]);
   console.log("Saved the account number as AWS_ACCOUNT_ID.");
 }
