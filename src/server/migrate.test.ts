@@ -95,3 +95,17 @@ it("gives up when the database stops answering", async () => {
   expect(status).toBe(1);
   expect(stderr).toContain("Migrations failed: not finished after 1 seconds");
 }, 5000);
+
+it("says when it gave up because another run holds the lock", async () => {
+  const locked = await startFakePostgres({ lockHeld: true });
+  const { status, stderr } = await migrate(
+    { DATABASE_URL: `postgres://app:secret@127.0.0.1:${locked.port}/main` },
+    "--timeout=1",
+  );
+  locked.stop();
+
+  expect(status).toBe(1);
+  expect(stderr).toContain(
+    "not finished after 1 seconds, because another run holds the lock",
+  );
+}, 5000);
