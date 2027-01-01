@@ -9,3 +9,14 @@ minimumReleaseAge: 0
 allowBuilds:
   esbuild: false
   protobufjs: false
+
+# What the weekly Audit job skips. Each entry needs a reason and a date to look again, and goes away
+# when a fix can be installed.
+audit:
+  ignore:
+    # Review by 2027-04-01: domutils, slow removeSubsets() and getFeed(). The fix is only in domutils
+    # 4.1, and html-to-text (through resend and react-email) still needs htmlparser2 10, which needs
+    # domutils 3. Nothing installed calls removeSubsets(), getFeed() or htmlparser2's parseFeed(), and
+    # the HTML it reads comes from our own email templates.
+    - GHSA-42h4-gpjh-8xhf
+    - GHSA-67qx-9g9r-35qr
