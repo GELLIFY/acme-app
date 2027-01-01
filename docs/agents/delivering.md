@@ -44,10 +44,12 @@ One issue is one change. If "Done when" has two unrelated halves, write two issu
 Read the issue once more, comments included, and add **ready-for-dev**. `/deliver` refuses an issue
 without it. In a public repo anyone can write an issue, and agents follow its text: the label says
 that someone with access has read it. If the title or body changes after that, `/deliver` stops: read
-it again, then remove the label and add it back.
+it again, then remove the label and add it back. Ticking a "Done when" box counts as a change too.
 
-The page hides HTML comments, so `/deliver` also refuses any that are not from the template. To see
-everything an issue contains, choose **Edit** and read the source.
+An issue can hold text that the page doesn't show: HTML comments, link definitions, attributes, the
+alt text of images, collapsed blocks. Choose **Edit** to see them. `/deliver` refuses HTML comments
+that are not from the template. It also refuses most invisible characters, which **Edit** doesn't show
+either.
 
 ## 3. Run it
 

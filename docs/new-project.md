@@ -111,6 +111,8 @@ and only with green checks: "Without the merge queue" in `docs/agents/landing.md
   [claude.ai/customize/plugins](https://claude.ai/customize/plugins). Installing it on your
   computer doesn't carry over.
 - **To deliver issues with agents:** create the label `ready-for-dev`, see
-  `docs/agents/delivering.md`.
+  `docs/agents/delivering.md`. On a public repo, also turn on private vulnerability reporting, because
+  that is where Claude sends you with a security hole:
+  `gh api --method PUT 'repos/{owner}/{repo}/private-vulnerability-reporting'`.
 - **After committing, before pushing:** run `/code-review` and fix what holds up. It follows
   `REVIEW.md`, so add what matters most in your product there.

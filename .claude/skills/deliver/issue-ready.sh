@@ -12,6 +12,10 @@ trap 'echo "Not ready: GitHub gave an unexpected answer" >&2; exit 1' ERR
   echo "Usage: issue-ready.sh <issue number>" >&2
   exit 1
 }
+command -v jq >/dev/null || {
+  echo "Not ready: jq is missing, see docs/agents/delivering.md" >&2
+  exit 1
+}
 cd "$(dirname "$0")/../../.."
 
 issue=$(gh api graphql -F owner='{owner}' -F repo='{repo}' -F number="$1" -f query='
@@ -56,8 +60,12 @@ answer=$(jq -rn --rawfile template .github/ISSUE_TEMPLATE/change.md '
       elif $edited != null and $edited >= $labeled
       then "its title or body changed after the label. Read it again, then remove the label and add it back"
       else empty end),
-    (if $text | test("<[!?]")
+    (if $text | test("<[!?]|</[^A-Za-z]")
       then "its body has an HTML comment, which the page does not show, that is not from the template"
+      else empty end),
+    # Not the joiners and the variation selectors that emoji use
+    (if ($issue.title + $text) | test("[\\x{200B}\\x{2060}-\\x{2064}\\x{202A}-\\x{202E}\\x{2066}-\\x{2069}\\x{FE00}-\\x{FE0D}\\x{E0000}-\\x{E007F}\\x{E0100}-\\x{E01EF}]")
+      then "its title or body has invisible characters. Retype that part"
       else empty end),
     ("Goal", "Scope", "Out of scope", "Done when"
       | select(section(.) == []) | "the section \(.) is missing or empty"),
