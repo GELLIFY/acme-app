@@ -1,0 +1,140 @@
+name: Deploy staging
+
+# Every merge releases main to the stage `staging` on AWS: the image is built once, and the same one
+# can go to another stage later. Until the project has that stage, nothing happens.
+# See "A release at every merge" in docs/agents/aws.md
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run at a time, build included, or a slow older one would release after a newer one. Of the runs
+# that wait, GitHub keeps only the newest, and it stops none that has started. With the branch in the
+# name, a start from another branch can't push out a run that waits
+concurrency:
+  group: deploy-staging-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # Has no `environment`, because GitHub creates the environment that a job names, and without rules.
+  # Its test is scripts/aws/deploy-staging.test.ts
+  ready:
+    name: Staging exists
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read # to look at an environment of a private repo
+    outputs:
+      ready: ${{ steps.look.outputs.ready }}
+    steps:
+      - name: Look for the environment
+        id: look
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            // `pnpm aws github staging` makes it as the last step, and limits it to main
+            const name = "staging";
+            const limited = await github.rest.repos
+              .getEnvironment({ ...context.repo, environment_name: name })
+              .then(
+                ({ data }) =>
+                  data.deployment_branch_policy?.custom_branch_policies === true,
+                (error) => {
+                  if (error.status !== 404) throw error;
+                  return false;
+                },
+              );
+            core.setOutput("ready", String(limited));
+            if (!limited) {
+              core.notice(
+                `Nothing was released, because this project has no ${name} yet. To create it, run: pnpm aws push, pnpm aws up ${name} --github, pnpm aws github ${name}. See docs/agents/aws.md`,
+              );
+            }
+
+  # It runs the code of every dependency, so it has no AWS rights
+  build:
+    name: Build the image
+    needs: ready
+    if: ${{ needs.ready.outputs.ready == 'true' }}
+    # Like the function: for arm64
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    outputs:
+      commit: ${{ steps.commit.outputs.commit }}
+    steps:
+      # The branch as it is now, not the commit that started the run: GitHub doesn't promise the order
+      # of runs, and like this the last one to start always has the last merge
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+
+      - name: Note the commit
+        id: commit
+        run: |
+          commit=$(git rev-parse HEAD)
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "Built from $commit" >> "$GITHUB_STEP_SUMMARY"
+
+      # The last two would make it a list of images, which Lambda refuses
+      - name: Build
+        run: docker build --platform=linux/arm64 --provenance=false --sbom=false --tag=app:release .
+
+      - name: Write it to a file
+        run: docker save --output image.tar app:release
+
+      - name: Keep it for the release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image
+          path: image.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    name: Release
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    # A paused database takes up to 2 minutes to wake, the migrations up to 5, and the new version has
+    # up to 10 to start and 2 to answer
+    timeout-minutes: 30
+    environment:
+      name: staging
+      url: ${{ steps.release.outputs.url }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      # The commit of the image, also when main has moved since
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.build.outputs.commit }}
+          persist-credentials: false
+
+      - name: Install dependencies & tooling
+        uses: ./.github/workflows/setup
+
+      - name: Get the image
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image
+
+      - name: Sign in to AWS
+        uses: ./.github/workflows/aws-sign-in
+        with:
+          account: ${{ secrets.AWS_ACCOUNT_ID }}
+          role: stage-staging-github
+
+      - name: Put the image in the registry
+        id: push
+        run: pnpm aws push image.tar
+
+      # Writes the digest and the address in the run's summary
+      - name: Release
+        id: release
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: pnpm aws release staging "$DIGEST"

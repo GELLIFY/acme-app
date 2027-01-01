@@ -1,0 +1,130 @@
+import { describe, expect, it } from "bun:test";
+import { readFileSync } from "node:fs";
+import { runInThisContext } from "node:vm";
+import { YAML } from "bun";
+
+type Job = {
+  needs?: string;
+  if?: string;
+  environment?: { name: string };
+  permissions?: Record<string, string>;
+  steps: {
+    id?: string;
+    uses?: string;
+    run?: string;
+    with?: Record<string, string>;
+    env?: Record<string, string>;
+  }[];
+};
+
+// The script is inline in the workflow, so the tests run that text and not a copy of it
+const text = readFileSync(".github/workflows/deploy-staging.yml", "utf8");
+const workflow = YAML.parse(text) as {
+  on: object;
+  permissions: object;
+  concurrency: object;
+  jobs: { ready: Job; build: Job; release: Job };
+};
+const { ready, build, release } = workflow.jobs;
+
+describe("whether staging exists", () => {
+  const script = runInThisContext(
+    `(async ({ github, context, core }) => {${ready.steps[0]?.with?.script}\n})`,
+  ) as (tools: object) => Promise<void>;
+
+  /** What the job says when GitHub answers like this about the environment. */
+  async function look(getEnvironment: () => Promise<unknown>) {
+    const said = { ready: "", notices: [] as string[] };
+    await script({
+      github: { rest: { repos: { getEnvironment } } },
+      context: { repo: { owner: "acme", repo: "app" } },
+      core: {
+        setOutput: (_: string, value: string) => (said.ready = value),
+        notice: (line: string) => said.notices.push(line),
+      },
+    });
+    return said;
+  }
+  const environment =
+    (deployment_branch_policy: object | null) => async () => ({
+      data: { deployment_branch_policy },
+    });
+  const fails = (status: number) => () =>
+    Promise.reject(Object.assign(new Error(`HTTP ${status}`), { status }));
+
+  it("releases when the environment has its list of branches", async () => {
+    const answer = environment({ custom_branch_policies: true });
+    expect(await look(answer)).toEqual({ ready: "true", notices: [] });
+  });
+
+  it.each([
+    ["is missing", fails(404)],
+    ["lets every branch in", environment(null)],
+    ["has no list", environment({ custom_branch_policies: false })],
+  ])("says what to run when the environment %s", async (_, answer) => {
+    const said = await look(answer);
+    expect(said.ready).toBe("false");
+    expect(said.notices).toHaveLength(1);
+    expect(said.notices[0]).toContain("pnpm aws github staging");
+  });
+
+  // A release that silently doesn't happen would be worse than a failed run
+  it.each([403, 500])("fails when GitHub answers %p", async (status) => {
+    await expect(look(fails(status))).rejects.toThrow(`HTTP ${status}`);
+  });
+
+  it("skips everything else, and never names the environment before", () => {
+    expect(build.if).toBe("${{ needs.ready.outputs.ready == 'true' }}");
+    expect([build.needs, release.needs]).toEqual(["ready", "build"]);
+    expect(release.if).toBeUndefined();
+    expect(ready.environment ?? build.environment).toBeUndefined();
+  });
+});
+
+describe("what the jobs may do", () => {
+  it("lets only the release sign in to AWS, in the environment staging", () => {
+    expect(workflow.permissions).toEqual({ contents: "read" });
+    expect(ready.permissions).toEqual({ actions: "read" });
+    expect(build.permissions).toBeUndefined();
+    expect(release.permissions).toEqual({
+      contents: "read",
+      "id-token": "write",
+    });
+    expect(release.environment?.name).toBe("staging");
+    expect(JSON.stringify([ready, build])).not.toMatch(/secrets\.|aws-sign-in/);
+  });
+
+  it("uses other people's actions only by commit", () => {
+    const used = Object.values(workflow.jobs)
+      .flatMap(({ steps }) => steps.flatMap(({ uses }) => uses ?? []))
+      .filter((action) => !action.startsWith("./"));
+    expect(used.length).toBeGreaterThan(0);
+    for (const action of used) expect(action).toMatch(/@[0-9a-f]{40}$/);
+  });
+});
+
+describe("which image staging ends on", () => {
+  it("runs one at a time, and never stops a release", () => {
+    expect(workflow.on).toEqual({
+      push: { branches: ["main"] },
+      workflow_dispatch: null,
+    });
+    expect(workflow.concurrency).toEqual({
+      group: "deploy-staging-${{ github.ref }}",
+      "cancel-in-progress": false,
+    });
+  });
+
+  it("builds the branch as it is now, and releases with the scripts of that commit", () => {
+    expect(build.steps[0]?.with?.ref).toBe("${{ github.ref }}");
+    expect(release.steps[0]?.with?.ref).toBe(
+      "${{ needs.build.outputs.commit }}",
+    );
+  });
+
+  it("releases the digest that the registry gave", () => {
+    const step = release.steps.find(({ id }) => id === "release");
+    expect(step?.env).toEqual({ DIGEST: "${{ steps.push.outputs.digest }}" });
+    expect(step?.run).toBe('pnpm aws release staging "$DIGEST"');
+  });
+});
