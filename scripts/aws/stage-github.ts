@@ -53,7 +53,7 @@ export async function connectStage(
     const reason = error instanceof Error ? error.message : String(error);
     throw new Error(
       `${stage}: NOT limited to main. ${reason.trim()}
-AWS has a lock too: the condition on \`ref\` in the role. What to do: "When GitHub refuses its lock" in docs/agents/aws.md.`,
+So GitHub won't release to it. AWS has a lock too, the condition on \`ref\` in the role.`,
       { cause: error },
     );
   }
