@@ -6,12 +6,11 @@ import { Hono } from "hono";
 import { env } from "@/env";
 import { app } from "./app";
 import { db } from "./db";
-import { hasOriginSecret } from "./origin-secret";
+import { letIn, readFront } from "./front";
 import { pages } from "./pages";
 import { createSender, sendBeforeEnd } from "./send-before-end";
-import { readProxy, visitorAddress } from "./visitor";
 
-const proxy = readProxy(env.TRUST_PROXY);
+const front = readFront(env);
 // A number also where the checks of src/env.ts are off
 const flushLimit = Number(env.TELEMETRY_FLUSH_MS ?? 0);
 const sendTelemetry = createSender(flushTelemetry, flushLimit);
@@ -19,18 +18,10 @@ const sendTelemetry = createSender(flushTelemetry, flushLimit);
 /** What docs/agents/build.md calls the contract of the image: the same code behind any platform. */
 const site = new Hono()
   .use(async (c, next) => {
-    const { headers } = c.req.raw;
-    if (!hasOriginSecret(env.ORIGIN_SECRET, c.req.header("x-origin-secret"))) {
+    const { address } = getConnInfo(c).remote;
+    if (!letIn(front, c.req.raw.headers, address)) {
       return c.json({ message: "Forbidden" }, 403);
     }
-    headers.delete("x-origin-secret");
-
-    // Better Auth limits sign-in attempts per address, and looks for it in this header. Always
-    // written here, because a caller can send it too
-    const { address } = getConnInfo(c).remote;
-    const visitor = visitorAddress(proxy, headers, address);
-    if (visitor) headers.set("x-forwarded-for", visitor);
-    else headers.delete("x-forwarded-for");
 
     await next();
 

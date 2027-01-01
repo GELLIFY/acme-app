@@ -100,6 +100,7 @@ function request(
   port: number,
   path: string,
   headers: Record<string, string> = {},
+  method = "GET",
 ) {
   return new Promise<{ status: number; text: string; end: number }>(
     (done, fail) => {
@@ -109,7 +110,7 @@ function request(
           connection: "close",
           ...headers,
         }).map(([name, value]) => `${name}: ${value}\r\n`);
-        socket.write(`GET ${path} HTTP/1.1\r\n${lines.join("")}\r\n`);
+        socket.write(`${method} ${path} HTTP/1.1\r\n${lines.join("")}\r\n`);
       });
       let text = "";
       let end = 0;
@@ -214,11 +215,14 @@ describe("the visitor's address", () => {
     ).toEqual(allTried);
   });
 
-  it("stops the server when the setting can't be read", async () => {
-    await expect(start({ TRUST_PROXY: "a, b" })).rejects.toThrow(
-      'TRUST_PROXY is "a, b"',
-    );
-  });
+  it.each(["a, b", "false", "none"])(
+    "stops the server at TRUST_PROXY=%p, which is no header",
+    async (TRUST_PROXY) => {
+      await expect(start({ TRUST_PROXY })).rejects.toThrow(
+        `TRUST_PROXY is "${TRUST_PROXY}"`,
+      );
+    },
+  );
 });
 
 /** A collector that notes when each request arrived, and answers after `delay`, or never. */
@@ -306,6 +310,12 @@ describe("the origin secret", () => {
     }
   });
 
+  it("stops the server when no request could match it", async () => {
+    const error = await start({ ORIGIN_SECRET: `${secret}\n` }).catch(String);
+    expect(error).toContain("ORIGIN_SECRET can't be sent in a header");
+    expect(error).not.toContain(secret);
+  });
+
   // The Lambda Web Adapter asks for `/` without the secret, and takes 100 to 499 as ready:
   // https://github.com/awslabs/aws-lambda-web-adapter/blob/v1.1.0/README.md
   it("answers the readiness check of the image on Lambda with a status it accepts", async () => {
@@ -342,6 +352,25 @@ describe("telemetry before the end of the response", () => {
       const { text, end } = await request(port, path, { ...headers, ...more });
 
       expect(text).toMatch(expected);
+      const at = collector.traceAt(id);
+      expect(at).toBeDefined();
+      expect(end - (at ?? end)).toBeGreaterThan(100);
+    },
+  );
+
+  // Their headers are all the client waits for
+  it.each(["/", "/api/none"])(
+    "has arrived before the client has the answer to HEAD %s",
+    async (path) => {
+      const collector = await startCollector(150);
+      const { port } = await start({
+        OTEL_EXPORTER_OTLP_ENDPOINT: collector.url,
+        TELEMETRY_FLUSH_MS: "1000",
+      });
+      const { id, headers } = newTrace();
+      const { text, end } = await request(port, path, headers, "HEAD");
+
+      expect(text).toEndWith("\r\n\r\n");
       const at = collector.traceAt(id);
       expect(at).toBeDefined();
       expect(end - (at ?? end)).toBeGreaterThan(100);

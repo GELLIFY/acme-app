@@ -75,15 +75,19 @@ The image can't know which platform it runs on, so these variables say it. All a
 | `ORIGIN_SECRET`      | everybody can call the server                           | a request without this value in `x-origin-secret` gets 403                                                      | add the header to every request, its own health checks included                                               |
 | `TELEMETRY_FLUSH_MS` | telemetry goes out in the background, every few seconds | each response ends only when its telemetry is sent, or after this many milliseconds, 1 to 1000                  | nothing. Set it where the process is stopped between requests, and only with a collector that answers quickly |
 
-- **The visitor's address** is what the limit on sign-in attempts counts by. The server always writes
-  `x-forwarded-for` itself, and the rest of the app reads only that. When the proxy's header is
-  missing, is a list or isn't an address, or there are fewer entries than proxies, the connection's
-  address is used. Behind a proxy that isn't in `TRUST_PROXY` all visitors share one limit.
+- **The visitor's address** is what the limit on sign-in attempts counts by, and each session stores it.
+  The server always writes `x-forwarded-for` itself, and the rest of the app reads only that. When the
+  proxy's header is missing, is a list or isn't an address, or there are fewer entries than proxies,
+  the connection's address is used. Behind a proxy that isn't in `TRUST_PROXY` all visitors share one
+  limit, and their sessions store the proxy's address instead of theirs.
 - **`TRUST_PROXY` believes whoever can reach the server.** If callers can go around the proxy, set
-  `ORIGIN_SECRET` too. A value that can't be read stops the server when it starts.
+  `ORIGIN_SECRET` too. For no proxy leave it unset: words like `false` or `none` stop the server when
+  it starts, like any value that can't be read. A header needs a hyphen in its name.
 - **`ORIGIN_SECRET` has no exceptions**, `/api/health` included. The adapter for Lambda asks for `/`
   before it lets requests in and takes any status from 100 to 499 as ready, so 403 is enough. Don't
-  narrow that with `AWS_LWA_READINESS_CHECK_HEALTHY_STATUS`. Empty is the same as unset.
+  narrow that with `AWS_LWA_READINESS_CHECK_HEALTHY_STATUS`. Empty is the same as unset. The
+  server doesn't start with a value that no header can carry: only ASCII, and no space or line break
+  at either end.
 - **`TELEMETRY_FLUSH_MS` holds only the end**: the rest of a stream goes out as it comes. Short
   answers become streams too, so they lose their `content-length`. Without a collector that answers,
   every response takes the whole limit. The span of a request is sent with it, and it ends when the

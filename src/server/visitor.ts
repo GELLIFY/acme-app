@@ -9,8 +9,12 @@ export type Proxy =
   /** Proxies that each add the address they see at the end of `x-forwarded-for`. */
   | { kind: "chain"; trusted: number };
 
-/** A number of proxies, or the name of a header and maybe a path in its JSON. */
-const proxySetting = /^(?:[1-9]\d?|[a-z][\w-]*(?::[\w-]+(?:\.[\w-]+)*)?)$/i;
+/**
+ * A number of proxies, or the name of a header and maybe a path in its JSON. The name needs a hyphen:
+ * otherwise `false` or `none` would be a header that every caller can send.
+ */
+const proxySetting =
+  /^(?:[1-9]\d?|(?!no-)[a-z]\w*(?:-\w+)+(?::[\w-]+(?:\.[\w-]+)*)?)$/i;
 
 /** Reads `TRUST_PROXY`, see `.env.example`. */
 export function readProxy(setting: string | undefined): Proxy {
@@ -18,7 +22,7 @@ export function readProxy(setting: string | undefined): Proxy {
   // Guessing would mean believing the wrong header
   if (!proxySetting.test(setting)) {
     throw new Error(
-      `TRUST_PROXY is "${setting}": use a number of proxies or the name of a header`,
+      `TRUST_PROXY is "${setting}". Leave it unset for no proxy. Otherwise use a number of proxies from 1 to 99, or the name of a header with a hyphen in it, such as x-viewer-ip`,
     );
   }
   if (/^\d+$/.test(setting)) return { kind: "chain", trusted: Number(setting) };
