@@ -180,6 +180,8 @@ access and Docker.
 ```sh
 pnpm aws push                         # build the image, put it in the registry, print its digest
 pnpm aws up staging                   # create the stage, or change it. Shows the changes and asks
+pnpm aws up staging --github          # the same, with a role that lets GitHub release to it
+pnpm aws github staging               # let only main use the stage's environment on GitHub
 pnpm aws release staging sha256:…     # the migrations of that image, then the image
 pnpm aws promote staging production   # run there the image that staging runs
 pnpm aws back production              # the image from before
@@ -202,6 +204,7 @@ else. So don't change these tags by hand.
 | ------------------------------------------------------------------- | ----------------------------------- |
 | Function, address, role, logs (30 days) and database                | `up`, from `infra/stage.yaml`       |
 | Database user `app` and its database `main`                         | `up`, because AWS can't create them |
+| Role `acme-app-stage-<stage>-github`                                | `up`, only with `--github`          |
 | Secret `BETTER_AUTH_SECRET`, in Parameter Store                     | `up`, if it is missing              |
 | The function's variables and versions, and where its address points | `release`, `promote` and `back`     |
 | The registry `acme-app-images`, one for all the stages              | `push`, from `infra/registry.yaml`  |
@@ -240,6 +243,43 @@ A release that stops or fails is not undone everywhere. It can leave its migrati
 its image and variables on the function's `$LATEST`, and a version that nobody gets. Visitors don't see
 them, and the next release replaces `$LATEST`. That is also true of an image that can't start.
 
+### Letting GitHub release to a stage
+
+Two commands, in this order, for a stage that exists:
+
+```sh
+pnpm aws up staging --github
+pnpm aws github staging
+```
+
+**The first one adds a role to the stage.** It needs GitHub's sign-in provider in the account, and never
+creates or changes it. It shows which repo and environment the role trusts, and asks. A later `up`
+without `--github` keeps the role, and `down` deletes it with the stage. Run it again with `--github`
+after you rename or transfer the repo.
+
+The role accepts only this repo, only the environment with the stage's name, and only `main`: the same
+two locks as [production](#what-keeps-other-branches-out). With it GitHub can:
+
+- push images to the one registry, and read them
+- change the code and the settings of the stage's function, make versions of it, call it, and choose
+  which one visitors get
+- read the stage's settings and secrets in Parameter Store
+- connect to the stage's database as `app`, the user the migrations run as
+- read the stage's stack
+
+It can't change a stack or a permission, or touch another stage, production or the previews. So
+`pnpm aws push` doesn't work with it, because that also looks after the registry's stack. Use
+`pnpm aws push <file>`, which takes an image that `docker save` wrote.
+
+**The second one limits the GitHub environment `staging` to `main`**, reads the rule back, and stops if
+it is missing. It changes no other environment. Then it saves the account number as a secret of that
+environment. It refuses a stage called `production`, `preview` or `preview-pool`, because those
+environments are in use already. Without the rule GitHub can't release to the stage: use
+`pnpm aws release` from a laptop.
+
+`down` doesn't touch GitHub. After it, delete the environment too:
+`gh api -X DELETE 'repos/{owner}/{repo}/environments/staging'`.
+
 ### Cost and the pause
 
 Without requests the database pauses. Then a stage costs only its storage, $0.119 per GB and month.
@@ -254,8 +294,8 @@ database: 17 seconds when we measured it, and AWS says 30 or more after a day. T
 
 ### Taking everything down
 
-`pnpm aws down <stage>` deletes the database with its backups, the function, the logs and the
-settings. It asks for the name of the stage, and takes about nine minutes. `staging` and `production` are protected: AWS refuses to
+`pnpm aws down <stage>` deletes the database with its backups, the function, the logs, the role for
+GitHub and the settings. It asks for the name of the stage, and takes about nine minutes. `staging` and `production` are protected: AWS refuses to
 delete their database, and `down` refuses too unless you add `--even-staging` or `--even-production`.
 
 The images stay, because other stages may use them. Nothing in the registry expires, so delete old
@@ -281,7 +321,7 @@ aws cloudformation delete-stack --region eu-central-1 --stack-name acme-app-imag
   whoever can read functions in the account. Production does the same today.
 - **The token for the migrations is visible in `docker inspect`** on your machine while they run. It
   opens only that database, and for 15 minutes.
-- No workflow and no role for GitHub.
+- No workflow uses the role for GitHub yet.
 - The database keeps backups for one day, the default, and there is no alarm.
 
 ### Trying a change to the stages

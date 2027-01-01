@@ -116,6 +116,12 @@ export async function step<T>(name: string, run: () => Promise<T>): Promise<T> {
   return result;
 }
 
+/** Adds text to the page of a GitHub workflow's run. Anywhere else it does nothing. */
+export function addSummary(markdown: string) {
+  const file = process.env.GITHUB_STEP_SUMMARY;
+  if (file) appendFileSync(file, `${markdown}\n`);
+}
+
 /** Hands a value to the next steps of a GitHub workflow. */
 export function setOutput(name: string, value: string) {
   const file = process.env.GITHUB_OUTPUT;

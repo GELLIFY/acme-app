@@ -94,7 +94,8 @@ export async function planStack(change: {
       ...(change.template
         ? { TemplateBody: readFileSync(change.template, "utf8") }
         : { UsePreviousTemplate: true }),
-      Capabilities: ["CAPABILITY_IAM"],
+      // Named, because the role for GitHub has a name that the workflow knows
+      Capabilities: ["CAPABILITY_NAMED_IAM"],
       Parameters: change.parameters,
       Tags: change.tags,
     }),

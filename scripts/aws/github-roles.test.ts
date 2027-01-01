@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 
 import { connectGitHub, describeChange, gitHubSubject } from "./setup";
+import { connectStage, gitHubJob } from "./stage-github";
 
 const issuer = "token.actions.githubusercontent.com";
 const subject = "repo:acme/app";
@@ -18,21 +19,35 @@ type Template = {
             Condition: Record<string, Record<string, string>>;
           }[];
         };
+        Policies: {
+          PolicyDocument: {
+            Statement: {
+              Effect: string;
+              Action: string | string[];
+              Resource: string | string[];
+            }[];
+          };
+        }[];
       };
     }
   >;
 };
-const template = Bun.YAML.parse(
-  readFileSync("infra/template.yaml", "utf8"),
-) as Template;
+const readTemplate = (file: string) =>
+  Bun.YAML.parse(readFileSync(file, "utf8")) as Template;
+const template = readTemplate("infra/template.yaml");
+const stageTemplate = readTemplate("infra/stage.yaml");
 
 /**
  * Whether the role's trust policy accepts a token. Not IAM itself, only its documented rule for
  * StringEquals: every key must be in the token with exactly this value.
  */
-function accepts(role: string, token: Record<string, string>) {
+function accepts(
+  role: string,
+  token: Record<string, string>,
+  { Resources } = template,
+) {
   const statements =
-    template.Resources[role]?.Properties.AssumeRolePolicyDocument.Statement;
+    Resources[role]?.Properties.AssumeRolePolicyDocument.Statement;
   if (statements?.length !== 1) throw new Error(`${role}: expected one rule`);
   const [{ Effect, Action, Condition }] = statements as [
     (typeof statements)[0],
@@ -43,7 +58,10 @@ function accepts(role: string, token: Record<string, string>) {
   return Object.entries(Condition.StringEquals ?? {}).every(
     ([key, value]) =>
       token[key.replace(`${issuer}:`, "")] ===
-      value.replace("${GitHubSubject}", subject),
+      value
+        .replace("${GitHubSubject}", subject)
+        // In the template of a stage it is the whole name of the job
+        .replace(/^GitHubSubject$/, `${subject}:environment:staging`),
   );
 }
 
@@ -88,6 +106,72 @@ describe("the roles GitHub signs in with", () => {
     const ref = "refs/pull/1/merge";
     expect(accepts("GitHubPreview", token("preview", ref))).toBe(true);
     expect(accepts("GitHubPreview", token("production", ref))).toBe(false);
+  });
+});
+
+describe("the role GitHub releases to a stage with", () => {
+  const role = stageTemplate.Resources.GitHub;
+
+  it("accepts only main, in the environment of the stage", () => {
+    const given = (claims: Record<string, string>) =>
+      accepts("GitHub", claims, stageTemplate);
+    const main = token("staging", "refs/heads/main");
+    expect(given(main)).toBe(true);
+    for (const ref of ["refs/heads/a", "refs/tags/main", "refs/pull/1/merge"]) {
+      expect(given({ ...main, ref })).toBe(false);
+    }
+    const { ref: _, ...withoutRef } = main;
+    expect(given(withoutRef)).toBe(false);
+    expect(given(token("production", "refs/heads/main"))).toBe(false);
+    expect(given({ ...main, aud: "https://github.com/acme" })).toBe(false);
+  });
+
+  it("is there only when asked for", () => {
+    expect(role).toMatchObject({ Condition: "HasGitHub" });
+    expect(stageTemplate).toMatchObject({
+      Parameters: { GitHubSubject: { Default: "" } },
+      Conditions: { HasGitHub: [["GitHubSubject", ""]] },
+    });
+  });
+
+  // All of it, so that a new right has to be written here too
+  it("can push to the registry and release to its own stage, and nothing else", () => {
+    const rights = role?.Properties.Policies.flatMap(({ PolicyDocument }) =>
+      PolicyDocument.Statement.flatMap(({ Effect, Action, Resource }) => {
+        expect(Effect).toBe("Allow");
+        const where = [Resource].flat().join(" ");
+        return [Action].flat().map((action) => `${action} ${where}`);
+      }),
+    );
+    const arn = (service: string) =>
+      `arn:\${AWS::Partition}:${service}:\${AWS::Region}:\${AWS::AccountId}`;
+    const registry = `${arn("ecr")}:repository/\${Registry}`;
+    const app = "App.Arn ${App.Arn}:*";
+    const settings = `${arn("ssm")}:parameter/\${AWS::StackName}`;
+    expect(rights?.sort()).toEqual(
+      [
+        "cloudformation:DescribeStacks AWS::StackId",
+        "ecr:GetAuthorizationToken *",
+        `ecr:BatchCheckLayerAvailability ${registry}`,
+        `ecr:BatchGetImage ${registry}`,
+        `ecr:CompleteLayerUpload ${registry}`,
+        `ecr:DescribeImages ${registry}`,
+        `ecr:GetDownloadUrlForLayer ${registry}`,
+        `ecr:InitiateLayerUpload ${registry}`,
+        `ecr:PutImage ${registry}`,
+        `ecr:UploadLayerPart ${registry}`,
+        `lambda:GetAlias ${app}`,
+        `lambda:GetFunction ${app}`,
+        `lambda:GetFunctionConfiguration ${app}`,
+        `lambda:InvokeFunction ${app}`,
+        `lambda:PublishVersion ${app}`,
+        `lambda:UpdateAlias ${app}`,
+        `lambda:UpdateFunctionCode ${app}`,
+        `lambda:UpdateFunctionConfiguration ${app}`,
+        `ssm:GetParametersByPath ${settings} ${settings}/*`,
+        `rds-db:connect ${arn("rds-db")}:dbuser:\${Database.DBClusterResourceId}/app`,
+      ].sort(),
+    );
   });
 });
 
@@ -309,6 +393,63 @@ describe("connectGitHub", () => {
         expect(rules[name]).toHaveLength(1);
       }
       expect(changes).not.toContain(secret);
+    },
+  );
+});
+
+describe("connectStage", () => {
+  const job = "repo:acme/app:environment:staging";
+  const trusts = (given?: string) => async () => given;
+  const others = /environments\/(production|preview|preview-pool)\b/;
+
+  it("limits the environment of the stage and no other, then saves the account there", async () => {
+    const { run, changes, rules } = fakeGitHub("repo:acme/app");
+    const before = structuredClone(rules.production);
+    await connectStage("123", "staging", { run, trusted: trusts(job) });
+    expect(rules.staging).toMatchObject([{ name: "main", type: "branch" }]);
+    expect(rules.production).toEqual(before);
+    expect(changes.filter((call) => others.test(call))).toEqual([]);
+    expect(changes.at(-1)).toBe(
+      "secret set AWS_ACCOUNT_ID --repo acme/app --env staging --body 123",
+    );
+  });
+
+  it("stops when GitHub doesn't show the rule", async () => {
+    const { run, changes } = fakeGitHub("repo:acme/app", (call) =>
+      call.endsWith("staging/deployment-branch-policies")
+        ? '{"branch_policies":[]}'
+        : undefined,
+    );
+    const options = { run, trusted: trusts(job) };
+    await expect(connectStage("123", "staging", options)).rejects.toThrow(
+      "staging: NOT limited to main. GitHub didn't keep only this rule. It has: none",
+    );
+    expect(changes.join()).not.toContain("secret set");
+  });
+
+  it.each([
+    ["no role", undefined, "has no role for GitHub"],
+    ["an empty one", "", "has no role for GitHub"],
+    ["one for another repo", "repo:acme/old:environment:staging", "trusts"],
+  ])("changes nothing when the stage has %s", async (_, given, reason) => {
+    const { run, changes } = fakeGitHub("repo:acme/app");
+    const options = { run, trusted: trusts(given) };
+    const error = await connectStage("123", "staging", options).catch(String);
+    expect(error).toContain(reason);
+    expect(error).toContain("pnpm aws up staging --github");
+    expect(changes).toEqual([]);
+  });
+
+  it.each(["production", "preview", "preview-pool"])(
+    "refuses %s, which has an environment already",
+    async (stage) => {
+      const { run, changes } = fakeGitHub("repo:acme/app");
+      const trusted = trusts(`repo:acme/app:environment:${stage}`);
+      expect(() => gitHubJob(stage, run)).toThrow("infra/template.yaml");
+      await expect(
+        connectStage("123", stage, { run, trusted }),
+      ).rejects.toThrow("infra/template.yaml");
+      expect(changes).toEqual([]);
     },
   );
 });

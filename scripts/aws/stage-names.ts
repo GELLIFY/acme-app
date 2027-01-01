@@ -1,4 +1,4 @@
-import type { Tag } from "@aws-sdk/client-cloudformation";
+import type { Parameter, Stack, Tag } from "@aws-sdk/client-cloudformation";
 import { project, region } from "./shared";
 
 // What everything of a stage is called on AWS. "-stage-" keeps a stage called "production" apart
@@ -90,6 +90,23 @@ export function tagsFor(stage?: string, env = process.env) {
   }
   return Object.entries(tags).map(([Key, Value]) => ({ Key, Value }));
 }
+
+/**
+ * What a change gives to infra/stage.yaml. Everything it doesn't name stays as the stack has it:
+ * left out, AWS would put back the default of the template, and delete the role for GitHub.
+ */
+export const stageParameters = (
+  stack: Stack | undefined,
+  change: Record<string, string>,
+): Parameter[] => [
+  ...(stack?.Parameters ?? [])
+    .filter(({ ParameterKey = "" }) => !(ParameterKey in change))
+    .map(({ ParameterKey }) => ({ ParameterKey, UsePreviousValue: true })),
+  ...Object.entries(change).map(([ParameterKey, ParameterValue]) => ({
+    ParameterKey,
+    ParameterValue,
+  })),
+];
 
 /** A digest names one image forever. A tag could mean another image tomorrow. */
 export function checkDigest(digest: string) {

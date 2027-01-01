@@ -10,10 +10,13 @@
  *   pnpm aws preview <pr>       deploy to the environment of a pull request
  *   pnpm aws pool               delete what closed PRs used, and keep a spare ready
  *
- * Stages from the container image, see docs/agents/aws.md. No workflow uses them yet:
+ * Stages from the container image, see docs/agents/aws.md:
  *
  *   pnpm aws push                    build the image, put it in the registry, print its digest
+ *   pnpm aws push <file>             the same with an image that `docker save` wrote
  *   pnpm aws up <stage>              create or change a stage, after showing what would change
+ *   pnpm aws up <stage> --github     the same, with a role that lets GitHub release to it
+ *   pnpm aws github <stage>          let only main use the stage's environment on GitHub
  *   pnpm aws release <stage> <digest> run its migrations, then the image itself
  *   pnpm aws promote <from> <to>     run on a stage the image that another one runs
  *   pnpm aws back <stage>            put the image from before back
@@ -40,16 +43,28 @@ const yes = flags.includes("--yes");
 const commands: Record<string, (account: string) => Promise<unknown>> = {
   setup: setUp,
   settings: applySettings,
-  github: connectGitHub,
+  // Also with an empty name, such as a variable without a value: that must not reach production
+  github: async (account) =>
+    process.argv.length > 3
+      ? (await import("./aws/stage-github")).connectStage(account, argument)
+      : connectGitHub(account),
   releases: listReleases,
   rollback: () => rollBack(argument),
   production: deployProduction,
   preview: () => deployPreview(argument),
   pool: tidyPool,
   // Loaded only when asked for, so they can't break the commands above
-  push: async (account) => (await import("./aws/images")).push(account, yes),
+  push: async (account) => {
+    const images = await import("./aws/images");
+    return argument && !argument.startsWith("--")
+      ? images.pushFile(account, argument)
+      : images.push(account, yes);
+  },
   up: async (account) =>
-    (await import("./aws/stages")).up(account, argument, yes),
+    (await import("./aws/stages")).up(account, argument, {
+      yes,
+      github: flags.includes("--github"),
+    }),
   release: async (account) =>
     (await import("./aws/stage-release")).release(account, argument, second),
   promote: async (account) =>

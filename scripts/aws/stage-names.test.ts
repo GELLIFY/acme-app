@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import type { Stack } from "@aws-sdk/client-cloudformation";
 
 import { project } from "./shared";
 import {
@@ -10,6 +11,7 @@ import {
   registryName,
   settingsPath,
   stackName,
+  stageParameters,
   tagsFor,
 } from "./stage-names";
 
@@ -162,5 +164,41 @@ describe("checkDown", () => {
     for (const stage of ["staging", "production"]) {
       expect(isSure(stage, ["--yes", `--even-${stage}`])).toBe(false);
     }
+  });
+});
+
+describe("stageParameters", () => {
+  const keep = (ParameterKey: string) => ({
+    ParameterKey,
+    UsePreviousValue: true,
+  });
+  const set = (ParameterKey: string, ParameterValue: string) => ({
+    ParameterKey,
+    ParameterValue,
+  });
+  const stack = (...names: string[]) =>
+    ({ Parameters: names.map((name) => set(name, "old")) }) as Stack;
+
+  it("gives a new stage only what it is told", () => {
+    expect(stageParameters(undefined, { Image: "a" })).toEqual([
+      set("Image", "a"),
+    ]);
+  });
+
+  it("keeps the role for GitHub and the image when a change doesn't name them", () => {
+    const now = stack("Image", "Protected", "GitHubSubject", "Registry");
+    expect(stageParameters(now, { Protected: "true" })).toEqual([
+      keep("Image"),
+      keep("GitHubSubject"),
+      keep("Registry"),
+      set("Protected", "true"),
+    ]);
+  });
+
+  // AWS refuses to keep a value that the stack never had
+  it("names nothing that an older stack doesn't have", () => {
+    expect(
+      stageParameters(stack("Image", "Protected"), { Protected: "false" }),
+    ).toEqual([keep("Image"), set("Protected", "false")]);
   });
 });

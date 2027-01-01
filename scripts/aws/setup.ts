@@ -61,7 +61,7 @@ async function ensureSecret(name: string) {
   return Value;
 }
 
-function gh(args: string[], input?: unknown) {
+export function gh(args: string[], input?: unknown) {
   const { status, stdout, stderr } = spawnSync("gh", args, {
     encoding: "utf8",
     input: input === undefined ? undefined : JSON.stringify(input),
@@ -70,7 +70,7 @@ function gh(args: string[], input?: unknown) {
   return stdout.trim();
 }
 
-const repository = (run = gh) =>
+export const repository = (run = gh) =>
   run(["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"]);
 
 /**
@@ -206,7 +206,7 @@ export async function applySettings() {
  * Which branches may use each GitHub environment. The AWS roles trust these three, and the two that
  * run only main also check the branch, see infra/template.yaml.
  */
-const environments = {
+export const environments = {
   // Pull requests of this repository. GitHub gives those from forks no sign-in
   preview: "refs/pull/*/merge",
   "preview-pool": "main",
@@ -214,7 +214,7 @@ const environments = {
 };
 
 /** Lets only one branch, or kind of ref, use an environment, and checks that GitHub kept the rule. */
-function limitEnvironment(path: string, branch: string, run: typeof gh) {
+export function limitEnvironment(path: string, branch: string, run: typeof gh) {
   const policies = `${path}/deployment-branch-policies`;
   const read = () =>
     (
