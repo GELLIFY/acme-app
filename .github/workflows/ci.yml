@@ -4,6 +4,10 @@ on:
   pull_request:
   # The merge queue waits for these jobs, on a ref of its own for each group
   merge_group:
+  # Where there is no merge queue, nothing else tests what a merge or a direct push left on main.
+  # Where there is one, this repeats the checks that the group just passed
+  push:
+    branches: [main]
   # Reused by deploy-production.yml as the gate before migrations and deploy
   workflow_call:
 
@@ -12,6 +16,8 @@ permissions:
 
 # Literal prefix: in a called workflow `github.workflow` is the caller's name,
 # so using it here would clash with the caller's own concurrency group.
+# On main, one run at a time: of the commits that wait, GitHub keeps only the newest, which has the
+# others in it
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

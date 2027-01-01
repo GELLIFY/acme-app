@@ -10,10 +10,11 @@
 5. When its checks are green, run `pnpm land <number>`. It puts the pull request in GitHub's merge
    queue, which runs the checks again on top of the latest `main` and then merges it.
    If it says the queue is off, as in a private repo on GitHub's Free plan, a person merges the
-   pull request on GitHub, and only with green checks. See
+   pull request on GitHub, and only when every check is green or skipped. See
    [Without the merge queue](docs/agents/landing.md#without-the-merge-queue).
 
-Nobody has to approve it: the [required checks](docs/agents/landing.md) decide. If an AI agent
+Nobody has to approve it: the [required checks](docs/agents/landing.md) decide. Without the merge
+queue GitHub requires none, so the person who merges looks at them. If an AI agent
 wrote the code, you are still its author: read it all before landing it.
 
 Report security problems as described in [`SECURITY.md`](SECURITY.md), not in an issue.

@@ -16,10 +16,47 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # In a private repository the review needs GitHub Code Security. No setting that a workflow can
+  # read says whether it is there, so ask for the same list of changes as the review. Public
+  # repositories always have it. Its test is scripts/checks/workflows.test.ts
+  review_available:
+    if: ${{ github.event_name == 'pull_request' && github.event.repository.private }}
+    name: Dependency review available
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      available: ${{ steps.ask.outputs.available }}
+    steps:
+      - name: Ask GitHub
+        id: ask
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { base, head } = context.payload.pull_request;
+            try {
+              await github.request("GET /repos/{owner}/{repo}/dependency-graph/compare/{basehead}", {
+                ...context.repo,
+                basehead: `${base.sha}...${head.sha}`,
+              });
+            } catch (error) {
+              // Only GitHub's answer for a repository without Code Security. A missing permission
+              // or a rate limit is a 403 too, with another message: then the review runs and fails
+              if (error.status !== 403 || error.response?.data?.message !== "Forbidden") {
+                core.warning(`GitHub didn't say if the review is available: ${error.message}`);
+                return;
+              }
+              core.setOutput("available", "false");
+              core.notice(
+                "Dependency review is skipped: a private repository needs GitHub Code Security for it. Nobody checked the new packages of this pull request for known vulnerabilities.",
+              );
+            }
+
   # Blocks only vulnerabilities the PR introduces, not the existing backlog. Skipped in the merge
-  # queue, which GitHub counts as passed: it already answered on the pull request
+  # queue, which GitHub counts as passed: it already answered on the pull request. `!cancelled()`
+  # because the job above is skipped in public repositories, and must not take this one with it
   dependency_review:
-    if: ${{ github.event_name == 'pull_request' }}
+    needs: review_available
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.review_available.outputs.available != 'false' }}
     name: Dependency review
     runs-on: ubuntu-latest
     timeout-minutes: 10
