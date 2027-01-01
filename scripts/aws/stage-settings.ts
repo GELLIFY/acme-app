@@ -57,6 +57,9 @@ export const appVariables = (
   ...(!settings.OTEL_EXPORTER_OTLP_ENDPOINT && { OTEL_SDK_DISABLED: "true" }),
   // The app wants a value. Emails fail until there is a real one
   RESEND_API_KEY: "not-set",
+  // Nothing stands in front of a stage. To the app every connection is the adapter's, which writes
+  // here who called the address, over what a caller sent
+  TRUST_PROXY: "x-amzn-request-context:http.sourceIp",
   ...settings,
   APP_ENV: known.stage,
   RELEASE: known.digest.slice(0, "sha256:".length + 12),

@@ -104,8 +104,12 @@ On AWS Lambda the connection is always the adapter's, so there `TRUST_PROXY` has
 
 The adapter writes `x-amzn-request-context` itself from what Lambda says about the connection, over
 what a caller sent. Don't use `TRUST_PROXY=1` there: AWS doesn't say that a function address adds to
-`x-forwarded-for`, and a stage believed a forged one. None of this has run on Lambda yet, only with the
-adapter of the image and a stand-in for Lambda.
+`x-forwarded-for`, and a stage believed a forged one.
+
+A release sets the `TRUST_PROXY` of the first column by itself, unless the stage has a setting with that
+name. That value has run on Lambda, on a stage with a public address: sessions stored the visitor's public
+address, also when the caller forged `x-forwarded-for` or `x-amzn-request-context`. The rest of the table
+has run only with the adapter of the image and a stand-in for Lambda.
 
 ## Worktrees and cloud sessions
 
