@@ -1,4 +1,5 @@
 import {
+  type Parameter,
   paginateDescribeStacks,
   type Stack,
 } from "@aws-sdk/client-cloudformation";
@@ -7,7 +8,7 @@ import { cfn, project, step } from "./shared";
 import { confirm, deleteStack, findStack, planStack } from "./stack";
 import { prepareDatabase } from "./stage-database";
 import { checkDown, isProtected, stackName, tagsFor } from "./stage-names";
-import { addresses, readLive, readStage } from "./stage-release";
+import { addresses, digestOf, readLive, readStage } from "./stage-release";
 import {
   createSecret,
   deleteSettings,
@@ -19,24 +20,29 @@ import {
 export async function up(account: string, stage: string, yes: boolean) {
   const name = stackName(stage);
   const existing = await findStack(name);
-  const plan = await planStack({
+  const change = (image: Parameter, locked: boolean) => ({
     name,
     template: "infra/stage.yaml",
     parameters: [
+      image,
+      { ParameterKey: "Protected", ParameterValue: String(locked) },
+    ],
+    tags: tagsFor(stage),
+  });
+  const sameImage = { ParameterKey: "Image", UsePreviousValue: true };
+  const plan = await planStack(
+    change(
       // Releases change the image on the function itself, and this must not undo them
       existing
-        ? { ParameterKey: "Image", UsePreviousValue: true }
+        ? sameImage
         : {
             ParameterKey: "Image",
             ParameterValue: imageUri(account, await newestImage()),
           },
-      {
-        ParameterKey: "Protected",
-        ParameterValue: String(isProtected(stage)),
-      },
-    ],
-    tags: tagsFor(stage),
-  });
+      // Not while creating it, or AWS couldn't undo a creation that fails
+      isProtected(stage) && existing !== undefined,
+    ),
+  );
   const missing = missingSecrets(await readStageSettings(stage));
 
   if (plan || missing.length > 0) {
@@ -49,6 +55,10 @@ export async function up(account: string, stage: string, yes: boolean) {
       return;
     }
     if (plan) await step("Change the stage", plan.apply);
+    if (!existing && isProtected(stage)) {
+      const lock = await planStack(change(sameImage, true));
+      if (lock) await step("Protect the database", lock.apply);
+    }
     for (const secret of missing) await createSecret(stage, secret);
   }
 
@@ -72,7 +82,7 @@ export async function up(account: string, stage: string, yes: boolean) {
 const tag = ({ Tags }: Stack, key: string) =>
   Tags?.find((t) => t.Key === key)?.Value;
 
-/** Prints every stage with the image it runs and the one it can go back to. */
+/** Prints every stage with the image it runs and those it can go back to. */
 export async function listStages() {
   let found = false;
   for await (const { Stacks } of paginateDescribeStacks({ client: cfn }, {})) {
@@ -83,10 +93,12 @@ export async function listStages() {
       found = true;
       console.log(`${stage}  ${stack.StackStatus}`);
       if (!/^(CREATE|UPDATE.*)_COMPLETE$/.test(stack.StackStatus!)) continue;
-      const { history, digest, before } = await readLive(stage);
-      console.log(`  runs     ${history ? digest : "nothing yet"}`);
-      console.log(`  before   ${before ?? "nothing"}`);
+      const { history, digest } = await readLive(stage);
       console.log(`  address  ${addresses(stack).address}`);
+      console.log(`  runs     ${history ? digest : "nothing yet"}`);
+      for (const version of history ?? []) {
+        console.log(`  before   ${await digestOf(stack.StackName, version)}`);
+      }
     }
   }
   if (!found) console.log("There are no stages.");

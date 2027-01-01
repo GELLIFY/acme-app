@@ -49,7 +49,8 @@ export async function readStage(stage: string) {
   return addresses(stack);
 }
 
-async function digestOf(FunctionName: string, Qualifier: string) {
+/** The image of one version of a function. */
+export async function digestOf(FunctionName: string, Qualifier: string) {
   const { Code } = await lambda.send(
     new GetFunctionCommand({ FunctionName, Qualifier }),
   );
@@ -73,7 +74,6 @@ export async function readLive(stage: string) {
     version,
     digest: await digestOf(FunctionName, version),
     history,
-    before: history?.[0] && (await digestOf(FunctionName, history[0])),
     description: alias.Description ?? "",
     revision: alias.RevisionId,
   };
@@ -162,7 +162,11 @@ async function switchTo(
   const { address } = await readStage(stage);
   await step(`Check version ${next.version}`, () =>
     waitUntilHealthy(() => askVersion(FunctionName, next.version)),
-  );
+  ).catch((error) => {
+    throw new Error(
+      `Version ${next.version} doesn't work, so visitors still get version ${live.version}. ${String(error)}`,
+    );
+  });
   const move = (
     FunctionVersion: string,
     Description: string,
@@ -181,15 +185,20 @@ async function switchTo(
   const moved = await step(`Switch to version ${next.version}`, () =>
     move(next.version, writeHistory(next.history), live.revision),
   );
+  // Shorter, because visitors get it already. The check before has woken the database. For half a
+  // second the address can still give the old version, so a few good answers are not enough
+  const checkAddress = () =>
+    waitUntilHealthy(() => askAddress(address), { seconds: 30, inARow: 6 });
   try {
-    await step("Check the address", () =>
-      waitUntilHealthy(() => askAddress(address)),
-    );
+    await step("Check the address", checkAddress);
   } catch (error) {
-    await step(`Put version ${live.version} back`, () =>
-      move(live.version, live.description, moved.RevisionId),
+    await step(`Put version ${live.version} back`, async () => {
+      await move(live.version, live.description, moved.RevisionId);
+      if (live.history) await checkAddress();
+    });
+    throw new Error(
+      `Version ${next.version} doesn't work at the address, so version ${live.version} is back. ${String(error)}`,
     );
-    throw error;
   }
   return address;
 }
@@ -231,5 +240,6 @@ export async function back(stage: string) {
   const live = await readLive(stage);
   const next = stepBack(live.history);
   const address = await switchTo(stage, live, next);
-  console.log(`${stage} runs ${live.before} again\n${address}`);
+  const digest = await digestOf(stackName(stage), next.version);
+  console.log(`${stage} runs ${digest} again\n${address}`);
 }
