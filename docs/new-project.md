@@ -13,8 +13,7 @@ pnpm init:project "My Product" @GELLIFY/my-team "What it does and who uses it."
 ```
 
 The code owner must have write access to the repo. GitHub asks them for a review, but doesn't wait
-for it. The script changes the name, then removes
-itself. Look at the diff, commit and push it.
+for it. The script changes the name, then removes itself. Look at the diff, commit and push it.
 
 It leaves two things to you: emails need a sender address verified in Resend, and database
 tables keep the `acme_` prefix.
