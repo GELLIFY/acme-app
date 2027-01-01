@@ -226,7 +226,8 @@ Everything is named `acme-app-stage-<stage>` and has the tags `project` and `sta
 `back` skips the migrations: the database stays as it is. It always leads to another image, and
 running it twice goes back twice. To go forward again, release the digest.
 
-Don't run two releases on one stage at once: the second could migrate at the same time.
+When two releases meet on one stage, their migrations wait for each other, and the one that switches
+last fails without changing anything. Run it again.
 
 ### Cost and the pause
 
@@ -234,7 +235,10 @@ Without requests the database pauses. Then a stage costs only its storage, $0.11
 Awake, the database costs $0.14 per capacity unit and hour, between 0.5 and 2 units.
 The registry costs $0.10 per GB and month. Prices of January 2027 in Frankfurt.
 
-PAUSE_TEXT
+The pause comes about 12 minutes after the last request. AWS counts five minutes from the last open
+connection, and an idle function keeps its own open for a while. The next request waits for the
+database: 17 seconds when we measured it, and AWS says 30 or more after a day. The function may take
+60, so the request is slow but works. Anyone who calls the public address wakes the database.
 
 ### Taking everything down
 

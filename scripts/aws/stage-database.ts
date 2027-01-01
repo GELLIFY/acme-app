@@ -23,6 +23,8 @@ async function withDatabase<T>(
 ) {
   const pool = createPool(url, "aws-iam", {
     connectionTimeoutMillis: 60_000,
+    // The query that needed it fails by itself
+    onLostConnection: () => {},
     createSigner: (config) => new Signer({ ...config, region }),
   });
   try {
