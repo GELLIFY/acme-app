@@ -56,6 +56,40 @@ if [ "$first" != "$second" ]; then
 fi
 echo "nothing changed in $(wc -l <<<"$first" | tr -d ' ') lines of schema and migrations"
 
+echo "== Two runs at the same time"
+# On an empty database of their own, with a data migration slow enough that the second run always
+# finds the first one still at work. Everything happens in one container, so they start together
+sql "create database twice" >/dev/null
+code=0
+output=$(compose run --rm --no-deps -T -e BETTER_AUTH_SECRET= -e RESEND_API_KEY= \
+  -e DATABASE_URL=postgres://postgres:postgres@db:5432/twice app sh -s 2>&1 <<'EOF'
+mkdir -p /tmp/migrations/meta
+cat >/tmp/migrations/meta/_journal.json <<'JSON'
+{"version":"7","dialect":"postgresql","entries":[
+  {"idx":0,"version":"7","when":1,"tag":"0000_data","breakpoints":true}]}
+JSON
+cat >/tmp/migrations/0000_data.sql <<'SQL'
+CREATE TABLE IF NOT EXISTS "item" ("name" text);
+--> statement-breakpoint
+SELECT pg_sleep(3);
+--> statement-breakpoint
+INSERT INTO "item" VALUES ('once');
+SQL
+timeout 60 node dist/server/migrate.js /tmp/migrations & first=$!
+timeout 60 node dist/server/migrate.js /tmp/migrations & second=$!
+failed=0
+wait $first || failed=1
+wait $second || failed=1
+exit $failed
+EOF
+) || code=$?
+echo "$output"
+[ "$code" = 0 ] || fail "two runs at the same time should both succeed"
+[[ "$output" == *"Another run holds the lock"* ]] || fail "no run waited for the other"
+rows=$(compose exec -T db psql -U postgres -d twice -Atc 'select count(*) from item')
+echo "$rows row"
+[ "$rows" = 1 ] || fail "the data migration should run once"
+
 echo "== Migrations without a database"
 # Nothing listens on port 1
 code=0
