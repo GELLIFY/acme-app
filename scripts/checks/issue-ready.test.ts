@@ -202,7 +202,7 @@ describe("/formalize", () => {
   );
   const draft = template
     .replace(/<!--[\s\S]*?-->\n*/g, "")
-    .replace(/^- .*\n/gm, "")
+    .replace(/^-( .*)?\n/gm, "")
     .replace(/^## (.+)$/gm, (line, name) => `${line}\n\n${text[name]}`);
 
   function checkDraft(body: string, title = "Sort\n") {
@@ -223,6 +223,7 @@ describe("/formalize", () => {
 
   it("writes an issue that lacks only the label", () => {
     expect(draft).not.toContain("<!--");
+    expect(draft).not.toMatch(/^-( \[ \])?\s*$/m);
     expect(check({ body: draft, labels: { nodes: [] }, events: [] })).toBe(
       "1 Not ready: #1\n  - it has no ready-for-dev label\n",
     );
