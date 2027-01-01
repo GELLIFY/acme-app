@@ -11,10 +11,14 @@ issue → executor → reviewer → pnpm land → merge queue → main
 
 ## Before the first time
 
+- Set up the repo as in [Getting started](../../README.md#getting-started): Node, pnpm, bun, Docker and
+  `pnpm install`. `/deliver` and `pnpm land` also need [jq](https://jqlang.org/download/).
 - Install [Claude Code](https://code.claude.com/docs/en/setup) and sign in to GitHub with
-  `gh auth login`. You need write access to the repo.
-- `main` needs the merge queue, with the rules in `.github/rulesets/main.json`. Without it,
-  `/deliver` stops at the last step, with a reviewed pull request.
+  `gh auth login`. You need write access to the repo. The reviewer's verdicts and the
+  follow-up issues are posted under your account.
+- `main` needs the merge queue. Without it, `/deliver` stops at the last step, with a reviewed pull
+  request. An admin turns it on with section 3 of `docs/new-project.md`, which is in the template if
+  your project deleted it.
 - A new repo doesn't have the label. Create it once:
 
   ```sh
@@ -38,11 +42,16 @@ One issue is one change. If "Done when" has two unrelated halves, write two issu
 
 Read the issue once more, comments included, and add **ready-for-dev**. `/deliver` refuses an issue
 without it. In a public repo anyone can write an issue, and agents follow its text: the label says
-that someone with access has read it. Read it again if it was edited after that.
+that someone with access has read it. If the title or body changes after that, `/deliver` stops: read
+it again, then remove the label and add it back.
+
+The page hides HTML comments, so `/deliver` also refuses any that are not from the template. To see
+everything an issue contains, choose **Edit** and read the source.
 
 ## 3. Run it
 
-Open Claude Code in the repo, on an up-to-date `main`, and type:
+Pull `main` first, because the agents read AGENTS.md from your checkout. Then open Claude Code there
+and type:
 
 ```
 /deliver 123
@@ -53,6 +62,10 @@ It lands what the reviewer approves without waiting for you. To read the code fi
 
 Leave the session open until it ends. The agents work in their own copies under `.claude/worktrees/`,
 so you can keep using yours. You can ask how it is going at any time.
+
+To stop it, tell Claude to stop the run. To stop one agent, open `/tasks`, select it and press `x`.
+The pull request stays open. If it is already in the queue, see
+[Taking a change out of the queue](landing.md#taking-a-change-out-of-the-queue).
 
 ## What you will be asked
 
@@ -70,14 +83,16 @@ Landing releases nothing. Production is released by hand, see `docs/agents/aws.m
 - **The pull request:** what changed, the evidence, what was not verified, and the reviewer's
   verdict for every round.
 - **Your session:** a summary at the end. `/tasks` shows the agents at work.
-- **A new issue:** what the reviewer found but didn't block on. It has no label, so nothing starts
-  until you decide.
+- **A new issue:** what the reviewer found but didn't block on, or what is left after three reviews.
+  It has no label, so nothing starts until you decide.
+- **Only your session:** a security hole that is already on `main`. Claude doesn't publish it. Report
+  it in private, as [`SECURITY.md`](../../SECURITY.md) says.
 
 ## When it stops
 
 | It says                             | What to do                                                            |
 | ----------------------------------- | --------------------------------------------------------------------- |
-| The issue isn't ready               | Add what is missing, or the label, and run it again                   |
+| The issue isn't ready               | Do what it says, then run it again                                    |
 | Problems after three reviews        | Read the last verdict. Usually the issue asks for too much: split it  |
 | `Not landed: …`                     | The reason follows. See [Landing a change](landing.md)                |
 | The queue removed the change        | It stays open. See "When the queue removes a change" on the same page |
@@ -86,17 +101,18 @@ Landing releases nothing. Production is released by hand, see `docs/agents/aws.m
 
 ## How it is made
 
-| File                              | What it holds                                                  |
-| --------------------------------- | -------------------------------------------------------------- |
-| `.github/ISSUE_TEMPLATE/`         | the four sections                                              |
-| `.claude/skills/deliver/SKILL.md` | the loop: who starts, how many rounds, when to stop            |
-| `.claude/agents/executor.md`      | how to build: own worktree, checks, pull request, never merges |
-| `.claude/agents/reviewer.md`      | how to judge: clean context, runs it, attacks it, only reads   |
+| File                                    | What it holds                                                  |
+| --------------------------------------- | -------------------------------------------------------------- |
+| `.github/ISSUE_TEMPLATE/`               | the four sections                                              |
+| `.claude/skills/deliver/SKILL.md`       | the loop: who starts, how many rounds, when to stop            |
+| `.claude/skills/deliver/issue-ready.sh` | what makes an issue ready: label, no later edits, sections     |
+| `.claude/agents/executor.md`            | how to build: own worktree, checks, pull request, never merges |
+| `.claude/agents/reviewer.md`            | how to judge: clean context, runs it, attacks it, only reads   |
 
 - The reviewer doesn't get the executor's report, because someone told that it works looks less hard.
 - Both agents keep their context between rounds. The reviewer runs its earlier attacks again each
   time, because a fix can break what already worked.
-- They use the model of your session.
+- By default they use the model of your session.
 - These limits are instructions. What really keeps a bad change out of `main` is the
   [required checks and the queue](landing.md).
 

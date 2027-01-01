@@ -13,7 +13,7 @@
 Nobody has to approve it: the [required checks](docs/agents/landing.md) decide. If an AI agent
 wrote the code, you are still its author: read it all before landing it.
 
-To start from an issue and have agents do these steps, see
-[Delivering an issue with agents](docs/agents/delivering.md).
+`/deliver` is the exception: a second agent reviews instead of you, and the change lands unread
+unless you ask it to stop first. See [Delivering an issue with agents](docs/agents/delivering.md).
 
 Report security problems as described in [`SECURITY.md`](SECURITY.md), not in an issue.
