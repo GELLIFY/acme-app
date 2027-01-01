@@ -45,6 +45,10 @@ if ! bun scripts/checks/package-versions.ts; then
   echo "FAILED: package versions"
   exit 1
 fi
+if ! bun scripts/checks/land-command.ts; then
+  echo "FAILED: land command"
+  exit 1
+fi
 
 # No install scripts and no pnpmfile: they run before the checks and could change them
 if ! pnpm install --frozen-lockfile --ignore-scripts --ignore-pnpmfile >"$logs/install" 2>&1; then

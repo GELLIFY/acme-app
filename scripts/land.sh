@@ -108,7 +108,8 @@ rules=$(gh api "repos/{owner}/{repo}/rules/branches/$(jq -rn --arg base "$base" 
 
 # Says "ready" only when every required check passed, so no answer can't look like a good one.
 # A workflow can run twice on a commit, for example after a new label: like GitHub, look only at
-# its last run. When the rule names an app, only a result from that app counts as the check
+# its last run. When the rule names an app, only a result from that app counts as the check.
+# Workflows without an id would count as one, and a pass in one would hide a failure in another
 verdict=$(jq -rn '
   input as $pr | input as $rules
   | ([$rules[] | select(.type == "required_status_checks")
@@ -130,6 +131,9 @@ verdict=$(jq -rn '
   ] as $problems
   | if $required == [] then "no ruleset requires any check, so nothing would test it"
     elif $checks.pageInfo.hasNextPage then "it has more than 100 checks, and this script reads 100"
+    elif any($checks.nodes[]?; .checkSuite.workflowRun != null
+      and .checkSuite.workflowRun.workflow.databaseId == null)
+    then "some checks have no workflow id, so a failure could hide behind a later pass"
     elif $problems != [] then "these checks have to pass first:\n\($problems | join("\n"))"
     else "ready" end' <<<"$pr$rules")
 [ "$verdict" = ready ] || refuse "#$number is not ready: $verdict"

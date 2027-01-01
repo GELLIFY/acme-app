@@ -1,7 +1,5 @@
-# Changes to these files need a review from the owner.
+# GitHub asks the owner to review changes to these files, but doesn't wait: approvals are off.
 # Created a repo from this template? `pnpm init:project` puts your own team here.
-# GitHub enforces this only through branch rules, which private repos don't
-# have on the Free plan.
 
 # What decides whether a change passes
 /.github/                     @matteobadini @IvanCompagnoni
@@ -25,6 +23,8 @@ bunfig.toml                   @matteobadini @IvanCompagnoni
 /scripts/aws/                 @matteobadini @IvanCompagnoni
 /scripts/check.sh             @matteobadini @IvanCompagnoni
 /scripts/checks/              @matteobadini @IvanCompagnoni
+/scripts/land.sh              @matteobadini @IvanCompagnoni
+/scripts/land.test.ts         @matteobadini @IvanCompagnoni
 /scripts/vite/                @matteobadini @IvanCompagnoni
 tsconfig.json                 @matteobadini @IvanCompagnoni
 /src/tests/                   @matteobadini @IvanCompagnoni
