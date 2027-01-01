@@ -209,6 +209,9 @@ else. So don't change these tags by hand.
 - **Settings** are in Parameter Store, as `/acme-app-stage-<stage>/<NAME>`. Add them as
   [above](#settings-and-secrets). The next release uses them, also one of the same image. `APP_ENV`,
   `RELEASE`, `BETTER_AUTH_URL` and the database come from the release.
+- **The visitor's address** is the one that called the function, because the release sets `TRUST_PROXY` for
+  a stage without a proxy. A setting with that name wins: see
+  [what stands in front of the image](build.md#what-stands-in-front-of-the-image).
 - **The database has no password and no VPC.** Its address is public, and it lets in only AWS
   identities with `rds-db:connect`. The function's role has it for the user `app` only. An
   administrator of the account always gets in.
@@ -267,8 +270,9 @@ aws cloudformation delete-stack --region eu-central-1 --stack-name acme-app-imag
 
 - **Nothing stands in front of the address.** It is public, has no CloudFront and no origin secret, so
   anyone can call the function directly. Use only test data until that changes.
-- **A caller can choose the address the app sees**, with an `x-forwarded-for` header, so the limit on sign-in
-  attempts doesn't hold.
+- **The limit on sign-in attempts counts in the memory of each running copy of the function.** It counts per
+  visitor, and a caller can't choose the address it counts by. But when Lambda runs several copies, each one
+  starts from zero, and so does a new one.
 - **Telemetry can get lost.** Lambda stops the app as soon as a response ends, and the image sends its
   logs, traces and metrics later. The log lines in CloudWatch are not affected.
 - **The app owns its database**, the table that lists the migrations included, because the migrations
