@@ -30,8 +30,8 @@ who uses it, and add your own rules below as you need them.
   up. It skips new files that aren't in git yet. One round is enough, and docs or small fixes
   don't need it.
 - Keep changes to the checks and to the product in separate pull requests, or `Gate guard` fails.
-  `.github/workflows/gate-guard.yml` lists what counts as a check. `*.test.ts(x)` files and
-  documentation go with either.
+  `.github/workflows/gate-guard.yml` lists what counts as a check. `*.test.ts(x)` files outside
+  `src/routes` and documentation go with either.
 - On someone's machine, commit and push only when asked. In a cloud session, commit and push
   the session's branch when done, unless told not to: unpushed work is lost with the machine.
 - Open a pull request only when asked, and land it only when asked. Nobody approves it: the
