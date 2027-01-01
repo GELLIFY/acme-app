@@ -18,6 +18,7 @@ type Job = {
   needs?: string;
   if?: string;
   environment?: { name: string };
+  "timeout-minutes"?: number;
   permissions?: Record<string, string>;
   steps: {
     id?: string;
@@ -172,6 +173,11 @@ describe("which image staging ends on", () => {
       group: "deploy-staging-${{ github.ref }}",
       "cancel-in-progress": false,
     });
+  });
+
+  it("has time for the longest waits of a release, within one sign-in to AWS", () => {
+    expect(release["timeout-minutes"]).toBeGreaterThan(45);
+    expect(release["timeout-minutes"]).toBeLessThan(60);
   });
 
   it("builds the branch as it is now, and releases with the scripts of that commit", () => {
