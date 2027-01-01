@@ -1,0 +1,114 @@
+# One stage: the app from its container image, and a database. Each stage is a stack of its own, named
+# after the project and the stage. `pnpm aws up <stage>` creates and updates it, see
+# scripts/aws/stages.ts. Every name comes from the stack, so stages don't meet each other.
+#
+# Not here, because they are known only later or must stay out of the template: the settings of the
+# function, and in the database the user "app" and its database "main", which AWS can't create.
+AWSTemplateFormatVersion: "2010-09-09"
+Description: One stage of the app. Managed with "pnpm aws up".
+
+Parameters:
+  Image:
+    Type: String
+    Description: The image the function is created with. Releases change it on the function, not here
+  Protected:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Description: Whether AWS refuses to delete the database
+
+Resources:
+  # Express configuration: no VPC and no password. Anyone can reach the address, and only an AWS
+  # identity with rds-db:connect gets in. AWS creates the one instance, and deletes it with the cluster
+  Database:
+    Type: AWS::RDS::DBCluster
+    DeletionPolicy: Delete # `pnpm aws down` says so first. The default would leave a snapshot
+    UpdateReplacePolicy: Snapshot
+    Properties:
+      DBClusterIdentifier: !Ref AWS::StackName
+      Engine: aurora-postgresql
+      WithExpressConfiguration: true
+      DeletionProtection: !Ref Protected
+      ServerlessV2ScalingConfiguration:
+        MinCapacity: 0 # it pauses, and then costs only its storage
+        MaxCapacity: 2
+        SecondsUntilAutoPause: 300
+
+  Logs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/${AWS::StackName}"
+      RetentionInDays: 30
+
+  AppRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: !Sub "The app in ${AWS::StackName}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: app
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt Logs.Arn
+              - Effect: Allow
+                Action: rds-db:connect
+                Resource: !Sub "arn:${AWS::Partition}:rds-db:${AWS::Region}:${AWS::AccountId}:dbuser:${Database.DBClusterResourceId}/app"
+
+  App:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Ref AWS::StackName
+      PackageType: Image
+      Code: { ImageUri: !Ref Image }
+      Architectures: [arm64]
+      Role: !GetAtt AppRole.Arn
+      MemorySize: 1024
+      # The first request after a pause waits for the database, 20 seconds or more
+      Timeout: 60
+      LoggingConfig: { LogGroup: !Ref Logs }
+
+  FirstVersion:
+    Type: AWS::Lambda::Version
+    Properties: { FunctionName: !Ref App }
+
+  # What visitors get. Each release moves it to a new version and notes the earlier ones in its
+  # description, see scripts/aws/history.ts
+  Live:
+    Type: AWS::Lambda::Alias
+    Properties:
+      FunctionName: !Ref App
+      FunctionVersion: !GetAtt FirstVersion.Version
+      Name: live
+
+  # Open to anyone, and nothing stands in front of it yet
+  Address:
+    Type: AWS::Lambda::Url
+    Properties:
+      TargetFunctionArn: !Ref Live
+      AuthType: NONE
+      InvokeMode: RESPONSE_STREAM # what the Dockerfile sets for the adapter
+  AddressAccess:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Live
+      Action: lambda:InvokeFunctionUrl
+      Principal: "*"
+      FunctionUrlAuthType: NONE
+  InvokeAccess:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Live
+      Action: lambda:InvokeFunction
+      Principal: "*"
+      InvokedViaFunctionUrl: true
+
+Outputs:
+  Address: { Value: !GetAtt Address.FunctionUrl }
+  DatabaseHost: { Value: !GetAtt Database.Endpoint.Address }

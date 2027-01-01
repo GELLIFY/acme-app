@@ -1,0 +1,152 @@
+import { readFileSync } from "node:fs";
+import { createInterface } from "node:readline/promises";
+import {
+  CreateChangeSetCommand,
+  DeleteChangeSetCommand,
+  DeleteStackCommand,
+  DescribeChangeSetCommand,
+  DescribeStackEventsCommand,
+  DescribeStacksCommand,
+  ExecuteChangeSetCommand,
+  type Parameter,
+  type Stack,
+  type Tag,
+  waitUntilChangeSetCreateComplete,
+  waitUntilStackCreateComplete,
+  waitUntilStackDeleteComplete,
+  waitUntilStackUpdateComplete,
+} from "@aws-sdk/client-cloudformation";
+import { describeChange } from "./setup";
+import { cfn } from "./shared";
+
+const waiting = { client: cfn, minDelay: 2, maxDelay: 5, maxWaitTime: 1800 };
+
+/** Asks a person, who has to type `wanted`. */
+export async function confirm(question: string, wanted = "yes") {
+  const prompt = createInterface({
+    input: process.stdin,
+    output: process.stdout,
+  });
+  const answer = await prompt.question(`${question} Type ${wanted}: `);
+  prompt.close();
+  return answer.trim() === wanted;
+}
+
+/** The stack, or undefined when there is none. */
+export async function findStack(StackName: string) {
+  try {
+    const { Stacks } = await cfn.send(new DescribeStacksCommand({ StackName }));
+    // A question that nobody answered leaves an empty one
+    return Stacks?.find((s) => s.StackStatus !== "REVIEW_IN_PROGRESS");
+  } catch (error) {
+    if (String(error).includes("does not exist")) return undefined;
+    throw error;
+  }
+}
+
+/**
+ * Asks AWS what would change in a stack, without changing it. Returns undefined when nothing would.
+ * Without a template it keeps the one the stack has.
+ */
+export async function planStack(change: {
+  name: string;
+  template?: string;
+  parameters?: Parameter[];
+  tags: Tag[];
+}) {
+  const stack = { StackName: change.name };
+  const existing = await findStack(change.name);
+  if (existing && !/^(CREATE|UPDATE.*)_COMPLETE$/.test(existing.StackStatus!)) {
+    throw new Error(
+      `The stack ${change.name} is ${existing.StackStatus}. Look at it in CloudFormation first`,
+    );
+  }
+  const set = { ...stack, ChangeSetName: `change-${Date.now()}` };
+  const discard = async () => {
+    await cfn.send(new DeleteChangeSetCommand(set));
+    // The question alone has created an empty one
+    if (!existing) await cfn.send(new DeleteStackCommand(stack));
+  };
+  await cfn.send(
+    new CreateChangeSetCommand({
+      ...set,
+      ChangeSetType: existing ? "UPDATE" : "CREATE",
+      ...(change.template
+        ? { TemplateBody: readFileSync(change.template, "utf8") }
+        : { UsePreviousTemplate: true }),
+      Capabilities: ["CAPABILITY_IAM"],
+      Parameters: change.parameters,
+      Tags: change.tags,
+    }),
+  );
+  try {
+    await waitUntilChangeSetCreateComplete(waiting, set);
+  } catch (error) {
+    const { StatusReason = "" } = await cfn.send(
+      new DescribeChangeSetCommand(set),
+    );
+    await discard();
+    if (/didn't contain changes|No updates/.test(StatusReason)) return;
+    throw new Error(StatusReason || String(error));
+  }
+  const { Changes = [] } = await cfn.send(new DescribeChangeSetCommand(set));
+  return {
+    lines: Changes.map(({ ResourceChange }) => describeChange(ResourceChange)),
+    discard,
+    apply: async () => {
+      await cfn.send(new ExecuteChangeSetCommand(set));
+      const done = existing
+        ? waitUntilStackUpdateComplete
+        : waitUntilStackCreateComplete;
+      try {
+        await done(waiting, stack);
+      } catch (error) {
+        const reasons = await failures(change.name);
+        // AWS has undone everything and only the empty stack is left, which can't be used again
+        const { StackStatus } = (await findStack(change.name)) ?? {};
+        if (StackStatus === "ROLLBACK_COMPLETE") await deleteStack(change.name);
+        throw new Error(
+          `AWS couldn't change ${change.name}:\n${reasons.join("\n") || String(error)}`,
+        );
+      }
+    },
+  };
+}
+
+/** Why the last change failed. AWS lists the newest events first. */
+async function failures(StackName: string) {
+  const { StackEvents = [] } = await cfn.send(
+    new DescribeStackEventsCommand({ StackName }),
+  );
+  const start = StackEvents.findIndex(
+    (e) =>
+      e.ResourceType === "AWS::CloudFormation::Stack" &&
+      /^(CREATE|UPDATE|DELETE)_IN_PROGRESS$/.test(e.ResourceStatus ?? ""),
+  );
+  return StackEvents.slice(0, start < 0 ? undefined : start)
+    .filter(
+      (e) =>
+        e.ResourceStatus?.endsWith("_FAILED") &&
+        !e.ResourceStatusReason?.includes("cancelled"),
+    )
+    .map((e) => `${e.LogicalResourceId}: ${e.ResourceStatusReason}`);
+}
+
+export async function deleteStack(StackName: string) {
+  await cfn.send(new DeleteStackCommand({ StackName }));
+  try {
+    await waitUntilStackDeleteComplete(waiting, { StackName });
+  } catch (error) {
+    const reasons = await failures(StackName);
+    throw new Error(
+      `AWS couldn't delete ${StackName}:\n${reasons.join("\n") || String(error)}`,
+    );
+  }
+}
+
+/** A value the stack tells about what it made. */
+export const output = ({ Outputs }: Stack, key: string) => {
+  const value = Outputs?.find((o) => o.OutputKey === key)?.OutputValue;
+  if (!value) throw new Error(`The stack has no ${key}. Run "up" again`);
+  return value;
+};
