@@ -188,12 +188,15 @@ pnpm aws down try-1                   # delete a stage and all its data
 ```
 
 `push` builds the folder as it is, for arm64. A digest names one image forever, so what you promote is
-exactly what you tried. An image that didn't change keeps its digest. `push` and `up` ask only when
+exactly what you tried. An image that didn't change keeps its digest. The registry scans each one for known
+vulnerabilities: read the result in the AWS console. `push` and `up` ask only when
 something would change, and `--yes` answers for you.
 
 ### What is where
 
-Everything is named `acme-app-stage-<stage>` and has the tags `project` and `stage`.
+Everything is named `acme-app-stage-<stage>` and has the tags `project`, `kind` and `stage`. The
+commands touch a stack only if it has the right ones, because the name alone can belong to something
+else. So don't change these tags by hand.
 
 | Part                                                                | Made by                             |
 | ------------------------------------------------------------------- | ----------------------------------- |
@@ -226,13 +229,19 @@ Everything is named `acme-app-stage-<stage>` and has the tags `project` and `sta
 `back` skips the migrations: the database stays as it is. It always leads to another image, and
 running it twice goes back twice. To go forward again, release the digest.
 
-When two releases meet on one stage, their migrations wait for each other, and the one that switches
-last fails without changing anything. Run it again.
+When two releases meet on one stage, one of them stops with "Another release is running": visitors
+get the image of the other one. Rarely both stop, and visitors keep what they had. Run the one you
+want again when nothing else is running.
+
+A release that stops or fails is not undone everywhere. It can leave its migrations in the database,
+its image and variables on the function's `$LATEST`, and a version that nobody gets. Visitors don't see
+them, and the next release replaces `$LATEST`. That is also true of an image that can't start.
 
 ### Cost and the pause
 
 Without requests the database pauses. Then a stage costs only its storage, $0.119 per GB and month.
-Awake, the database costs $0.14 per capacity unit and hour, between 0.5 and 2 units.
+Awake, the database costs $0.14 per capacity unit and hour, between 0.5 and 2 units,
+plus $0.22 per million requests to its storage.
 The registry costs $0.10 per GB and month. Prices of January 2027 in Frankfurt.
 
 The pause comes about 12 minutes after the last request. AWS counts five minutes from the last open
@@ -262,12 +271,18 @@ aws cloudformation delete-stack --region eu-central-1 --stack-name acme-app-imag
   attempts doesn't hold.
 - **Telemetry can get lost.** Lambda stops the app as soon as a response ends, and the image sends its
   logs, traces and metrics later. The log lines in CloudWatch are not affected.
+- **The app owns its database**, the table that lists the migrations included, because the migrations
+  run as the same user. Someone who takes over the app can change or drop every table.
+- **`BETTER_AUTH_SECRET` is readable in the function's variables**, and in those of every version, for
+  whoever can read functions in the account. Production does the same today.
+- **The token for the migrations is visible in `docker inspect`** on your machine while they run. It
+  opens only that database, and for 15 minutes.
 - No workflow and no role for GitHub.
 - The database keeps backups for one day, the default, and there is no alarm.
 
 ### Trying a change to the stages
 
-`STAGE_REGISTRY=<name>` uses another registry, and `STAGE_TAGS=key=value` adds tags to everything, so you
+`STAGE_REGISTRY=<name>-images` uses another registry, and `STAGE_TAGS=key=value` adds tags to everything, so you
 can find what a trial made. Set both for every command, `down` included.
 
 ## Changing the AWS setup
