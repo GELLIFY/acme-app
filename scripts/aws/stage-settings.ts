@@ -8,9 +8,6 @@ import { ssm } from "./shared";
 import { databaseUrl } from "./stage-database";
 import { settingsPath, tagsFor } from "./stage-names";
 
-/** Made up once per stage, and never shown. */
-const secrets = ["BETTER_AUTH_SECRET"];
-
 /** The settings and secrets of a stage, from Parameter Store. */
 export async function readStageSettings(stage: string) {
   const settings: Record<string, string> = {};
@@ -26,15 +23,28 @@ export async function readStageSettings(stage: string) {
   return settings;
 }
 
-export const missingSecrets = (settings: Record<string, string>) =>
-  secrets.filter((name) => !settings[name]);
+/** The secrets a stage still needs. Made up once per stage, and never shown. */
+export function newSecrets(
+  settings: Record<string, string>,
+  { cloudFront }: { cloudFront: boolean },
+) {
+  const names = [
+    "BETTER_AUTH_SECRET",
+    ...(cloudFront ? ["ORIGIN_SECRET"] : []),
+  ];
+  return Object.fromEntries(
+    names
+      .filter((name) => !settings[name])
+      .map((name) => [name, randomBytes(32).toString("hex")]),
+  );
+}
 
 /** Fails when it exists already, so it can't replace one in use. */
-export const createSecret = (stage: string, name: string) =>
+export const createSecret = (stage: string, name: string, Value: string) =>
   ssm.send(
     new PutParameterCommand({
       Name: `${settingsPath(stage)}/${name}`,
-      Value: randomBytes(32).toString("hex"),
+      Value,
       Type: "SecureString",
       Tags: tagsFor(stage),
     }),
@@ -48,22 +58,51 @@ export async function deleteSettings(stage: string, names: string[]) {
   }
 }
 
-/** Everything the app gets on a stage. What the release knows wins over Parameter Store. */
-export const appVariables = (
+/** What the stack of a stage tells: the address visitors use, and whether it is CloudFront's. */
+export type Site = { address: string; cloudFront: boolean };
+
+/**
+ * Everything the app gets on a stage. What the release knows wins over Parameter Store. Stops when
+ * CloudFront's secret is missing, because without it the app would answer to everyone.
+ */
+export function appVariables(
   settings: Record<string, string>,
-  known: { stage: string; digest: string; address: string; host: string },
-) => ({
-  // Without a place to send it, making telemetry would only cost time
-  ...(!settings.OTEL_EXPORTER_OTLP_ENDPOINT && { OTEL_SDK_DISABLED: "true" }),
-  // The app wants a value. Emails fail until there is a real one
-  RESEND_API_KEY: "not-set",
-  // Nothing stands in front of a stage. To the app every connection is the adapter's, which writes
-  // here who called the address, over what a caller sent
-  TRUST_PROXY: "x-amzn-request-context:http.sourceIp",
-  ...settings,
-  APP_ENV: known.stage,
-  RELEASE: known.digest.slice(0, "sha256:".length + 12),
-  BETTER_AUTH_URL: known.address,
-  DATABASE_URL: databaseUrl(known.host),
-  DB_AUTH: "aws-iam",
-});
+  known: Site & { stage: string; digest: string; host: string },
+): Record<string, string> {
+  if (known.cloudFront && !settings.ORIGIN_SECRET) {
+    throw new Error(
+      `The stage ${known.stage} has CloudFront, but Parameter Store has no ORIGIN_SECRET for it. Run "up" again`,
+    );
+  }
+  return {
+    // Without a place to send it, making telemetry would only cost time
+    ...(!settings.OTEL_EXPORTER_OTLP_ENDPOINT && { OTEL_SDK_DISABLED: "true" }),
+    // The app wants a value. Emails fail until there is a real one
+    RESEND_API_KEY: "not-set",
+    // To the app every connection is the adapter's. CloudFront writes the visitor in the first header,
+    // see infra/stage.yaml. Without it the adapter writes in the second who called the function's
+    // address. Both write over what a caller sent
+    TRUST_PROXY: known.cloudFront
+      ? "x-viewer-ip"
+      : "x-amzn-request-context:http.sourceIp",
+    ...settings,
+    APP_ENV: known.stage,
+    RELEASE: known.digest.slice(0, "sha256:".length + 12),
+    BETTER_AUTH_URL: known.address,
+    DATABASE_URL: databaseUrl(known.host),
+    DB_AUTH: "aws-iam",
+  };
+}
+
+/**
+ * Whether a version of the function can stand behind the stage's CloudFront. One made before it can't:
+ * it answers to everyone, and accepts sign-ins only at the old address. Nor can one with another secret.
+ */
+export const fitsSite = (
+  variables: Record<string, string>,
+  { address, cloudFront }: Site,
+  settings: Record<string, string>,
+) =>
+  !cloudFront ||
+  (variables.BETTER_AUTH_URL === address &&
+    variables.ORIGIN_SECRET === settings.ORIGIN_SECRET);

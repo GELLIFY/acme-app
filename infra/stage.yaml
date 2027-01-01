@@ -23,8 +23,14 @@ Parameters:
     Type: String
     Default: ""
     Description: The registry where GitHub may push images. Used only with GitHubSubject
+  OriginSecret:
+    Type: String
+    Default: ""
+    NoEcho: true
+    Description: CloudFront adds it to every request, and the app refuses requests without it. Empty means no CloudFront
 
 Conditions:
+  HasCloudFront: !Not [!Equals [!Ref OriginSecret, ""]]
   HasGitHub: !Not [!Equals [!Ref GitHubSubject, ""]]
 
 Resources:
@@ -98,7 +104,7 @@ Resources:
       FunctionVersion: !GetAtt FirstVersion.Version
       Name: live
 
-  # Open to anyone, and nothing stands in front of it yet
+  # Open to anyone. With CloudFront in front, the app itself refuses requests without its secret
   Address:
     Type: AWS::Lambda::Url
     Properties:
@@ -119,6 +125,92 @@ Resources:
       Action: lambda:InvokeFunction
       Principal: "*"
       InvokedViaFunctionUrl: true
+
+  # ---------------------------------------------------------------- CloudFront
+  #
+  # Only with `pnpm aws up <stage> --cloudfront`. AWS could also sign the requests to the function, but
+  # then every browser would have to send a hash of what it posts
+
+  Edge:
+    Type: AWS::CloudFront::Function
+    Condition: HasCloudFront
+    Properties:
+      Name: !Sub "${AWS::StackName}-edge"
+      AutoPublish: true
+      FunctionConfig:
+        Comment: Passes on the visitor's address
+        Runtime: cloudfront-js-2.0
+      FunctionCode: |
+        function handler(event) {
+          var request = event.request;
+          // Written over what the caller sent. The app reads it because of TRUST_PROXY
+          request.headers['x-viewer-ip'] = { value: event.viewer.ip };
+          return request;
+        }
+
+  # Keeps an answer only as long as the app says, and without a word from the app not at all
+  AssetsCache:
+    Type: AWS::CloudFront::CachePolicy
+    Condition: HasCloudFront
+    Properties:
+      CachePolicyConfig:
+        Name: !Sub "${AWS::StackName}-assets"
+        MinTTL: 0
+        DefaultTTL: 0
+        MaxTTL: 31536000
+        ParametersInCacheKeyAndForwardedToOrigin:
+          EnableAcceptEncodingBrotli: true
+          EnableAcceptEncodingGzip: true
+          CookiesConfig: { CookieBehavior: none }
+          HeadersConfig: { HeaderBehavior: none }
+          QueryStringsConfig: { QueryStringBehavior: none }
+
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Condition: HasCloudFront
+    Properties:
+      DistributionConfig:
+        Comment: !Ref AWS::StackName
+        Enabled: true
+        HttpVersion: http2and3
+        PriceClass: PriceClass_100
+        Origins:
+          - Id: app
+            DomainName: !Select [2, !Split ["/", !GetAtt Address.FunctionUrl]]
+            CustomOriginConfig:
+              OriginProtocolPolicy: https-only
+              OriginSSLProtocols: [TLSv1.2]
+              OriginReadTimeout: 60 # as long as the function may take. The default is 30
+            OriginCustomHeaders:
+              - { HeaderName: x-origin-secret, HeaderValue: !Ref OriginSecret }
+        # Nothing is kept here, so a release shows up at once
+        DefaultCacheBehavior:
+          TargetOriginId: app
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE]
+          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad # Managed: CachingDisabled
+          OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac # Managed: AllViewerExceptHostHeader
+          FunctionAssociations:
+            - {
+                EventType: viewer-request,
+                FunctionARN: !GetAtt Edge.FunctionMetadata.FunctionARN,
+              }
+        CacheBehaviors:
+          # Their names have a hash of the content, see src/server/pages.ts
+          - PathPattern: /assets/*
+            TargetOriginId: app
+            ViewerProtocolPolicy: redirect-to-https
+            Compress: true
+            CachePolicyId: !Ref AssetsCache
+        # Or a file that is asked for just before its release would be missing for ten seconds more
+        CustomErrorResponses:
+          - { ErrorCode: 404, ErrorCachingMinTTL: 0 }
+          - { ErrorCode: 500, ErrorCachingMinTTL: 0 }
+          - { ErrorCode: 502, ErrorCachingMinTTL: 0 }
+          - { ErrorCode: 503, ErrorCachingMinTTL: 0 }
+          - { ErrorCode: 504, ErrorCachingMinTTL: 0 }
+
+  # ---------------------------------------------------------------- what GitHub may do
 
   # Only with `pnpm aws up <stage> --github`. Runs only main's code: when a job uses an environment,
   # `sub` names the environment and not the branch, so `ref` checks the branch. It can do what
@@ -193,4 +285,8 @@ Resources:
 
 Outputs:
   Address: { Value: !GetAtt Address.FunctionUrl }
+  # What visitors use instead of Address, if the stage has CloudFront
+  Site:
+    Condition: HasCloudFront
+    Value: !Sub "https://${Distribution.DomainName}"
   DatabaseHost: { Value: !GetAtt Database.Endpoint.Address }

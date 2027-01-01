@@ -50,13 +50,20 @@ export async function askAddress(address: string): Promise<Answer> {
   }
 }
 
-/** The request of a visitor to `/api/health`, as a function address hands it to the function. */
-export const healthEvent = () => ({
+/**
+ * The request of a visitor to `/api/health`, as a function address hands it to the function. With the
+ * secret it comes from CloudFront, for a version that refuses everything else.
+ */
+export const healthEvent = (originSecret?: string) => ({
   version: "2.0",
   routeKey: "$default",
   rawPath: "/api/health",
   rawQueryString: "",
-  headers: { host: "release-check", "x-forwarded-for": "127.0.0.1" },
+  headers: {
+    host: "release-check",
+    "x-forwarded-for": "127.0.0.1",
+    ...(originSecret && { "x-origin-secret": originSecret }),
+  },
   requestContext: {
     accountId: "anonymous",
     apiId: "release-check",

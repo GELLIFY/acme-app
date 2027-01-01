@@ -96,20 +96,21 @@ The image can't know which platform it runs on, so these variables say it. All a
 
 On AWS Lambda the connection is always the adapter's, so there `TRUST_PROXY` has to be set:
 
-|                      | A stage today: public function address, no proxy | Behind CloudFront                                          |
-| -------------------- | ------------------------------------------------ | ---------------------------------------------------------- |
-| `TRUST_PROXY`        | `x-amzn-request-context:http.sourceIp`           | `x-viewer-ip`, which a CloudFront function has to write    |
-| `ORIGIN_SECRET`      | unset: nobody is there to add it                 | the value CloudFront adds to what it sends to the function |
-| `TELEMETRY_FLUSH_MS` | `1000`, if the stage has a collector             | the same                                                   |
+|                      | A stage without CloudFront: no proxy   | A stage behind CloudFront                                  |
+| -------------------- | -------------------------------------- | ---------------------------------------------------------- |
+| `TRUST_PROXY`        | `x-amzn-request-context:http.sourceIp` | `x-viewer-ip`, which a CloudFront function writes          |
+| `ORIGIN_SECRET`      | unset: nobody is there to add it       | the value CloudFront adds to what it sends to the function |
+| `TELEMETRY_FLUSH_MS` | `1000`, if the stage has a collector   | the same                                                   |
 
 The adapter writes `x-amzn-request-context` itself from what Lambda says about the connection, over
 what a caller sent. Don't use `TRUST_PROXY=1` there: AWS doesn't say that a function address adds to
 `x-forwarded-for`, and a stage believed a forged one.
 
-A release sets the `TRUST_PROXY` of the first column by itself, unless the stage has a setting with that
-name. That value has run on Lambda, on a stage with a public address: sessions stored the visitor's public
-address, also when the caller forged `x-forwarded-for` or `x-amzn-request-context`. The rest of the table
-has run only with the adapter of the image and a stand-in for Lambda.
+A release sets the first two rows by itself, see
+[CloudFront in front of a stage](aws.md#cloudfront-in-front-of-a-stage). A setting of the stage called
+`TRUST_PROXY` wins. Both columns have run on Lambda: sessions stored the visitor's public address, also
+when the caller forged `x-forwarded-for`, `x-viewer-ip` or `x-amzn-request-context`. `TELEMETRY_FLUSH_MS` has
+run only with the adapter of the image and a stand-in for Lambda.
 
 ## Worktrees and cloud sessions
 

@@ -34,17 +34,29 @@ import { addSummary, lambda, retryWhileBusy, setOutput, step } from "./shared";
 import { findStack, output } from "./stack";
 import { migrate, wakeDatabase } from "./stage-database";
 import { checkDigest, stackName } from "./stage-names";
-import { appVariables, readStageSettings } from "./stage-settings";
+import {
+  appVariables,
+  fitsSite,
+  readStageSettings,
+  type Site,
+} from "./stage-settings";
 import { switchVersion } from "./switch";
 
 const Name = "live";
 const waiting = { client: lambda, minDelay: 1, maxDelay: 2, maxWaitTime: 300 };
 
-/** Where a stage is and where its database is, from what its stack tells. */
-export const addresses = (stack: Stack) => ({
-  address: output(stack, "Address").replace(/\/$/, ""),
-  host: output(stack, "DatabaseHost"),
-});
+export const hasCloudFront = (stack?: Stack) =>
+  stack?.Outputs?.some(({ OutputKey }) => OutputKey === "Site") ?? false;
+
+/** Where visitors find a stage and where its database is, from what its stack tells. */
+export function addresses(stack: Stack): Site & { host: string } {
+  const cloudFront = hasCloudFront(stack);
+  return {
+    address: output(stack, cloudFront ? "Site" : "Address").replace(/\/$/, ""),
+    cloudFront,
+    host: output(stack, "DatabaseHost"),
+  };
+}
 
 /** Also stops when the stack isn't a stage of this project, so call it before anything else. */
 export async function readStage(stage: string) {
@@ -53,14 +65,14 @@ export async function readStage(stage: string) {
   return addresses(stack);
 }
 
-/** The image of one version of a function. */
-export async function digestOf(FunctionName: string, Qualifier: string) {
-  const { Code } = await lambda.send(
+/** The image and the variables of one version of a function. Neither ever changes. */
+export async function readVersion(FunctionName: string, Qualifier: string) {
+  const { Code, Configuration } = await lambda.send(
     new GetFunctionCommand({ FunctionName, Qualifier }),
   );
   const digest = Code?.ResolvedImageUri?.split("@")[1];
   if (!digest) throw new Error(`Version ${Qualifier} has no image`);
-  return digest;
+  return { digest, variables: Configuration?.Environment?.Variables ?? {} };
 }
 
 /** What visitors of a stage get now, and what it can go back to. */
@@ -76,7 +88,7 @@ export async function readLive(stage: string) {
   const history = readHistory(alias.Description);
   return {
     version,
-    digest: await digestOf(FunctionName, version),
+    ...(await readVersion(FunctionName, version)),
     history,
     description: alias.Description ?? "",
     revision: alias.RevisionId,
@@ -104,6 +116,15 @@ class AnotherRelease extends Error {
     "Another release is running on this stage, so this one stopped. Visitors don't get it. Run it again when the other is done";
 }
 
+/** What the app gets on a stage today. */
+async function readVariables(stage: string, digest: string) {
+  const [settings, site] = await Promise.all([
+    readStageSettings(stage),
+    readStage(stage),
+  ]);
+  return appVariables(settings, { stage, digest, ...site });
+}
+
 /**
  * Makes a version with the image and the stage's settings of today. No visitor gets it yet.
  *
@@ -112,11 +133,7 @@ class AnotherRelease extends Error {
  */
 async function publish(account: string, stage: string, digest: string) {
   const FunctionName = stackName(stage);
-  const [settings, { address, host }] = await Promise.all([
-    readStageSettings(stage),
-    readStage(stage),
-  ]);
-  const Variables = appVariables(settings, { stage, digest, address, host });
+  const Variables = await readVariables(stage, digest);
   // Also waits for an update that a stopped release left running
   const read = async () => {
     await waitUntilFunctionUpdated(waiting, { FunctionName });
@@ -177,12 +194,13 @@ async function publish(account: string, stage: string, digest: string) {
 async function askVersion(
   FunctionName: string,
   Qualifier: string,
+  originSecret?: string,
 ): Promise<Answer> {
   const { Payload, FunctionError } = await lambda.send(
     new InvokeCommand({
       FunctionName,
       Qualifier,
-      Payload: JSON.stringify(healthEvent()),
+      Payload: JSON.stringify(healthEvent(originSecret)),
     }),
   );
   const text = Payload?.transformToString() ?? "";
@@ -199,6 +217,10 @@ async function switchTo(
 ) {
   const FunctionName = stackName(stage);
   const { address } = await readStage(stage);
+  // The version's own, because that is the one it asks for
+  const { variables } = await readVersion(FunctionName, next.version);
+  const check = () =>
+    askVersion(FunctionName, next.version, variables.ORIGIN_SECRET);
   // With the revision, AWS refuses when somebody else moved it since
   let revision = live.revision;
   const move = async (FunctionVersion: string, Description: string) => {
@@ -221,9 +243,7 @@ async function switchTo(
     waitUntilHealthy(() => askAddress(address), { seconds: 30, inARow: 6 });
   await switchVersion(live.version, next.version, {
     checkVersion: () =>
-      step(`Check version ${next.version}`, () =>
-        waitUntilHealthy(() => askVersion(FunctionName, next.version)),
-      ),
+      step(`Check version ${next.version}`, () => waitUntilHealthy(check)),
     move: () =>
       step(`Switch to version ${next.version}`, () =>
         move(next.version, writeHistory(next.history)),
@@ -244,6 +264,8 @@ export async function release(account: string, stage: string, wanted: string) {
   const digest = checkDigest(wanted);
   const { host } = await readStage(stage);
   const live = await readLive(stage);
+  // Only to stop here, before the migrations, when a setting is missing. `publish` reads them again
+  await readVariables(stage, digest);
   await checkImage(digest);
   await step("Get the image", async () => {
     await signInDocker(account);
@@ -275,12 +297,26 @@ export async function promote(account: string, from: string, to: string) {
   await release(account, to, digest);
 }
 
-/** Puts the image from before back. The database stays as it is. */
-export async function back(stage: string) {
-  await readStage(stage);
+/**
+ * Puts the image from before back. The database stays as it is. Its version has the settings of its
+ * own release, and if those would open the stage again, the same image gets a new one.
+ */
+export async function back(account: string, stage: string) {
+  const site = await readStage(stage);
   const live = await readLive(stage);
   const next = stepBack(live.history);
+  const { digest, variables } = await readVersion(
+    stackName(stage),
+    next.version,
+  );
+  if (!fitsSite(variables, site, await readStageSettings(stage))) {
+    console.log(
+      `Version ${next.version} doesn't have CloudFront's settings, so its image gets a version with today's.`,
+    );
+    next.version = await step("Make a version of the function", () =>
+      publish(account, stage, digest),
+    );
+  }
   const address = await switchTo(stage, live, next);
-  const digest = await digestOf(stackName(stage), next.version);
   console.log(`${stage} runs ${digest} again\n${address}`);
 }
