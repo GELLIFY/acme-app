@@ -17,6 +17,33 @@ command below works on the branch's own database, so use them freely.
   a plain push changes nothing but still exits 0.
 - **Push, reset and seed refuse a database that isn't on this machine.**
 
+## Signing in without a password
+
+With `DB_AUTH=aws-iam` the app signs in to the Postgres of `DATABASE_URL` with a token made from the
+AWS credentials of the process, a new one for each connection. For Amazon RDS and Aurora PostgreSQL;
+Aurora DSQL has its own setting, `DSQL_ENDPOINT`.
+
+```sh
+DB_AUTH=aws-iam
+AWS_REGION=eu-central-1
+DATABASE_URL=postgres://app@<host>:5432/main
+```
+
+What it needs on AWS:
+
+- the database user has the role for it: `GRANT rds_iam TO app;`
+- the AWS role of the container allows `rds-db:connect` for that user
+- the container has `AWS_REGION` and the credentials of that role
+
+What it does with the URL:
+
+- It uses only the host, port, user and database, and `sslmode=no-verify`. A password there is
+  ignored. Without a host or a user it refuses to start.
+- **The connection always uses TLS and checks the certificate**, unless the URL has
+  `sslmode=no-verify`. Instance and cluster endpoints use Amazon's own RDS authorities, which Node
+  doesn't know: mount AWS's bundle in the container and set `NODE_EXTRA_CA_CERTS`. RDS Proxy and
+  Aurora express (internet access gateway) use public AWS certificates and need nothing.
+
 ## On AWS
 
 Deployed environments use Aurora DSQL, which is almost Postgres. The deploy converts the migrations
