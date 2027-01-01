@@ -55,6 +55,12 @@ docker run --rm -p 3000:3000 -e DATABASE_URL -e BETTER_AUTH_SECRET -e BETTER_AUT
 `host.docker.internal` to reach a database on your machine. It listens on `PORT`, 3000 unless you
 set it, and finishes the requests in progress when it gets `SIGTERM`.
 
+It doesn't migrate the database when it starts. Before each new version, run the migrations from the
+same image, see `docs/agents/database.md`.
+
+`scripts/checks/image.sh` builds the image and tries all this with a Postgres of its own. CI runs it
+as `Image`.
+
 The image also contains the AWS Lambda Web Adapter, which lets Lambda run it. Nothing starts it
 anywhere else. On Lambda, leave `PORT` at 3000: the adapter calls that one.
 
