@@ -14,11 +14,26 @@ const message = (type: string, content: Buffer) => {
   return Buffer.concat([Buffer.from(type), length, content]);
 };
 const askPassword = message("R", Buffer.from([0, 0, 0, 3]));
-const signedIn = Buffer.concat([
-  message("R", Buffer.alloc(4)),
-  message("Z", Buffer.from("I")),
-]);
+const ready = message("Z", Buffer.from("I"));
+const signedIn = Buffer.concat([message("R", Buffer.alloc(4)), ready]);
 const sslRequest = 80877103;
+/** The answer to `select … as locked`: one row, false. */
+const notLocked = Buffer.concat([
+  message(
+    "T",
+    Buffer.concat([
+      Buffer.from([0, 1]),
+      Buffer.from("locked\0"),
+      // No table and no column, then a boolean of 1 byte, without a modifier, as text
+      Buffer.from([
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 1, 255, 255, 255, 255, 0, 0,
+      ]),
+    ]),
+  ),
+  message("D", Buffer.from([0, 1, 0, 0, 0, 1, ...Buffer.from("f")])),
+  message("C", Buffer.from("SELECT 1\0")),
+  ready,
+]);
 
 function selfSigned() {
   const folder = mkdtempSync(join(tmpdir(), "fake-postgres-"));
@@ -39,27 +54,39 @@ function selfSigned() {
 }
 
 /**
- * A server that lets everybody sign in, with or without TLS, and then never answers. It doesn't
- * close a connection either: that is up to the client.
+ * A server that lets everybody sign in, with or without TLS, and then answers only that somebody
+ * else has the advisory lock, if `lockHeld`. It closes no connection until `drop`: that is up to
+ * the client.
  */
-export async function startFakePostgres() {
+export async function startFakePostgres({
+  host = "127.0.0.1",
+  lockHeld = false,
+} = {}) {
   const tls = selfSigned();
   /** The passwords it received, in order. */
   const passwords: string[] = [];
   /** One for each connection, done when the client closes it. */
   const closed: Promise<void>[] = [];
+  const open = new Set<Socket>();
 
   const signIn = (socket: Socket) => {
     socket.write(askPassword);
     socket.once("data", (answer) => {
       passwords.push(answer.subarray(5, -1).toString());
       socket.write(signedIn);
+      socket.on("data", (query) => {
+        if (lockHeld && query.includes("pg_try_advisory_lock")) {
+          socket.write(notLocked);
+        }
+      });
     });
   };
   const server = createServer((socket) => {
     closed.push(
       new Promise((resolve) => socket.once("close", () => resolve())),
     );
+    open.add(socket);
+    socket.once("close", () => open.delete(socket));
     socket.on("error", () => {});
     socket.once("data", (first) => {
       if (first.readInt32BE(4) !== sslRequest) return signIn(socket);
@@ -69,14 +96,19 @@ export async function startFakePostgres() {
       secure.once("data", () => signIn(secure));
     });
   });
-  await new Promise<void>((resolve) =>
-    server.listen(0, "127.0.0.1", () => resolve()),
-  );
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, host, () => resolve());
+  });
 
   return {
     port: (server.address() as AddressInfo).port,
     passwords,
     closed,
+    /** Closes every connection, like a server that restarts. */
+    drop: () => {
+      for (const socket of open) socket.destroy();
+    },
     stop: () => server.close(),
   };
 }
