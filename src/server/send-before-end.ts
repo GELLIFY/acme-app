@@ -1,27 +1,38 @@
-/** What is being sent now, for any request. */
-const sending = new Set<Promise<void>>();
-
 /**
- * Calls `send` and waits for it, but not longer than `limit` milliseconds. Waits also for what
- * other requests are sending: they may have taken this one's telemetry with theirs.
+ * Makes a function that calls `send` and waits for it, but not longer than `limit` milliseconds.
+ *
+ * One `send` at a time, because OpenTelemetry doesn't wait for a flush that is already running. What
+ * arrives meanwhile goes with the next one, which all who came in that time share.
  */
-async function sendWithin(limit: number, send: () => Promise<void>) {
-  // Telemetry that can't be sent must not break the response
-  const own = send().catch(() => {});
-  sending.add(own);
-  let timer: NodeJS.Timeout | undefined;
-  const end = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, limit);
-  });
-  await Promise.race([Promise.all(sending), end]);
-  clearTimeout(timer);
-  // Also when it isn't done: nobody else should wait for what is stuck
-  sending.delete(own);
+export function createSender(send: () => Promise<void>, limit: number) {
+  let current: Promise<void> | undefined;
+  let next: Promise<void> | undefined;
+
+  const start = () => {
+    next = undefined;
+    // Telemetry that can't be sent must not break the response
+    const run = send()
+      .catch(() => {})
+      .finally(() => {
+        if (current === run) current = undefined;
+      });
+    current = run;
+    return run;
+  };
+
+  return async () => {
+    const sent = current ? (next ??= current.then(start)) : start();
+    let timer: NodeJS.Timeout | undefined;
+    const end = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, limit);
+    });
+    await Promise.race([sent, end]);
+    clearTimeout(timer);
+  };
 }
 
 /**
- * The same response, whose last byte goes out only after `send` is done or `limit` milliseconds
- * have passed. Everything before the last part goes out at once.
+ * The same response, whose last byte goes out only after `send` is done. Everything before the last part goes out at once.
  *
  * With a `content-length` the client has it all when it has that many bytes, so the part that
  * completes them waits. Without it, the end of the stream waits. `withoutBody` is for HEAD: Hono drops
@@ -29,12 +40,11 @@ async function sendWithin(limit: number, send: () => Promise<void>) {
  */
 export async function sendBeforeEnd(
   response: Response,
-  limit: number,
   send: () => Promise<void>,
   { withoutBody = false } = {},
 ): Promise<Response> {
   if (withoutBody || !response.body) {
-    await sendWithin(limit, send);
+    await send();
     return response;
   }
 
@@ -44,7 +54,7 @@ export async function sendBeforeEnd(
   );
   let passed = 0;
   let sent: Promise<void> | undefined;
-  const once = () => (sent ??= sendWithin(limit, send));
+  const once = () => (sent ??= send());
 
   const body = new ReadableStream<Uint8Array>({
     async pull(controller) {

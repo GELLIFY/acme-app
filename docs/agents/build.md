@@ -86,7 +86,8 @@ The image can't know which platform it runs on, so these variables say it. All a
   narrow that with `AWS_LWA_READINESS_CHECK_HEALTHY_STATUS`. Empty is the same as unset.
 - **`TELEMETRY_FLUSH_MS` holds only the end**: the rest of a stream goes out as it comes. Without a
   collector that answers, every response takes the whole limit. The span of a request is sent with
-  it, and it ends when the handler returns, not when the body is sent.
+  it, and it ends when the handler returns, not when the body is sent. OpenTelemetry also sends by itself every few
+  seconds, and the response doesn't wait for a batch that left that way.
 
 On AWS Lambda the connection is always the adapter's, so there `TRUST_PROXY` has to be set:
 

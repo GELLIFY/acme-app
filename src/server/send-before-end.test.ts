@@ -1,5 +1,5 @@
 import { expect, it } from "bun:test";
-import { sendBeforeEnd } from "./send-before-end";
+import { createSender, sendBeforeEnd } from "./send-before-end";
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
 
@@ -40,7 +40,7 @@ it("lets a stream through as it comes, and holds only its end", async () => {
     },
   });
   const { seen, done } = follow(
-    await sendBeforeEnd(new Response(stream), 5000, send),
+    await sendBeforeEnd(new Response(stream), send),
   );
 
   source?.enqueue(new TextEncoder().encode("one "));
@@ -75,7 +75,7 @@ it("holds the part that completes the content-length", async () => {
   const response = new Response(stream, {
     headers: { "content-length": "7" },
   });
-  const { seen, done } = follow(await sendBeforeEnd(response, 5000, send));
+  const { seen, done } = follow(await sendBeforeEnd(response, send));
 
   await tick();
   expect(seen).toMatchObject({ text: "one ", ended: false });
@@ -91,12 +91,10 @@ it.each([
 ])("holds a response %s", async (_, response, withoutBody) => {
   const { send, finish } = controlled();
   let arrived = false;
-  const held = sendBeforeEnd(response, 5000, send, { withoutBody }).then(
-    (same) => {
-      arrived = true;
-      return same;
-    },
-  );
+  const held = sendBeforeEnd(response, send, { withoutBody }).then((same) => {
+    arrived = true;
+    return same;
+  });
 
   await tick();
   expect(arrived).toBe(false);
@@ -105,33 +103,37 @@ it.each([
 });
 
 it("stops waiting at the limit, and doesn't mind a send that fails", async () => {
-  const never = () => new Promise<void>(() => {});
   const start = performance.now();
-  const slow = await sendBeforeEnd(new Response("text"), 50, never);
-  expect(await slow.text()).toBe("text");
+  await createSender(() => new Promise<void>(() => {}), 50)();
   expect(performance.now() - start).toBeGreaterThanOrEqual(45);
   expect(performance.now() - start).toBeLessThan(1000);
 
-  const fails = () => Promise.reject(new Error("no collector"));
-  const broken = await sendBeforeEnd(new Response("text"), 50, fails);
-  expect(await broken.text()).toBe("text");
+  await createSender(() => Promise.reject(new Error("no collector")), 5000)();
 });
 
-it("waits for what another request is sending", async () => {
-  const other = controlled();
-  const first = follow(
-    await sendBeforeEnd(new Response("first"), 5000, other.send),
+it("sends again for those who come while it sends, once for all of them", async () => {
+  const sends: (() => void)[] = [];
+  const wait = createSender(
+    () => new Promise<void>((resolve) => sends.push(resolve)),
+    5000,
   );
+  const ended: string[] = [];
+  const request = (name: string) => wait().then(() => ended.push(name));
+
+  const all = [request("first"), request("second"), request("third")];
   await tick();
-  // Has nothing left to send: the other one took it
-  const second = follow(
-    await sendBeforeEnd(new Response("second"), 5000, async () => {}),
-  );
+  expect(sends).toHaveLength(1);
+  sends[0]?.();
   await tick();
-  expect(second.seen.ended).toBe(false);
-  other.finish();
-  await Promise.all([first.done, second.done]);
-  expect(second.seen.ended).toBe(true);
+  expect(ended).toEqual(["first"]);
+  expect(sends).toHaveLength(2);
+  sends[1]?.();
+  await Promise.all(all);
+
+  const last = request("last");
+  expect(sends).toHaveLength(3);
+  sends[2]?.();
+  await last;
 });
 
 it("sends also when the body fails, and passes the error on", async () => {
@@ -142,7 +144,7 @@ it("sends also when the body fails, and passes the error on", async () => {
     },
   });
   const { seen, done } = follow(
-    await sendBeforeEnd(new Response(stream), 5000, send),
+    await sendBeforeEnd(new Response(stream), send),
   );
   await tick();
   expect(calls()).toBe(1);
@@ -160,7 +162,7 @@ it("sends and stops reading when the client goes away", async () => {
       cancelled = reason;
     },
   });
-  const held = await sendBeforeEnd(new Response(stream), 5000, send);
+  const held = await sendBeforeEnd(new Response(stream), send);
   await held.body?.cancel("gone");
   expect(cancelled).toBe("gone");
   expect(calls()).toBe(1);

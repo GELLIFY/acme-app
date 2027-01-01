@@ -245,11 +245,11 @@ async function startCollector(delay: number | "never") {
   return {
     received,
     url: `http://127.0.0.1:${port}`,
-    /** When the trace arrived. */
-    traceAt: (trace: string) =>
+    /** When the spans, or the logs, of a trace arrived. */
+    traceAt: (trace: string, signal = "traces") =>
       received.find(
         ({ url, body }) =>
-          url === "/v1/traces" && body.includes(Buffer.from(trace, "hex")),
+          url === `/v1/${signal}` && body.includes(Buffer.from(trace, "hex")),
       )?.at,
   };
 }
@@ -353,14 +353,20 @@ describe("telemetry before the end of the response", () => {
     const { port } = await start({
       OTEL_EXPORTER_OTLP_ENDPOINT: collector.url,
       TELEMETRY_FLUSH_MS: "1000",
+      // Logs every request
+      OTEL_TRACES_SAMPLER_ARG: "1",
     });
     await Promise.all(
-      Array.from({ length: 20 }, async () => {
+      Array.from({ length: 20 }, async (_, n) => {
+        // Also while others are already being sent
+        await Bun.sleep(n * 5);
         const { id, headers } = newTrace();
-        const { end } = await request(port, "/api/none", headers);
-        const at = collector.traceAt(id);
-        expect(at).toBeDefined();
-        expect(end).toBeGreaterThan(at ?? end);
+        const { end } = await request(port, "/api/rest/todos", headers);
+        for (const signal of ["traces", "logs"]) {
+          const at = collector.traceAt(id, signal);
+          expect(at).toBeDefined();
+          expect(end).toBeGreaterThan(at ?? end);
+        }
       }),
     );
   });

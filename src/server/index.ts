@@ -8,12 +8,13 @@ import { app } from "./app";
 import { db } from "./db";
 import { hasOriginSecret } from "./origin-secret";
 import { pages } from "./pages";
-import { sendBeforeEnd } from "./send-before-end";
+import { createSender, sendBeforeEnd } from "./send-before-end";
 import { readProxy, visitorAddress } from "./visitor";
 
 const proxy = readProxy(env.TRUST_PROXY);
 // A number also where the checks of src/env.ts are off
 const flushLimit = Number(env.TELEMETRY_FLUSH_MS ?? 0);
+const sendTelemetry = createSender(flushTelemetry, flushLimit);
 
 /** What docs/agents/build.md calls the contract of the image: the same code behind any platform. */
 const site = new Hono()
@@ -35,7 +36,7 @@ const site = new Hono()
 
     // The span of the request has ended by now: it covers the handler, not the sending of the body
     if (flushLimit > 0) {
-      c.res = await sendBeforeEnd(c.res, flushLimit, flushTelemetry, {
+      c.res = await sendBeforeEnd(c.res, sendTelemetry, {
         withoutBody: c.req.method === "HEAD",
       });
     }
