@@ -48,7 +48,7 @@ Two locks. Each one alone refuses a release from a branch, and `Roll back produc
 | ------------------- | ------------------------------------ | ------------------------------------- |
 | Accepts only `main` | With a deployment branch rule        | With a condition on the token's `ref` |
 | Written by          | `pnpm aws github`                    | `pnpm aws setup`                      |
-| Works for           | Public repos, private on a paid plan | Every repo                            |
+| Works for           | Public repos, private on a paid plan | Every plan. Private on Free: untested |
 | Who could remove it | An admin of the repo                 | An admin of the AWS account           |
 
 The preview pool has the same two. The workflow also stops at once on another branch, but only to
@@ -60,8 +60,10 @@ and for an organization that means Team or Enterprise
 A public repo that becomes private on the Free plan keeps its rules, but GitHub
 [ignores them](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
 For a private repo of an organization on the Free plan, `pnpm aws github` skips the rules and says
-so. Only an owner of the organization can see the plan, so an owner has to run it: for anyone else,
-and for a personal account on the Free plan, it stops at the first rule GitHub refuses.
+so. To see the plan it needs an owner of the organization, signed in with a scope that `gh` doesn't
+ask for by default: `gh auth refresh -s admin:org`. When it can't see the plan, and for a private
+repo of a personal account, it tries the rules and stops if GitHub refuses one. A run without errors
+doesn't prove that GitHub applies them, so check the plan itself.
 
 Before you make a connected public repo private on the Free plan, check that AWS's lock is in force,
 as below.
@@ -71,25 +73,41 @@ job with an environment it [names only the environment](https://docs.github.com/
 So the role also checks `ref`, which AWS
 [supports since February 2026](https://aws.amazon.com/about-aws/whats-new/2026/01/aws-sts-supports-validation-identity-provider-claims/)
 ([all the keys](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_iam-condition-keys.html#condition-keys-wif)).
-It needs no setting on GitHub.
+It needs no setting on GitHub. Nobody has tried it on a private repo on the Free plan. If GitHub
+leaves the environment out of the token there, AWS refuses every sign-in, also from `main`: safe, but
+nothing can be released.
 
 Neither lock protects `main` itself. A private repo on the Free plan can't have rules for `main`, so
 there anyone with write access can push to it and release. The `github-preview` role checks no
 branch, because it runs the code of pull requests and whoever can push a branch can open one.
 
-A project from before the second lock gets it with the new `infra/template.yaml` and
-`scripts/aws/setup.ts`, then `pnpm aws setup`. The list of changes must include `Modify` for
-`GitHubProduction` and `GitHubPool`, and nothing may say `REPLACED`. To check that it is in force:
+#### Getting AWS's lock in an older project
 
-```sh
-aws iam get-role --role-name acme-app-github-production \
-  --query 'Role.AssumeRolePolicyDocument.Statement[].Condition'
-```
+Take the new `infra/template.yaml` and `scripts/aws/setup.ts`, then run `pnpm aws setup`. Before the
+question it shows the name of the repo that the roles trust, and the changes. For this update they
+are exactly two, `Modify` for `GitHubPool` and for `GitHubProduction`. Answer no if you see:
 
-It must show `token.actions.githubusercontent.com:ref` with `refs/heads/main`. Then look
-at the next **Preview pool** run that starts by itself: it must sign in, with the same condition. For
-production without a release, start **Roll back production** on `main` with the commit that is live:
-it must sign in, then fail with "already live" and change nothing.
+- **`GitHubPreview`**: the name of the repo changed, and with a wrong one AWS refuses every workflow.
+  It is expected only after you renamed or transferred the repo.
+- **`REPLACED` or `MAY BE REPLACED`**: AWS would, or might, delete that part and make a new one.
+- **Anything else**: the template has other changes that nobody applied yet. Look at those first.
+
+To check that the lock is in force, from the safest:
+
+1. Read the condition. It must show `token.actions.githubusercontent.com:ref` with `refs/heads/main`:
+
+   ```sh
+   aws iam get-role --role-name acme-app-github-production \
+     --query 'Role.AssumeRolePolicyDocument.Statement[].Condition'
+   ```
+
+2. Start **Preview pool** by hand on `main`. "Sign in to AWS" must pass. The condition has the same
+   form as production's, and production isn't touched. The next run that starts by itself must pass too.
+3. Only if you want to see production's role sign in without a release: run `pnpm aws releases`, copy
+   the **full id** of the line marked `<- live`, such as `1a2b3c4-mabc1234`, and give it to **Roll back
+   production** on `main`. It must sign in, then fail with "already live". Don't leave it empty and
+   don't give only the commit: empty always goes back a release, and a commit that was deployed twice
+   can switch production to its other release. Don't do it while a release is running.
 
 ## Rollback
 

@@ -23,10 +23,12 @@ tables keep the `acme_` prefix.
 You need an AWS account where the GitHub sign-in provider (`token.actions.githubusercontent.com`)
 exists, a signed-in AWS CLI profile with admin rights, and admin rights on the GitHub repo.
 
-**A private repo on GitHub's Free plan has one lock instead of two.** AWS still refuses a release from
+**A private repo on GitHub's Free plan has one lock instead of two.** AWS refuses a release from
 another branch, but GitHub can't, and nothing stops a direct push to `main`. If that isn't enough,
-get GitHub Team or Enterprise first. Nobody has tried this case yet, so check that the first release
-can sign in. Details: "What keeps other branches out" in `docs/agents/aws.md`.
+get GitHub Team or Enterprise first. Nobody has tried this case yet: if the first release can't sign
+in, AWS is refusing `main` too, which is safe but releases nothing. Run the commands below as an
+owner of the organization, after `gh auth refresh -s admin:org`, so that the first one can see the
+plan. Details: "What keeps other branches out" in `docs/agents/aws.md`.
 
 ```sh
 export AWS_PROFILE=<profile>

@@ -1,7 +1,7 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import { readFileSync } from "node:fs";
 
-import { connectGitHub, gitHubSubject } from "./setup";
+import { connectGitHub, describeChange, gitHubSubject } from "./setup";
 
 const issuer = "token.actions.githubusercontent.com";
 const subject = "repo:acme/app";
@@ -14,6 +14,7 @@ type Template = {
         AssumeRolePolicyDocument: {
           Statement: {
             Effect: string;
+            Action: string;
             Condition: Record<string, Record<string, string>>;
           }[];
         };
@@ -33,8 +34,11 @@ function accepts(role: string, token: Record<string, string>) {
   const statements =
     template.Resources[role]?.Properties.AssumeRolePolicyDocument.Statement;
   if (statements?.length !== 1) throw new Error(`${role}: expected one rule`);
-  const [{ Effect, Condition }] = statements as [(typeof statements)[0]];
+  const [{ Effect, Action, Condition }] = statements as [
+    (typeof statements)[0],
+  ];
   expect(Effect).toBe("Allow");
+  expect(Action).toBe("sts:AssumeRoleWithWebIdentity");
   expect(Object.keys(Condition)).toEqual(["StringEquals"]);
   return Object.entries(Condition.StringEquals ?? {}).every(
     ([key, value]) =>
@@ -69,6 +73,15 @@ describe("the roles GitHub signs in with", () => {
     const { ref: _, ...withoutRef } = token(environment, "");
     expect(accepts(role, withoutRef)).toBe(false);
     expect(accepts(role, token("preview", "refs/heads/main"))).toBe(false);
+  });
+
+  it.each([
+    ["GitHubProduction", "production", "refs/heads/main"],
+    ["GitHubPool", "preview-pool", "refs/heads/main"],
+    ["GitHubPreview", "preview", "refs/pull/1/merge"],
+  ])("%s accepts only tokens made for AWS", (role, environment, ref) => {
+    const aud = "https://github.com/acme";
+    expect(accepts(role, { ...token(environment, ref), aud })).toBe(false);
   });
 
   it("GitHubPreview accepts pull requests, and only its own environment", () => {
@@ -123,18 +136,65 @@ describe("connectGitHub", () => {
     await connectGitHub("123", run);
     expect(changes).toEqual([secret]);
   });
+
+  it("says how to see the plan when GitHub hides it", async () => {
+    const log = spyOn(console, "log").mockImplementation(() => {});
+    try {
+      const hidden = fakeGitHub("true Organization acme", "");
+      await connectGitHub("123", hidden.run);
+      expect(log.mock.calls.join("\n")).toContain(
+        "gh auth refresh -s admin:org",
+      );
+    } finally {
+      log.mockRestore();
+    }
+  });
 });
 
 describe("gitHubSubject", () => {
-  it("uses the name GitHub gives, with or without ids", () => {
-    for (const prefix of ["repo:acme/app", "repo:acme@1/app@2"]) {
-      expect(gitHubSubject(fakeGitHub("", "", prefix).run)).toBe(prefix);
-    }
+  const given = (prefix: string) => fakeGitHub("", "", prefix).run;
+
+  it.each(["repo:acme/app", "repo:acme@1/app@2"])("accepts %s", (name) => {
+    expect(gitHubSubject(undefined, given(name))).toBe(name);
+    expect(gitHubSubject(name, given("repo:other/x"))).toBe(name);
   });
 
-  it("stops when GitHub gives none", () => {
-    expect(() => gitHubSubject(fakeGitHub("", "").run)).toThrow(
-      "GITHUB_SUBJECT",
+  it.each([
+    "",
+    "repo:other/x",
+    "repo:acme/app2",
+    "repo:acme/*",
+    "repo:acme@/app",
+    "repo:acme@x/app",
+    "repo:acme/app:environment:production",
+    "repository_owner:acme",
+    "repository_id:2",
+    "xrepo:acme/app",
+  ])("refuses %p", (name) => {
+    expect(() => gitHubSubject(undefined, given(name))).toThrow(
+      "GitHub gave this name",
     );
+    expect(() => gitHubSubject(name, given("repo:acme/app"))).toThrow(
+      "It comes from GITHUB_SUBJECT",
+    );
+  });
+});
+
+describe("describeChange", () => {
+  const change = (Replacement?: "True" | "False" | "Conditional") =>
+    describeChange({
+      Action: "Modify",
+      LogicalResourceId: "Database",
+      ResourceType: "AWS::DSQL::Cluster",
+      Replacement,
+    });
+
+  it("marks everything that AWS replaces or may replace", () => {
+    const line = "Modify  Database  AWS::DSQL::Cluster";
+    expect(change("False")).toBe(line);
+    // A new or deleted part has no value
+    expect(change()).toBe(line);
+    expect(change("True")).toBe(`${line}  REPLACED`);
+    expect(change("Conditional")).toBe(`${line}  MAY BE REPLACED`);
   });
 });
