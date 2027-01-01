@@ -258,12 +258,11 @@ function limitEnvironment(path: string, branch: string, run: typeof gh) {
     deployment_branch_policy: { custom_branch_policies: boolean } | null;
   };
   const rules = read();
-  if (
-    !kept?.custom_branch_policies ||
-    rules.length !== 1 ||
-    !rules.every(isWanted)
-  ) {
-    throw missing(rules);
+  if (rules.length !== 1 || !rules.every(isWanted)) throw missing(rules);
+  if (!kept?.custom_branch_policies) {
+    throw new Error(
+      "GitHub kept the rule but not the limit, so every branch can still use this environment.",
+    );
   }
 }
 
