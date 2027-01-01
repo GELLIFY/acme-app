@@ -28,6 +28,8 @@ applied() { sql "select count(*) from drizzle.__drizzle_migrations"; }
 
 echo "== Build"
 compose build app
+# Once more if the registry fails, which says nothing about the image
+compose pull --quiet db || compose pull --quiet db
 compose up -d --wait db
 
 echo "== Migrations on an empty database"
