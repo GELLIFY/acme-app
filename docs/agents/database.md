@@ -31,7 +31,8 @@ doesn't read `.env`, so they must be in the environment.
 - **Run it once per release**, before the new version starts, and never two at the same time: they
   can apply a migration twice.
 - If it fails, it says why and exits with 1. It gives up after five minutes. For a migration that
-  needs longer, add `--timeout=<seconds>`.
+  needs longer, add `--timeout=<seconds>`. When it gives up, Postgres still finishes the statement it is
+  running and only then discards the work, so a new run can wait behind its locks.
 - It can't migrate Aurora DSQL.
 
 After `pnpm build` it also works without the image, with the folder as its argument:

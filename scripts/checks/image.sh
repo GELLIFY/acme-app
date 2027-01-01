@@ -26,11 +26,12 @@ sql() { compose exec -T db psql -U postgres -d main -Atc "$1"; }
 tables() {
   sql "select count(*) from information_schema.tables where table_schema = 'public'"
 }
-# The whole schema and the migrations it says it has. Each dump has a random key in two lines
+# The whole schema and the migrations it says it has. Each dump has a random key in two lines. With
+# `&&`, because two dumps that fail would look the same
 state() {
   compose exec -T db pg_dump -U postgres -d main --schema-only |
-    sed -E '/^\\(un)?restrict /d'
-  sql "select * from drizzle.__drizzle_migrations order by id"
+    sed -E '/^\\(un)?restrict /d' &&
+    sql "select * from drizzle.__drizzle_migrations order by id"
 }
 
 echo "== Build"
@@ -42,13 +43,13 @@ compose up -d --wait db
 echo "== Migrations on an empty database"
 [ "$(tables)" = 0 ] || fail "the database is not empty"
 migrate || fail "the migrations failed, or took more than a minute (exit code $?)"
-first=$(state)
+first=$(state) || fail "can't read the state of the database"
 echo "$(tables) tables"
 [ "$(tables)" -gt 0 ] || fail "the migrations created no tables"
 
 echo "== Migrations again"
 migrate || fail "the second run failed, or took more than a minute (exit code $?)"
-second=$(state)
+second=$(state) || fail "can't read the state of the database"
 if [ "$first" != "$second" ]; then
   diff <(echo "$first") <(echo "$second") || true
   fail "the second run changed the database"
