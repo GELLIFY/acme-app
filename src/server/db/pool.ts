@@ -4,6 +4,11 @@ import { Client, type ClientConfig, Pool } from "pg";
 type TokenSigner = Pick<Signer, "getAuthToken">;
 
 type PoolOptions = {
+  /**
+   * Gets the error of a connection that broke while nobody used it. Not the logger of the app,
+   * because that one needs all its variables and the migrations have only two.
+   */
+  onLostConnection: (error: { code?: string; message: string }) => void;
   /** How long to wait for a connection. Without it, as long as the system allows. */
   connectionTimeoutMillis?: number;
   /** The tests replace it, because the real one needs AWS credentials. */
@@ -31,16 +36,35 @@ class TokenClient extends Client {
  */
 export function createPool(
   url: string,
-  auth?: "aws-iam",
+  auth: "aws-iam" | undefined,
+  { onLostConnection, ...options }: PoolOptions,
+) {
+  const pool =
+    auth === "aws-iam"
+      ? createTokenPool(url, options)
+      : new Pool({
+          connectionString: url,
+          connectionTimeoutMillis: options.connectionTimeoutMillis,
+        });
+
+  // The server can close an idle connection, and a platform that freezes the process between
+  // requests finds it closed when it wakes up. Without a listener that would stop the process; the
+  // pool replaces the connection. Only these two fields, because pg adds the client to the error,
+  // with its password.
+  pool.on("error", ({ code, message }: NodeJS.ErrnoException) =>
+    onLostConnection({ code, message }),
+  );
+
+  return pool;
+}
+
+function createTokenPool(
+  url: string,
   {
     connectionTimeoutMillis,
     createSigner = (config) => new Signer(config),
-  }: PoolOptions = {},
+  }: Omit<PoolOptions, "onLostConnection">,
 ) {
-  if (auth !== "aws-iam") {
-    return new Pool({ connectionString: url, connectionTimeoutMillis });
-  }
-
   // In parts and not as `connectionString`, because pg would take the password from there
   const parts = URL.parse(url);
   // `new URL` would throw an error that contains the whole address, and Node would log it
@@ -55,7 +79,8 @@ export function createPool(
   // Empty is not the same as missing: the signer would use it
   if (process.env.AWS_REGION === "") throw new Error("AWS_REGION is empty");
   const server = {
-    host: hostname,
+    // A URL has an IPv6 address in brackets, a connection doesn't
+    host: hostname.replace(/^\[(.+)\]$/, "$1"),
     port: Number(port || 5432),
     user: decodeURIComponent(username),
   };
@@ -65,7 +90,7 @@ export function createPool(
     username: server.user,
   });
 
-  const pool = new Pool({
+  return new Pool({
     Client: TokenClient,
     ...server,
     database: decodeURIComponent(pathname.slice(1)),
@@ -74,10 +99,4 @@ export function createPool(
     ssl: { rejectUnauthorized: searchParams.get("sslmode") !== "no-verify" },
     connectionTimeoutMillis,
   });
-
-  // A platform that freezes the process between requests can find a connection closed when it
-  // wakes up. Without a listener that would stop the process; the pool replaces the connection.
-  pool.on("error", () => {});
-
-  return pool;
 }

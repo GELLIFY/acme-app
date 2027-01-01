@@ -2,13 +2,17 @@ import { instrumentDrizzleClient } from "@kubiks/otel-drizzle";
 import { drizzle } from "drizzle-orm/node-postgres";
 
 import { env } from "@/env";
+import { serverLogger } from "@/server/logger";
 import { createDsqlPool, retryRejectedQueries } from "./dsql";
 import { createPool } from "./pool";
 import { schema } from "./schema";
 
 const pool = env.DSQL_ENDPOINT
   ? createDsqlPool(env.DSQL_ENDPOINT)
-  : createPool(env.DATABASE_URL, env.DB_AUTH);
+  : createPool(env.DATABASE_URL, env.DB_AUTH, {
+      onLostConnection: (error) =>
+        serverLogger.warn("Lost an idle database connection", { error }),
+    });
 if (env.DB_RETRY === "1") retryRejectedQueries(pool);
 
 const drizzleClient = drizzle(pool, {
