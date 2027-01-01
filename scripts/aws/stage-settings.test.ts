@@ -49,6 +49,10 @@ describe("a stage without CloudFront", () => {
   });
 });
 
+it("gets no release with a secret that nobody would send", () => {
+  expect(() => appVariables({ ORIGIN_SECRET }, known)).toThrow("--cloudfront");
+});
+
 describe("a stage behind CloudFront", () => {
   const variables = appVariables({ ORIGIN_SECRET }, behind);
 
@@ -83,7 +87,10 @@ describe("a stage behind CloudFront", () => {
 });
 
 it.each([known, behind])("lets the stage's own TRUST_PROXY win", (site) => {
-  const settings = { ORIGIN_SECRET, TRUST_PROXY: "x-other-ip" };
+  const settings = {
+    ...(site.cloudFront && { ORIGIN_SECRET }),
+    TRUST_PROXY: "x-other-ip",
+  };
   expect(appVariables(settings, site).TRUST_PROXY).toBe("x-other-ip");
 });
 

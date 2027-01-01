@@ -350,12 +350,12 @@ their passkeys again, because both belong to an address.
   the database, but each call still starts the function and costs as one.
 
 **To change the secret**, for example because someone saw it, write a new one and give it to both sides.
-Visitors get 403 from somewhere in the second command until the third one is done, a few minutes:
+Visitors get 403 from somewhere in the second command until the third one is done, about a minute:
 
 ```sh
 aws ssm put-parameter --region eu-central-1 --type SecureString --overwrite \
   --name /acme-app-stage-staging/ORIGIN_SECRET --value "$(openssl rand -hex 32)"
-pnpm aws up staging --cloudfront        # CloudFront sends the new one
+pnpm aws up staging                     # CloudFront sends the new one
 pnpm aws release staging sha256:…       # the app asks for the new one
 ```
 

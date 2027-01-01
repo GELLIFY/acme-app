@@ -63,7 +63,8 @@ export type Site = { address: string; cloudFront: boolean };
 
 /**
  * Everything the app gets on a stage. What the release knows wins over Parameter Store. Stops when
- * CloudFront's secret is missing, because without it the app would answer to everyone.
+ * CloudFront's secret is missing, because without it the app would answer to everyone, and when it is
+ * there without CloudFront, because then nobody would send it and the app would answer to no one.
  */
 export function appVariables(
   settings: Record<string, string>,
@@ -72,6 +73,11 @@ export function appVariables(
   if (known.cloudFront && !settings.ORIGIN_SECRET) {
     throw new Error(
       `The stage ${known.stage} has CloudFront, but Parameter Store has no ORIGIN_SECRET for it. Run "up" again`,
+    );
+  }
+  if (!known.cloudFront && settings.ORIGIN_SECRET) {
+    throw new Error(
+      `Parameter Store has an ORIGIN_SECRET for the stage ${known.stage}, which has no CloudFront to send it. Run "up" with --cloudfront, or delete it`,
     );
   }
   return {

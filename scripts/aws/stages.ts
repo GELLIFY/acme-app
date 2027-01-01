@@ -47,12 +47,12 @@ export async function up(
   const trusted = github ? gitHubJob(stage) : undefined;
   const existing = await findStack(stage);
   const settings = await readStageSettings(stage);
-  const created = newSecrets(settings, {
-    cloudFront: cloudFront || hasCloudFront(existing),
-  });
-  // Also when nobody asked, if CloudFront has one that an earlier run didn't get to keep
-  const originSecret =
-    created.ORIGIN_SECRET ?? (cloudFront ? settings.ORIGIN_SECRET : undefined);
+  const behind = cloudFront || hasCloudFront(existing);
+  const created = newSecrets(settings, { cloudFront: behind });
+  // Each time, so that CloudFront also gets one that somebody changed by hand
+  const originSecret = behind
+    ? (settings.ORIGIN_SECRET ?? created.ORIGIN_SECRET)
+    : undefined;
   const change = async (values: Record<string, string>) => ({
     stage,
     template: "infra/stage.yaml",
@@ -112,14 +112,10 @@ export async function up(
     console.log(`It is at ${site.address}`);
   } else {
     console.log(
-      `Its address will be ${site.address}\n${needsRelease(stage, digest)}`,
+      `Its address will be ${site.address}\nThe app doesn't have CloudFront's settings yet. To finish: pnpm aws release ${stage} ${digest}`,
     );
   }
 }
-
-/** What to say until a release gives the app CloudFront's settings. */
-const needsRelease = (stage: string, digest: string) =>
-  `The app doesn't have CloudFront's settings yet. To finish: pnpm aws release ${stage} ${digest}`;
 
 /** Prints every stage with the image it runs and those it can go back to. */
 export async function listStages() {
@@ -138,7 +134,10 @@ export async function listStages() {
         history &&
         !fitsSite(variables, site, await readStageSettings(stage))
       ) {
-        console.log(`  pending  ${needsRelease(stage, digest)}`);
+        // First `up`: only that one can tell whether CloudFront has the secret of today
+        console.log(
+          `  pending  The app doesn't have CloudFront's settings. Run "pnpm aws up ${stage}", then the release it prints`,
+        );
       }
       console.log(`  runs     ${history ? digest : "nothing yet"}`);
       for (const version of history ?? []) {
