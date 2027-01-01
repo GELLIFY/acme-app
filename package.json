@@ -42,6 +42,7 @@
     "@aws-sdk/client-s3": "3.1197.0",
     "@aws-sdk/client-ssm": "3.1197.0",
     "@aws-sdk/client-sts": "3.1197.0",
+    "@aws-sdk/rds-signer": "3.1197.0",
     "@aws/aurora-dsql-drizzle": "0.2.0",
     "@aws/aurora-dsql-node-postgres-connector": "0.1.10",
     "@babel/core": "8.1.9",

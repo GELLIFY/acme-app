@@ -1,14 +1,14 @@
 import { instrumentDrizzleClient } from "@kubiks/otel-drizzle";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { Pool } from "pg";
 
 import { env } from "@/env";
 import { createDsqlPool, retryRejectedQueries } from "./dsql";
+import { createPool } from "./pool";
 import { schema } from "./schema";
 
 const pool = env.DSQL_ENDPOINT
   ? createDsqlPool(env.DSQL_ENDPOINT)
-  : new Pool({ connectionString: env.DATABASE_URL });
+  : createPool(env.DATABASE_URL, env.DB_AUTH);
 if (env.DB_RETRY === "1") retryRejectedQueries(pool);
 
 const drizzleClient = drizzle(pool, {

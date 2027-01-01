@@ -40,8 +40,23 @@ in the browser, through any chain of imports (`scripts/vite/import-boundaries.ts
 
 ## Deploying
 
-- **Container:** the `Dockerfile`, on any platform.
+- **Container:** the `Dockerfile`, on any platform, see below.
 - **AWS:** what the workflows do, see `docs/agents/aws.md`.
+
+### The container image
+
+```sh
+docker build -t acme-app .
+docker run --rm -p 3000:3000 -e DATABASE_URL -e BETTER_AUTH_SECRET -e BETTER_AUTH_URL \
+  -e RESEND_API_KEY acme-app
+```
+
+`-e NAME` passes the value from your shell. Inside the container `localhost` is the container: use
+`host.docker.internal` to reach a database on your machine. It listens on `PORT`, 3000 unless you
+set it, and finishes the requests in progress when it gets `SIGTERM`.
+
+The image also contains the AWS Lambda Web Adapter, which lets Lambda run it. Nothing starts it
+anywhere else. On Lambda, leave `PORT` at 3000: the adapter calls that one.
 
 ## Worktrees and cloud sessions
 

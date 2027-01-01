@@ -17,6 +17,24 @@ command below works on the branch's own database, so use them freely.
   a plain push changes nothing but still exits 0.
 - **Push, reset and seed refuse a database that isn't on this machine.**
 
+## Signing in without a password
+
+With `DB_AUTH=aws-iam` the app signs in to the Postgres of `DATABASE_URL` with a token made from the
+AWS credentials of the process, a new one for each connection. For Amazon RDS and Aurora PostgreSQL;
+Aurora DSQL has its own setting, `DSQL_ENDPOINT`.
+
+```sh
+DB_AUTH=aws-iam
+AWS_REGION=eu-central-1
+DATABASE_URL=postgres://app@<host>:5432/main
+```
+
+- It uses only the host, port, user and database of the URL, and `sslmode=no-verify`. A password
+  there is ignored.
+- **The connection always uses TLS and checks the certificate**, unless the URL has
+  `sslmode=no-verify`. Node doesn't know the authority that signs RDS certificates: download its
+  bundle from AWS and give the path in `NODE_EXTRA_CA_CERTS`. RDS Proxy doesn't need it.
+
 ## On AWS
 
 Deployed environments use Aurora DSQL, which is almost Postgres. The deploy converts the migrations
