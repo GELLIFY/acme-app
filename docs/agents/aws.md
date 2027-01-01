@@ -85,8 +85,12 @@ branch, because it runs the code of pull requests and whoever can push a branch 
 
 #### When GitHub refuses its lock
 
-`pnpm aws github` then stops before it saves the account number, and without that number no workflow
-can sign in to AWS. One saved earlier still works. First read its message: you need admin rights on the repo. If the plan is the reason, AWS's lock is
+`pnpm aws github` tries all three environments and names each one that GitHub doesn't limit. Then it
+stops before it saves the account number, and without that number the template's workflows can't sign
+in. That protects nothing: a branch can write the number in its own copy. Only the condition on `ref`
+does. A number saved earlier stays.
+
+First read the message: you need admin rights on the repo. If the plan is the reason, AWS's lock is
 the only one. If that is enough for you, run `pnpm aws setup`, read the condition as in step 1
 [below](#getting-awss-lock-in-an-older-project), then save the number yourself:
 

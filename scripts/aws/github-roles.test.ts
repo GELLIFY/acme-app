@@ -103,7 +103,8 @@ function fakeGitHub(prefix = "", answer?: (call: string) => string | void) {
       { id: 7, name: "old", type: "branch" },
     ],
   };
-  const limited = new Set<string>();
+  // What the last PUT asked for
+  const limits: Record<string, unknown> = {};
   const run: Call = (args, input) => {
     const call = args.join(" ");
     const replaced = answer?.(call);
@@ -124,16 +125,12 @@ function fakeGitHub(prefix = "", answer?: (call: string) => string | void) {
     if (call.startsWith("api repos/")) {
       return JSON.stringify(
         policy === undefined
-          ? {
-              deployment_branch_policy: limited.has(name)
-                ? { custom_branch_policies: true }
-                : null,
-            }
+          ? { deployment_branch_policy: null, ...(limits[name] as object) }
           : { branch_policies: list },
       );
     }
     changes.push(call);
-    if (call.startsWith("api -X PUT")) limited.add(name);
+    if (call.startsWith("api -X PUT")) limits[name] = input;
     if (call.startsWith("api -X POST")) {
       list.push({ id: 8, ...(input as { name: string; type: string }) });
     }
@@ -142,7 +139,7 @@ function fakeGitHub(prefix = "", answer?: (call: string) => string | void) {
     }
     return "";
   };
-  return { run, changes, rules };
+  return { run, changes, rules, limits };
 }
 
 describe("connectGitHub", () => {
@@ -151,7 +148,7 @@ describe("connectGitHub", () => {
 
   // Whatever the plan is: GitHub doesn't say "no" in advance, so the script always tries
   it("limits the three environments, then saves the account", async () => {
-    const { run, changes, rules } = fakeGitHub();
+    const { run, changes, rules, limits } = fakeGitHub();
     await connectGitHub("123", run);
     const names = Object.fromEntries(
       Object.entries(rules).map(([key, kept]) => [
@@ -163,6 +160,17 @@ describe("connectGitHub", () => {
       preview: ["branch refs/pull/*/merge"],
       "preview-pool": ["branch main"],
       production: ["branch main"],
+    });
+    const onlyTheList = {
+      deployment_branch_policy: {
+        protected_branches: false,
+        custom_branch_policies: true,
+      },
+    };
+    expect(limits).toEqual({
+      preview: onlyTheList,
+      "preview-pool": onlyTheList,
+      production: onlyTheList,
     });
     // Never an empty list on the way, which would let every branch in
     const onProduction = changes.filter((call) => call.includes(list));
@@ -223,9 +231,57 @@ describe("connectGitHub", () => {
     const { run, changes } = fakeGitHub("", answer);
     const error = await connectGitHub("123", run).catch((e: Error) => e);
     expect(String(error)).toContain(reason);
-    expect(String(error)).toContain("only the condition on `ref`");
+    expect(String(error)).toContain("the condition on `ref` in their roles");
     expect(changes).not.toContain(secret);
   });
+
+  it("keeps the old rules when GitHub accepts the new one without keeping it", async () => {
+    const { run, changes, rules } = fakeGitHub("", (call) =>
+      call.startsWith("api -X POST") ? "" : undefined,
+    );
+    const before = structuredClone(rules.production);
+    const error = await connectGitHub("123", run).catch((e: Error) => e);
+    expect(String(error)).toContain("It has: tag main, branch old");
+    expect(rules.production).toEqual(before);
+    expect(changes.join("\n")).not.toContain("DELETE");
+    expect(changes).not.toContain(secret);
+  });
+
+  it.each([
+    ["name", { id: 9, name: "release", type: "branch" }],
+    ["type", { id: 9, name: "main", type: "tag" }],
+  ])("stops when the only rule left has the wrong %s", async (_, wrong) => {
+    let deleted = false;
+    const { run, changes } = fakeGitHub("", (call) => {
+      if (call.startsWith("api -X DELETE")) deleted = true;
+      return deleted && call === `api repos/acme/app/${list}`
+        ? JSON.stringify({ branch_policies: [wrong] })
+        : undefined;
+    });
+    const error = await connectGitHub("123", run).catch((e: Error) => e);
+    expect(String(error)).toContain(`It has: ${wrong.type} ${wrong.name}`);
+    expect(changes).not.toContain(secret);
+  });
+
+  it.each(["preview", "preview-pool", "production"])(
+    "limits the other environments when GitHub refuses %s, and names only that one",
+    async (refused) => {
+      const { run, changes, rules } = fakeGitHub("", (call) =>
+        call === `api -X PUT repos/acme/app/environments/${refused} --input -`
+          ? refuse()
+          : undefined,
+      );
+      const error = await connectGitHub("123", run).catch((e: Error) => e);
+      const names = ["preview", "preview-pool", "production"];
+      expect(
+        names.filter((name) => String(error).includes(`${name}: NOT limited`)),
+      ).toEqual([refused]);
+      for (const name of names.filter((other) => other !== refused)) {
+        expect(rules[name]).toHaveLength(1);
+      }
+      expect(changes).not.toContain(secret);
+    },
+  );
 });
 
 describe("gitHubSubject", () => {

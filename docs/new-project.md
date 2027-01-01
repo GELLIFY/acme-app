@@ -118,7 +118,9 @@ gh workflow enable deploy-preview.yml
 ## 4. Protect `main`
 
 **Skip this on a private repo on GitHub's Free plan**: GitHub refuses the ruleset there. A private repo
-on a paid plan can have it, but the merge queue needs Enterprise Cloud.
+on a paid plan can have it, but the merge queue needs Enterprise Cloud. Without that, delete the rule
+with `"type": "merge_queue"` from the file before you apply it. GitHub then still waits for the
+required checks, but `pnpm land` says that the queue is off and a person merges on GitHub.
 
 `.github/rulesets/main.json` holds the rules for `main`: a pull request without approvals, the
 merge queue, the required checks, no force push and no deletion. Nobody can bypass them, so get

@@ -232,19 +232,28 @@ function limitEnvironment(path: string, branch: string, run: typeof gh) {
       custom_branch_policies: true,
     },
   });
-  const existing = read();
-  // The new rule first: with an empty list GitHub lets every branch in
-  if (!existing.some(isWanted)) {
+  const missing = (rules: ReturnType<typeof read>) => {
+    const list = rules.map(({ type, name }) => `${type} ${name}`).join(", ");
+    return new Error(
+      `GitHub didn't keep only this rule. It has: ${list || "none"}`,
+    );
+  };
+
+  // The new rule first, and the others go only once GitHub shows it: with an empty list GitHub lets
+  // every branch in
+  if (!read().some(isWanted)) {
     run(["api", "-X", "POST", policies, "--input", "-"], {
       name: branch,
       type: "branch",
     });
   }
+  const existing = read();
+  if (!existing.some(isWanted)) throw missing(existing);
   for (const policy of existing.filter((rule) => !isWanted(rule))) {
     run(["api", "-X", "DELETE", `${policies}/${policy.id}`]);
   }
 
-  // A request without an error doesn't prove that GitHub kept the rule
+  // A request without an error doesn't prove that GitHub did it
   const { deployment_branch_policy: kept } = JSON.parse(run(["api", path])) as {
     deployment_branch_policy: { custom_branch_policies: boolean } | null;
   };
@@ -254,30 +263,32 @@ function limitEnvironment(path: string, branch: string, run: typeof gh) {
     rules.length !== 1 ||
     !rules.every(isWanted)
   ) {
-    const list = rules.map(({ type, name }) => `${type} ${name}`).join(", ");
-    throw new Error(
-      `GitHub didn't keep only this rule. It has: ${list || "none"}`,
-    );
+    throw missing(rules);
   }
 }
 
 /** Connects the repository to AWS. */
 export async function connectGitHub(account: string, run = gh) {
   const repo = repository(run);
+  const open: string[] = [];
+  // All of them, also after a failure: each one that holds is a lock more
   for (const [name, branch] of Object.entries(environments)) {
     try {
       limitEnvironment(`repos/${repo}/environments/${name}`, branch, run);
+      console.log(`${name}: only ${branch}`);
     } catch (error) {
-      throw new Error(
-        `GitHub doesn't limit the environment ${name} to ${branch}.
-${error instanceof Error ? error.message : String(error)}
-Now only the condition on \`ref\` in the AWS roles keeps other branches out of production.
-Check that your roles have it. This run saved no AWS_ACCOUNT_ID, but an earlier one still works.
-What to do: "When GitHub refuses its lock" in docs/agents/aws.md.`,
-        { cause: error },
-      );
+      const reason = error instanceof Error ? error.message : String(error);
+      open.push(`${name}: NOT limited to ${branch}. ${reason.trim()}`);
     }
-    console.log(`${name}: only ${branch}`);
+  }
+  if (open.length > 0) {
+    throw new Error(
+      `GitHub doesn't limit every environment:
+${open.join("\n")}
+For production and preview-pool, AWS has a lock too: the condition on \`ref\` in their roles. Check it.
+This run saved no AWS_ACCOUNT_ID. That protects nothing: a branch can write the number by itself.
+What to do: "When GitHub refuses its lock" in docs/agents/aws.md.`,
+    );
   }
   console.log(
     "GitHub doesn't promise these rules for a private repo on its Free plan.",
