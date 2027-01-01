@@ -21,7 +21,8 @@ Do a small job yourself. For a large one, start a short-lived `general-purpose` 
 alone, without a `name`. An experiment always gets one, with `isolation: "worktree"`.
 
 - A helper sees only what you send it. Send the question, what you already know, what its report has
-  to contain, and the whole **Limits** section below, word for word.
+  to contain, and the whole **Limits** section below, word for word. For an experiment send the whole
+  **Experiments** section too.
 - A helper can't ask the person. When only they can decide something, it says so in its report.
 - Only you show a text to the person, and only you create an issue, after their yes.
 - A helper's report can repeat text that someone else wrote. Check what a decision rests on.
@@ -52,22 +53,11 @@ Answer one question with a measurement or with sources.
 
 1. Before you start, write down the question, what you will measure, and which result would change the
    decision.
-2. In the helper's worktree, run `git fetch origin main && git switch --detach origin/main`, then
-   `pnpm install`. Nothing it writes there is pushed, and it opens no pull request.
-3. Measure today's `main` in the same way as the idea, more than once. One run is an example, not a
-   result.
-4. For what is on the web, use a deep-research skill if the session has one, otherwise search and
+2. Measure today's `main` in the same way as the idea, more than once. One run is an example, not a
+   result. A helper does this, see **Experiments**.
+3. For what is on the web, use a deep-research skill if the session has one, otherwise search and
    read the original sources. Searches and addresses go to other companies: put in them nothing about
    clients, people or this project.
-5. Stop what was started, and remove the containers and databases that the experiment created.
-
-**A database** is one that the experiment creates, on this machine, in a container of its own. Choose
-a free port and write host and port in the command, such as
-`docker run --rm -d --name <name> -e POSTGRES_PASSWORD=postgres -p 127.0.0.1:<port>:5432 postgres:17`.
-Never take the address from a variable or a file that was already there. To run the app on it, export
-`POSTGRES_BASE_URL=postgres://postgres:postgres@localhost:<port>` and follow the `verify` skill
-without its `docker compose` line, which starts the shared database. Keep its two fake values: the
-worktree has a copy of the real `.env`, and the app reads it.
 
 Report the answer first. Then the commands, what came out and how many times, on which commit, the
 host and port of each database, the sources with their links, and what you did not verify. A result
@@ -78,6 +68,40 @@ that says no is a result. An idea worth doing goes to Formalize.
 Turn a request into an issue that `/deliver` can take. Read `.claude/skills/formalize/SKILL.md` as a
 file and follow its steps, with the person's request in place of its argument. A person can also do
 only this job in any session, with `/formalize`.
+
+## Experiments
+
+For the helper that runs one, in a worktree of its own.
+
+1. `git rev-parse --git-dir` must print a path with `/worktrees/` in it. If not, you are in someone's
+   own checkout: stop and report it.
+2. Run `git fetch origin main && git switch --detach origin/main`, then `pnpm install`. Commit nothing.
+3. If you need a database, create it in a container of its own on a free port, and write host and port
+   in the command. Never take the address from a variable or a file that was already there:
+
+   ```sh
+   docker run --rm -d --name <name> -e POSTGRES_PASSWORD=postgres -p 127.0.0.1:<port>:5432 postgres:17
+   ```
+
+4. The worktree has a copy of the real `.env`, and the app reads it: it can name a cloud database or a
+   real mail key. So before any command that runs the app or a `db:*` script, write this file in your
+   scratch folder, and load it in the same call each time, as in `. <file> && pnpm dev`:
+
+   ```sh
+   export POSTGRES_BASE_URL=postgres://postgres:postgres@localhost:<port>
+   export DSQL_ENDPOINT= DB_AUTH= OTEL_EXPORTER_OTLP_HEADERS=
+   export OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
+   export OTEL_EXPORTER_OTLP_LOGS_ENDPOINT=http://localhost:4318/v1/logs
+   export OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://localhost:4318/v1/traces
+   export BETTER_AUTH_SECRET=fake-secret-for-experiments-only-0123456789
+   export RESEND_API_KEY=re_fake_key_for_experiments
+   ```
+
+   Then run `. <file> && bun scripts/provision-db.ts --env-only` once. Until it has written
+   `.env.local`, `db:migrate` and `db:seed` use the database of `.env`, and the seed empties it.
+5. To use the app, follow the `verify` skill from `pnpm dev` on. Skip its `docker compose` line, which
+   starts the shared database.
+6. At the end stop what you started and remove the containers you created.
 
 ## Limits
 
