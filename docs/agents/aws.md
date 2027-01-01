@@ -381,8 +381,8 @@ database: 17 seconds when we measured it, and AWS says 30 or more after a day. T
 ### Taking everything down
 
 `pnpm aws down <stage>` deletes the database with its backups, the function, the logs, the role for
-GitHub, CloudFront and the settings. It asks for the name of the stage, and takes about nine minutes, or
-MINUTES_DOWN with CloudFront. `staging` and `production` are protected: AWS refuses to delete their
+GitHub, CloudFront and the settings. It asks for the name of the stage, and takes about nine minutes, with
+CloudFront or without. `staging` and `production` are protected: AWS refuses to delete their
 database, and `down` refuses too unless you add `--even-staging` or `--even-production`.
 
 The images stay, because other stages may use them. Nothing in the registry expires, so delete old
