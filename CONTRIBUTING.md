@@ -20,4 +20,10 @@ wrote the code, you are still its author: read it all before landing it.
 `/deliver` is the exception: a second agent reviews instead of you, and the change lands unread
 unless you ask it to stop first. See [Delivering an issue with agents](docs/agents/delivering.md).
 
+To hand a change to agents, it first has to be a ready issue. Type `/formalize <your request>` in Claude
+Code: it writes the issue with things that can be checked, shows it to you, and creates it only when you
+say so. You can also write it by hand with **New issue → Change**. Then a person with access reads it
+and adds the label `ready-for-dev`, which no agent may do. See
+[Two sessions](docs/agents/delivering.md#two-sessions).
+
 Report security problems as described in [`SECURITY.md`](SECURITY.md), not in an issue.

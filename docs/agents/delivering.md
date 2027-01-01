@@ -9,6 +9,42 @@ issue → executor → reviewer → pnpm land → merge queue → main
             └ problems ┘   at most three reviews
 ```
 
+## Two sessions
+
+Agents work on two sides, each with a session of its own. Nothing passes from one to the other
+without you.
+
+| Session      | You start it with           | What it does                                          | What it never does                  |
+| ------------ | --------------------------- | ----------------------------------------------------- | ----------------------------------- |
+| **Research** | `claude --agent researcher` | orders the backlog, tries ideas, writes issues        | label, start `/deliver`, push, land |
+| **Delivery** | `/deliver 123`              | builds one ready issue, reviews it, puts it on `main` | label, release, change a setting    |
+
+Pull `main` before you start either one. The researcher has three jobs, and starts a short-lived helper when one is large:
+
+- **Backlog:** which open issues are ready, what the others lack, what depends on what, who takes each
+  one, and an order to follow.
+- **Research:** answers a question with an experiment in a worktree of its own, on local resources
+  only, or with sources. It says what it measured, how many times, and what it did not verify.
+- **Formalize:** turns a request into an issue. `/formalize <request or issue number>` does only this,
+  in any session.
+
+### Where you decide
+
+| Decision                                      | How you say yes                                             |
+| --------------------------------------------- | ----------------------------------------------------------- |
+| What matters, and in which order              | You tell the researcher. Its order is a proposal            |
+| A request becomes an issue                    | You answer yes after you see its text                       |
+| An agent may build the issue                  | You read it on GitHub and add `ready-for-dev`               |
+| An issue that changed may still be built      | You read it again, remove the label and add it back         |
+| The work starts, and lands if review approves | You type `/deliver 123`, or add `and stop before landing`   |
+| A release, a setting, a cloud account         | You do it or allow it, see [below](#what-you-will-be-asked) |
+| A command that was refused                    | You approve it or run it yourself                           |
+| Problems after three reviews                  | You split the issue or change it, then label it again       |
+| A merge where the queue is off                | You merge the reviewed pull request yourself                |
+| A security hole that is already on `main`     | You report it in private, as `SECURITY.md` says             |
+
+The label and the line with `/deliver` are the two that put code on `main`. An agent does neither.
+
 ## Before the first time
 
 - Set up the repo as in [Getting started](../../README.md#getting-started): Node, pnpm, bun, Docker and
@@ -28,9 +64,13 @@ issue → executor → reviewer → pnpm land → merge queue → main
 
 ## 1. Write the issue
 
-On GitHub choose **New issue → Change**. Spend your time on **Done when**: the executor builds it
-and the reviewer checks it, line by line. Write things someone can run or see, with the expected
-result.
+Type `/formalize` and what you want, or the number of an issue that isn't ready. It asks what only you
+can decide, shows the text, and creates the issue when you say so. An issue that exists already it
+doesn't edit: you put the new text there. It also says if the change has to land as two pull requests.
+
+Or write it yourself: on GitHub choose **New issue → Change**. Spend your time on **Done when**: the
+executor builds it and the reviewer checks it, line by line. Write things someone can run or see, with
+the expected result.
 
 | Can't be checked       | Can be checked                                                        |
 | ---------------------- | --------------------------------------------------------------------- |
@@ -104,15 +144,20 @@ Landing releases nothing. Production is released by hand, see `docs/agents/aws.m
 
 ## How it is made
 
-| File                                    | What it holds                                                  |
-| --------------------------------------- | -------------------------------------------------------------- |
-| `.github/ISSUE_TEMPLATE/`               | the four sections                                              |
-| `.claude/skills/deliver/SKILL.md`       | the loop: who starts, how many rounds, when to stop            |
-| `.claude/skills/deliver/issue-ready.sh` | what makes an issue ready: label, no later edits, sections     |
-| `.claude/agents/executor.md`            | how to build: own worktree, checks, pull request, never merges |
-| `.claude/agents/reviewer.md`            | how to judge: clean context, runs it, attacks it, only reads   |
+| File                                      | What it holds                                                  |
+| ----------------------------------------- | -------------------------------------------------------------- |
+| `.github/ISSUE_TEMPLATE/`                 | the four sections                                              |
+| `.claude/agents/researcher.md`            | the research session: its three jobs and its limits            |
+| `.claude/skills/formalize/SKILL.md`       | how a request becomes an issue, and when to ask                |
+| `.claude/skills/formalize/draft-ready.sh` | tries `issue-ready.sh` on a draft, before there is an issue    |
+| `.claude/skills/deliver/SKILL.md`         | the loop: who starts, how many rounds, when to stop            |
+| `.claude/skills/deliver/issue-ready.sh`   | what makes an issue ready: label, no later edits, sections     |
+| `.claude/agents/executor.md`              | how to build: own worktree, checks, pull request, never merges |
+| `.claude/agents/reviewer.md`              | how to judge: clean context, runs it, attacks it, only reads   |
 
 - The reviewer doesn't get the executor's report, because someone told that it works looks less hard.
+- `/formalize`, like `/deliver`, starts only when a person types it. The researcher reads the same
+  file when it does that job, so there is one way to write an issue.
 - Both agents keep their context between rounds. The reviewer runs its earlier attacks again each
   time, because a fix can break what already worked.
 - By default they use the model of your session.

@@ -10,7 +10,8 @@ who uses it, and add your own rules below as you need them.
 - Tests: `docs/agents/testing.md`
 - Previews, production, rollback, secrets, logs: `docs/agents/aws.md`
 - Landing a change, the merge queue: `docs/agents/landing.md`
-- Delivering an issue with agents (`/deliver`): `docs/agents/delivering.md`
+- From a request to `main` with agents (`researcher`, `/formalize`, `/deliver`):
+  `docs/agents/delivering.md`
 - Past decisions: `docs/adr/`. Product terms: `GLOSSARY.md`, once the team creates it.
 
 ## Code
