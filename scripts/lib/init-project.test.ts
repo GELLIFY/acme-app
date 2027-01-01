@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
+import { readFileSync } from "node:fs";
 
-import { type Project, parseArgs, rename } from "./init-project";
+import { ownerWarning, type Project, parseArgs, rename } from "./init-project";
 
 const project: Project = {
   name: "Città Viva",
@@ -25,6 +26,31 @@ describe("parseArgs", () => {
       [],
     ];
     for (const args of refused) expect(parseArgs(args)).toBeString();
+  });
+});
+
+describe("ownerWarning", () => {
+  const fail = (message: string) => () => {
+    throw new Error(message);
+  };
+
+  it("says nothing when the owner can write to the repo", () => {
+    const calls: string[] = [];
+    const gh = (args: string[]) => {
+      calls.push(args.join(" "));
+      return "true\n";
+    };
+    expect(ownerWarning("@me", gh)).toBeUndefined();
+    expect(ownerWarning("@GELLIFY/citta", gh)).toBeUndefined();
+    expect(calls[0]).toContain("repos/{owner}/{repo}/collaborators/me/");
+    expect(calls[1]).toContain("orgs/GELLIFY/teams/citta/repos/{owner}/{repo}");
+  });
+
+  it("tells an owner that can't write from one that it couldn't check", () => {
+    const warning = (gh: () => string) => ownerWarning("@GELLIFY/citta", gh);
+    expect(warning(() => "false\n")).toContain("can't write");
+    expect(warning(fail("gh: Not Found (HTTP 404)"))).toContain("finds no");
+    expect(warning(fail("spawn gh ENOENT"))).toContain("Couldn't check");
   });
 });
 
@@ -62,8 +88,23 @@ describe("rename", () => {
 
   it("replaces every code owner of the template", () => {
     expect(
-      rename(".github/CODEOWNERS", "# @a\n/src/  @a @b\n/x @a\n", project),
-    ).toBe("# @a\n/src/  @GELLIFY/citta\n/x @GELLIFY/citta\n");
+      rename(
+        ".github/CODEOWNERS",
+        "# @a\n# for @a\n/src/  @a @b\n*.json* @a\nnode_modules  @a\n",
+        project,
+      ),
+    ).toBe(
+      "# @a\n# for @a\n/src/  @GELLIFY/citta\n*.json* @GELLIFY/citta\nnode_modules  @GELLIFY/citta\n",
+    );
+  });
+
+  it("leaves no owner of the template in the real file", () => {
+    const real = readFileSync(".github/CODEOWNERS", "utf8");
+    const lines = rename(".github/CODEOWNERS", real, project)
+      .split("\n")
+      .filter((line) => line && !line.startsWith("#"));
+    expect(lines.length).toBeGreaterThan(0);
+    for (const line of lines) expect(line).toMatch(/^\S+\s+@GELLIFY\/citta$/);
   });
 
   it("keeps sample text and table names", () => {

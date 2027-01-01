@@ -1,4 +1,4 @@
-import { describe, expect, it, spyOn } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 
 import { connectGitHub, describeChange, gitHubSubject } from "./setup";
@@ -91,68 +91,135 @@ describe("the roles GitHub signs in with", () => {
   });
 });
 
-/** Answers like `gh`, and keeps the calls that change something. */
-function fakeGitHub(repo: string, plan: string, prefix = "") {
+type Call = (args: string[], input?: unknown) => string;
+
+/** Answers like `gh`, with environments that keep their rules. `answer` can replace an answer. */
+function fakeGitHub(prefix = "", answer?: (call: string) => string | void) {
   const changes: string[] = [];
-  const run = (args: string[]) => {
+  const rules: Record<string, { id: number; name: string }[]> = {
+    production: [{ id: 7, name: "old" }],
+  };
+  const limited = new Set<string>();
+  const run: Call = (args, input) => {
     const call = args.join(" ");
+    const replaced = answer?.(call);
+    if (typeof replaced === "string") return replaced;
     if (call.startsWith("repo view")) return "acme/app";
-    if (call.startsWith("api repos/acme/app --jq")) return repo;
-    if (call.startsWith("api orgs/acme ")) return plan;
     if (call.includes("oidc/customization/sub --jq")) return prefix;
-    if (call.endsWith("deployment-branch-policies")) {
-      return JSON.stringify({ branch_policies: [{ id: 7, name: "old" }] });
+
+    if (call.startsWith("secret set")) {
+      changes.push(call);
+      return "";
+    }
+
+    const [, name = "", policy] =
+      /environments\/([\w-]+)(?:\/deployment-branch-policies\/?(\d*))?/.exec(
+        call,
+      ) ?? [];
+    const list = (rules[name] ??= []);
+    if (call.startsWith("api repos/")) {
+      return JSON.stringify(
+        policy === undefined
+          ? {
+              deployment_branch_policy: limited.has(name)
+                ? { custom_branch_policies: true }
+                : null,
+            }
+          : { branch_policies: list },
+      );
     }
     changes.push(call);
+    if (call.startsWith("api -X PUT")) limited.add(name);
+    if (call.startsWith("api -X POST")) {
+      list.push({ id: 8, name: (input as { name: string }).name });
+    }
+    if (call.startsWith("api -X DELETE")) {
+      rules[name] = list.filter(({ id }) => id !== Number(policy));
+    }
     return "";
   };
-  return { run, changes };
+  return { run, changes, rules };
 }
 
 describe("connectGitHub", () => {
   const secret = "secret set AWS_ACCOUNT_ID --repo acme/app --body 123";
+  const list = "environments/production/deployment-branch-policies";
 
-  it.each([
-    ["a public repo", "false Organization acme", "free"],
-    ["a private repo on a paid plan", "true Organization acme", "team"],
-    ["a private repo whose plan is hidden", "true Organization acme", ""],
-    ["a person's private repo", "true User acme", ""],
-  ])("limits the branches of %s", async (_, repo, plan) => {
-    const { run, changes } = fakeGitHub(repo, plan);
+  // Whatever the plan is: GitHub doesn't say "no" in advance, so the script always tries
+  it("limits the three environments, then saves the account", async () => {
+    const { run, changes, rules } = fakeGitHub();
     await connectGitHub("123", run);
-    const production = "repos/acme/app/environments/production";
-    expect(changes).toContain(`api -X PUT ${production} --input -`);
-    expect(changes).toContain(
-      `api -X DELETE ${production}/deployment-branch-policies/7`,
+    const names = Object.fromEntries(
+      Object.entries(rules).map(([key, kept]) => [
+        key,
+        kept.map((r) => r.name),
+      ]),
     );
-    expect(changes).toContain(
-      `api -X POST ${production}/deployment-branch-policies --input -`,
-    );
+    expect(names).toEqual({
+      preview: ["refs/pull/*/merge"],
+      "preview-pool": ["main"],
+      production: ["main"],
+    });
+    expect(changes).toContain(`api -X DELETE repos/acme/app/${list}/7`);
     expect(changes.at(-1)).toBe(secret);
   });
 
-  it("asks for no rules where the Free plan has none", async () => {
-    const { run, changes } = fakeGitHub("true Organization acme", "free");
+  it("can run again without changing the rules", async () => {
+    const { run, changes } = fakeGitHub();
     await connectGitHub("123", run);
-    expect(changes).toEqual([secret]);
+    const first = changes.length;
+    await connectGitHub("123", run);
+    expect(changes.slice(first).join("\n")).not.toMatch(/POST|DELETE/);
   });
 
-  it("says how to see the plan when GitHub hides it", async () => {
-    const log = spyOn(console, "log").mockImplementation(() => {});
-    try {
-      const hidden = fakeGitHub("true Organization acme", "");
-      await connectGitHub("123", hidden.run);
-      expect(log.mock.calls.join("\n")).toContain(
-        "gh auth refresh -s admin:org",
-      );
-    } finally {
-      log.mockRestore();
-    }
+  const refuse = () => {
+    throw new Error("gh api failed: Upgrade to GitHub Pro (HTTP 403)");
+  };
+  it.each<[string, (call: string) => string | void, string]>([
+    [
+      "refuses the environment",
+      (call) => (call.startsWith("api -X PUT") ? refuse() : undefined),
+      "Upgrade to GitHub Pro",
+    ],
+    [
+      "refuses the rule",
+      (call) => (call.startsWith("api -X POST") ? refuse() : undefined),
+      "Upgrade to GitHub Pro",
+    ],
+    [
+      "refuses to show the rules",
+      (call) => (call === `api repos/acme/app/${list}` ? refuse() : undefined),
+      "Upgrade to GitHub Pro",
+    ],
+    [
+      "accepts the rule and keeps none",
+      (call) => (call.startsWith("api -X POST") ? "" : undefined),
+      "It has: none",
+    ],
+    [
+      "keeps another rule too",
+      (call) => (call.startsWith("api -X DELETE") ? "" : undefined),
+      "It has: old, main",
+    ],
+    [
+      "keeps the rule but not the limit",
+      (call) =>
+        call.endsWith("environments/production")
+          ? '{"deployment_branch_policy":null}'
+          : undefined,
+      "GitHub didn't keep the rule",
+    ],
+  ])("stops when GitHub %s", async (_, answer, reason) => {
+    const { run, changes } = fakeGitHub("", answer);
+    const error = await connectGitHub("123", run).catch((e: Error) => e);
+    expect(String(error)).toContain(reason);
+    expect(String(error)).toContain("only the condition on `ref`");
+    expect(changes).not.toContain(secret);
   });
 });
 
 describe("gitHubSubject", () => {
-  const given = (prefix: string) => fakeGitHub("", "", prefix).run;
+  const given = (prefix: string) => fakeGitHub(prefix).run;
 
   it.each(["repo:acme/app", "repo:acme@1/app@2"])("accepts %s", (name) => {
     expect(gitHubSubject(undefined, given(name))).toBe(name);
