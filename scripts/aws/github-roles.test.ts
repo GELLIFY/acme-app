@@ -219,14 +219,6 @@ describe("connectGitHub", () => {
       (call) => (call.startsWith("api -X DELETE") ? "" : undefined),
       "It has: tag main, branch old, branch main",
     ],
-    [
-      "keeps the rule but not the limit",
-      (call) =>
-        call.endsWith("environments/production")
-          ? '{"deployment_branch_policy":null}'
-          : undefined,
-      "GitHub didn't keep only this rule",
-    ],
   ])("stops when GitHub %s", async (_, answer, reason) => {
     const { run, changes } = fakeGitHub("", answer);
     const error = await connectGitHub("123", run).catch((e: Error) => e);
@@ -262,6 +254,43 @@ describe("connectGitHub", () => {
     expect(String(error)).toContain(`It has: ${wrong.type} ${wrong.name}`);
     expect(changes).not.toContain(secret);
   });
+
+  const main = { id: 8, name: "main", type: "branch" };
+  const old = { id: 7, name: "old", type: "branch" };
+  const on = { custom_branch_policies: true };
+  const off = { custom_branch_policies: false };
+  const onlyTheLimit = "GitHub kept the rule but not the limit";
+  const notOnlyTheRule = "GitHub didn't keep only this rule. It has: ";
+  it.each([
+    ["no rule", on, [], `${notOnlyTheRule}none`],
+    ["the rule without the limit", off, [main], onlyTheLimit],
+    ["the rule without any policy", null, [main], onlyTheLimit],
+    ["no rule and no limit", off, [], `${notOnlyTheRule}none`],
+    [
+      "another rule too and no limit",
+      off,
+      [main, old],
+      `${notOnlyTheRule}branch main, branch old`,
+    ],
+  ])(
+    "stops when GitHub shows %s at the end",
+    async (_, limit, left, reason) => {
+      // Only the last check reads the environment itself, just before its rules
+      let last = false;
+      const { run, changes } = fakeGitHub("", (call) => {
+        if (call === "api repos/acme/app/environments/production") {
+          last = true;
+          return JSON.stringify({ deployment_branch_policy: limit });
+        }
+        return last && call === `api repos/acme/app/${list}`
+          ? JSON.stringify({ branch_policies: left })
+          : undefined;
+      });
+      const error = await connectGitHub("123", run).catch((e: Error) => e);
+      expect(String(error)).toContain(`NOT limited to main. ${reason}`);
+      expect(changes).not.toContain(secret);
+    },
+  );
 
   it.each(["preview", "preview-pool", "production"])(
     "limits the other environments when GitHub refuses %s, and names only that one",
