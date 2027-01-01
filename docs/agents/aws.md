@@ -285,7 +285,8 @@ environments are in use already. Without the rule GitHub can't release to the st
 
 `deploy-staging.yml` runs at every push to `main`, and by hand on `main`. One job builds the image
 without AWS rights, and another puts it in the registry and releases it. The digest and the address are
-in the run's summary: give that digest to `pnpm aws release` to run the same image on another stage.
+in the run's summary: give that digest to `pnpm aws release` to run the same image on another stage. Each
+run builds again, so the same commit can get another digest.
 
 - **Until `staging` exists, the run is green and skips both jobs.** One line says what to run. The
   workflow looks only at the GitHub environment, so create that last.
