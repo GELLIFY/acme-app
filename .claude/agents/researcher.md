@@ -73,12 +73,12 @@ only this job in any session, with `/formalize`.
 
 For the helper that runs one, in a worktree of its own.
 
-1. `git rev-parse --git-dir` must print a path with `/worktrees/` in it. If not, you are in someone's
-   own checkout: stop and report it.
+1. `git rev-parse --show-toplevel` must print a folder under `.claude/worktrees/`. If not, you are in
+   someone's own checkout: stop and report it.
 2. Run `git fetch origin main && git switch --detach origin/main`. Commit nothing.
 3. Run every command that starts code of this repo or of a package through
-   `.claude/agents/experiment.sh`, the install too. It hides the variables of the shell and replaces
-   the worktree's `.env`, a copy of the real one, with `.env.example`:
+   `.claude/agents/experiment.sh`, the install too. It hides the variables of the shell, moves the
+   worktree's `.env` and `.env.local` aside, and starts from `.env.example`:
 
    ```sh
    .claude/agents/experiment.sh pnpm install
@@ -117,7 +117,8 @@ They hold for the researcher and for every helper.
   and only the session they are talking to creates it.
 - Experiment only in a worktree of your own, with local resources: no cloud account, no production, no
   deployed preview, and no database that was already there.
-- Never read `.env` or `.env.production`, or print a secret.
+- Never read `.env`, `.env.production` or a `.env.kept` file, which is a real one that `experiment.sh`
+  moved aside. Never print a secret.
 - This repo may be public, so nothing about clients, people or other repos goes in an issue.
 - A security hole that is already on `main` never goes in an issue or a comment. Tell the person, and
   point them to `SECURITY.md`: they report it with **Report a vulnerability** in the repo's Security

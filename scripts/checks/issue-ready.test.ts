@@ -299,7 +299,9 @@ describe("/formalize", () => {
         "Never change a repository setting",
         "The one exception is an issue that the person approved after seeing its text",
         "no cloud account, no production, no deployed preview, and no database that was already there.",
-        "Never read `.env` or `.env.production`, or print a secret.",
+        "Never read `.env`, `.env.production` or a `.env.kept` file",
+        "Never print a secret.",
+        "Run every command that starts code of this repo or of a package through `.claude/agents/experiment.sh`, the install too.",
       ],
     ],
   ])("keeps the limits of %s", (file, sentences) => {
