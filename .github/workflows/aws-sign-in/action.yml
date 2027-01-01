@@ -12,6 +12,16 @@ inputs:
 runs:
   using: composite
   steps:
+    # The sign-in below would try twelve times, for minutes, with an address that has no account
+    - name: Stop if AWS is not connected
+      shell: bash
+      env:
+        ACCOUNT: ${{ inputs.account }}
+      run: |
+        if [ -z "$ACCOUNT" ]; then
+          echo "::error::AWS is not connected: the secret AWS_ACCOUNT_ID is missing. See docs/agents/aws.md"
+          exit 1
+        fi
     - id: project
       shell: bash
       run: echo "name=$(jq -r .name package.json)" >> "$GITHUB_OUTPUT"

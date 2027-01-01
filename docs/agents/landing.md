@@ -21,6 +21,10 @@ and squashes it into `main` when they pass. Your branch doesn't have to be up to
 three changes at a time. The first landing took about 80 seconds. A merge releases nothing:
 production is released by hand.
 
+After the merge, `CI` runs once more on `main`. With a queue that repeats what the group just passed:
+four jobs, free in a public repo and a few minutes of the plan in a private one. It is there for
+projects [without a queue](#without-the-merge-queue), where nothing else tests `main`.
+
 ## Required checks
 
 `.github/rulesets/main.json` lists them. GitHub counts a skipped job as passed, but waits for one
@@ -33,7 +37,12 @@ that never reports.
 | `Gate guard`                         | runs, with the rules of `main`        | passes       |
 | `Preview needed`                     | runs                                  | answers "no" |
 | `Deploy preview`                     | runs only if `Preview needed` says so | skipped      |
-| `Dependency review`                  | runs                                  | skipped      |
+| `Dependency review`                  | runs, see below                       | skipped      |
+
+A private repo has `Dependency review` only with GitHub Code Security. Without it,
+`Dependency review available` says so and the review is skipped, so nobody looks for known
+vulnerabilities in the packages a pull request adds. Until then, `Audit` looks at all of them every
+Monday. The review starts again by itself when the repo gets Code Security or becomes public.
 
 A new required check needs `merge_group` in its workflow and no `paths` or `branches` filter. When
 you rename a job, rename it in the ruleset file and in GitHub's settings too, or nothing can land.
@@ -77,10 +86,19 @@ As soon as the cause is fixed, the admin has to put the check back or turn the r
 
 ## Without the merge queue
 
-A private repo on GitHub's Free plan has no rulesets and no merge queue. There `pnpm land` stops with
-"the merge queue is off", and a person merges the pull request on GitHub after its checks pass.
-GitHub doesn't wait for them there, so look at them first. An agent never merges: it says that the
-pull request is ready.
+A private repo on GitHub's Free plan has no rulesets, no branch protection, no merge queue and no
+auto-merge. GitHub also doesn't ask code owners for a review there, and accepts a direct push to
+`main`. So the team has to agree on this:
+
+1. `pnpm land` stops with "the merge queue is off". A person merges the pull request on GitHub. An
+   agent never merges: it says that the pull request is ready.
+2. GitHub doesn't wait for the checks, so look at them first. Each one must be green or skipped.
+   `Preview needed` and `Deploy preview` are not in the list while `deploy-preview.yml` is off.
+3. Renovate is the exception. It can merge by itself the updates with `automerge` in `renovate.json`,
+   also where `Dependency review` is skipped. If you don't want that, set it to `false`.
+4. The checks may have run before other changes landed. `CI` runs on `main` after the merge: if it
+   fails, fix or revert that before you merge anything else. When several merges come close together,
+   GitHub may cancel the runs in between, and the last one tests them all.
 
 ## Taking a change out of the queue
 

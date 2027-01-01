@@ -1,4 +1,5 @@
-# GitHub asks the owner to review changes to these files, but doesn't wait: approvals are off.
+# GitHub asks the owner to review changes to these files, but doesn't wait: approvals are off. In a
+# private repo on GitHub's Free plan it doesn't ask either: there this is only a list of who to ask.
 # Created a repo from this template? `pnpm init:project` puts your own team here.
 
 # What decides whether a change passes

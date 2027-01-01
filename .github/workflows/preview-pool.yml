@@ -23,8 +23,35 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Without AWS there is nothing to tidy. A run that starts by itself ends here without an error, or
+  # it would fail every day. One that a person starts fails, because they expect something. A job of
+  # its own, because GitHub creates the environment of a job as soon as it starts
+  aws_connected:
+    name: AWS connected
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      connected: ${{ steps.look.outputs.connected }}
+    steps:
+      - name: Look for the account number
+        id: look
+        env:
+          CONNECTED: ${{ secrets.AWS_ACCOUNT_ID != '' }}
+        run: |
+          echo "connected=$CONNECTED" >> "$GITHUB_OUTPUT"
+          if [ "$CONNECTED" = true ]; then exit; fi
+          message="AWS is not connected: the secret AWS_ACCOUNT_ID is missing. See docs/agents/aws.md"
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            echo "::error::$message"
+            exit 1
+          fi
+          echo "::notice::Nothing to do. $message"
+
   tidy:
     name: Tidy
+    needs: aws_connected
+    if: needs.aws_connected.outputs.connected == 'true'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 40
     environment: preview-pool
