@@ -1,7 +1,18 @@
 import { describe, expect, it } from "bun:test";
-import { readFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { runInThisContext } from "node:vm";
 import { YAML } from "bun";
+
+import { project } from "./shared";
+import { stackName } from "./stage-names";
 
 type Job = {
   needs?: string;
@@ -110,6 +121,20 @@ describe("what the jobs may do", () => {
     expect(JSON.stringify([ready, build])).not.toMatch(/secrets\.|aws-sign-in/);
   });
 
+  it("takes the role that infra/stage.yaml gives to staging", () => {
+    const { Resources } = YAML.parse(
+      readFileSync("infra/stage.yaml", "utf8"),
+    ) as { Resources: { GitHub: { Properties: { RoleName: string } } } };
+    const signIn = release.steps.find((s) => s.uses?.includes("aws-sign-in"));
+    // The action puts the project in front
+    expect(`${project}-${signIn?.with?.role}`).toBe(
+      Resources.GitHub.Properties.RoleName.replace(
+        "${AWS::StackName}",
+        stackName("staging"),
+      ),
+    );
+  });
+
   it("uses other people's actions only by commit", () => {
     const used = Object.values(workflow.jobs)
       .flatMap(({ steps }) => steps.flatMap(({ uses }) => uses ?? []))
@@ -145,6 +170,52 @@ describe("which image staging ends on", () => {
       s.uses?.includes("aws-sign-in"),
     );
     expect(check).toBeLessThan(signIn);
+  });
+
+  /** Runs that check like GitHub does, when `gh` prints `main` as the commit main is at. */
+  function checkAgain(built: string, main: string) {
+    const step = release.steps.find((s) => s.env?.BUILT);
+    const folder = mkdtempSync(join(tmpdir(), "gh-"));
+    try {
+      // Answers only the right question, and fails without an answer, as `gh` does
+      writeFileSync(
+        join(folder, "gh"),
+        `#!/bin/sh
+[ "$*" = "api repos/acme/app/commits/heads/main --jq .sha" ] && [ -n "$MAIN" ] && echo "$MAIN"
+`,
+      );
+      chmodSync(join(folder, "gh"), 0o755);
+      const { exitCode, stdout } = Bun.spawnSync(
+        ["bash", "-e", "-c", step?.run ?? "exit 99"],
+        {
+          env: {
+            PATH: `${folder}:${process.env.PATH}`,
+            GITHUB_REPOSITORY: "acme/app",
+            GITHUB_REF_NAME: "main",
+            BUILT: built,
+            MAIN: main,
+          },
+        },
+      );
+      return { exitCode, said: stdout.toString() };
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  }
+
+  it("goes on when the image is still main's", () => {
+    expect(checkAgain("abc", "abc")).toEqual({ exitCode: 0, said: "" });
+  });
+
+  it("stops when main has moved, and says how to release the last merge", () => {
+    const { exitCode, said } = checkAgain("abc", "def");
+    expect(exitCode).toBe(1);
+    expect(said).toStartWith("::error::");
+    expect(said).toContain("gh workflow run deploy-staging.yml --ref main");
+  });
+
+  it("stops when GitHub doesn't say where main is", () => {
+    expect(checkAgain("abc", "").exitCode).not.toBe(0);
   });
 
   it("releases the digest that the registry gave", () => {
