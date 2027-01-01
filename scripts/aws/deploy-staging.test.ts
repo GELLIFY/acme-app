@@ -96,9 +96,10 @@ describe("whether staging exists", () => {
     protected_branches: true,
     custom_branch_policies: false,
   };
+  // The list counts only when the environment uses it
   it.each([
-    ["has no rule", null, []],
-    ["takes protected branches only", onlyProtected, []],
+    ["has no rule", null, [main]],
+    ["takes protected branches only", onlyProtected, [main]],
     ["has an empty list", list, []],
     ["takes another branch too", list, [main, { ...main, name: "old" }]],
     ["takes only another branch", list, [{ ...main, name: "old" }]],
