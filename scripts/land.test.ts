@@ -25,7 +25,10 @@ type Check = {
   checkSuite?: {
     databaseId: number;
     app: { databaseId: number };
-    workflowRun: { event: string; workflow: { databaseId: number } } | null;
+    workflowRun: {
+      event: string;
+      workflow: { databaseId: number | null };
+    } | null;
   };
 };
 // GitHub tells workflows apart by a number: two files can have the same `name:`
@@ -57,6 +60,21 @@ const fromApp = (name: string, databaseId = 1): Check => ({
   conclusion: "SUCCESS",
   checkSuite: { databaseId, app: { databaseId: 99 }, workflowRun: null },
 });
+/** A job of a workflow that GitHub gives no number for. */
+const jobWithoutWorkflowId = (
+  name: string,
+  conclusion: string,
+  run: number,
+): Check => ({
+  name,
+  status: "COMPLETED",
+  conclusion,
+  checkSuite: {
+    databaseId: run,
+    app: { databaseId: 15368 },
+    workflowRun: { event: "pull_request", workflow: { databaseId: null } },
+  },
+});
 const lint = job("CI", "Lint", "SUCCESS");
 const others = [
   job("Gate guard", "Gate guard", "SUCCESS"),
@@ -87,10 +105,10 @@ const requiredChecks = {
     ],
   },
 };
-/** A second ruleset, with a check that may come from any app */
-const requireAlso = (context: string) => ({
+/** A second ruleset, with a check that may come from any app unless it names one */
+const requireAlso = (context: string, app?: number) => ({
   type: "required_status_checks",
-  parameters: { required_status_checks: [{ context }] },
+  parameters: { required_status_checks: [{ context, integration_id: app }] },
 });
 const mergeQueue = {
   type: "merge_queue",
@@ -425,6 +443,17 @@ describe("pnpm land", () => {
       missing("Extra: did not start"),
     ],
     [
+      "a failure hidden by a later run of a workflow without an id",
+      {
+        checks: [
+          jobWithoutWorkflowId("Lint", "FAILURE", 1),
+          jobWithoutWorkflowId("Lint", "SUCCESS", 2),
+          ...others,
+        ],
+      },
+      "some checks have no workflow id, so a failure could hide behind a later pass",
+    ],
+    [
       "more checks than it reads",
       { moreChecks: true },
       "it has more than 100 checks, and this script reads 100",
@@ -458,6 +487,27 @@ describe("pnpm land", () => {
       const checks = [lint, ...others, extra, fromApp("Unrelated", 2)];
       expect(land(["7"], { checks, rules })).toEqual(landed);
     }
+  });
+
+  it("accepts a check of the app in the rule next to one of another app", () => {
+    const checks = [lint, fromApp("Lint"), ...others];
+    expect(land(["7"], { checks })).toEqual(landed);
+  });
+
+  it("needs a result from each app when two rulesets name different ones", () => {
+    const rules = [mergeQueue, requiredChecks, requireAlso("Lint", 99)];
+    const both = [lint, fromApp("Lint")];
+    for (const only of both) {
+      expect(land(["7"], { checks: [only, ...others], rules })).toEqual(
+        refused(`#7 is not ready: ${missing("Lint: did not start")}`, [
+          readPullRequest,
+          readRules,
+        ]),
+      );
+    }
+    expect(land(["7"], { checks: [...both, ...others], rules })).toEqual(
+      landed,
+    );
   });
 
   it.each<[string, Answers, string, string[]]>([
