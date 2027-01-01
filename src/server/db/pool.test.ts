@@ -1,75 +1,40 @@
-import { afterAll, beforeAll, expect, it } from "bun:test";
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import {
-  type AddressInfo,
-  createServer,
-  type Server,
-  type Socket,
-} from "node:net";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { TLSSocket } from "node:tls";
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  expect,
+  it,
+} from "bun:test";
+import { startFakePostgres } from "./fake-postgres";
 import { createPool } from "./pool";
 
-/** A message of the Postgres protocol: its type, its length and its content. */
-const message = (type: string, content: Buffer) => {
-  const length = Buffer.alloc(4);
-  length.writeInt32BE(content.length + 4);
-  return Buffer.concat([Buffer.from(type), length, content]);
-};
-const askPassword = message("R", Buffer.from([0, 0, 0, 3]));
-const signedIn = Buffer.concat([
-  message("R", Buffer.alloc(4)),
-  message("Z", Buffer.from("I")),
-]);
-
-// Only what signing in needs. The in-memory database of the other tests has no connections
-const passwords: string[] = [];
-let server: Server;
-let port: number;
+let server: Awaited<ReturnType<typeof startFakePostgres>>;
+const region = process.env.AWS_REGION;
 
 beforeAll(async () => {
-  const folder = mkdtempSync(join(tmpdir(), "pool-"));
-  const [key, cert] = [join(folder, "key.pem"), join(folder, "cert.pem")];
-  const { status, stderr } = spawnSync(
-    "openssl",
-    // prettier-ignore
-    ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=localhost", "-keyout", key, "-out", cert],
-    { encoding: "utf8" },
-  );
-  if (status !== 0) throw new Error(`openssl failed: ${stderr}`);
-  const tls = { key: readFileSync(key), cert: readFileSync(cert) };
-  rmSync(folder, { recursive: true });
-
-  server = createServer((socket: Socket) => {
-    socket.on("error", () => {});
-    socket.once("data", () => {
-      socket.write("S");
-      const secure = new TLSSocket(socket, { isServer: true, ...tls });
-      secure.on("error", () => {});
-      secure.once("data", () => {
-        secure.write(askPassword);
-        secure.once("data", (answer) => {
-          passwords.push(answer.subarray(5, -1).toString());
-          secure.write(signedIn);
-        });
-      });
-    });
-  });
-  await new Promise<void>((resolve) => server.listen(0, resolve));
-  port = (server.address() as AddressInfo).port;
+  server = await startFakePostgres();
 });
+beforeEach(() => {
+  process.env.AWS_REGION = "eu-central-1";
+  server.passwords.length = 0;
+  server.closed.length = 0;
+});
+afterEach(() => {
+  if (region === undefined) delete process.env.AWS_REGION;
+  else process.env.AWS_REGION = region;
+});
+afterAll(() => server.stop());
 
-afterAll(() => {
-  server.close();
+const withToken = (getAuthToken: () => Promise<string>) => ({
+  createSigner: () => ({ getAuthToken }),
 });
 
 it("signs in each new connection with its own token, not with the password of the URL", async () => {
   const signed: object[] = [];
   let tokens = 0;
   const pool = createPool(
-    `postgres://app%40team:from-url@localhost:${port}/main?sslmode=no-verify`,
+    `postgres://app%40team:from-url@127.0.0.1:${server.port}/main?sslmode=no-verify`,
     "aws-iam",
     {
       createSigner: (config) => {
@@ -89,26 +54,59 @@ it("signs in each new connection with its own token, not with the password of th
   await pool.end();
 
   expect(signed).toEqual([
-    { hostname: "localhost", port, username: "app@team" },
+    { hostname: "127.0.0.1", port: server.port, username: "app@team" },
   ]);
-  expect(passwords).toEqual(["token-1", "token-2"]);
+  expect(server.passwords).toEqual(["token-1", "token-2"]);
+});
+
+it("closes the connection when it can't make a token", async () => {
+  const pool = createPool(
+    `postgres://app@127.0.0.1:${server.port}/main?sslmode=no-verify`,
+    "aws-iam",
+    withToken(() => Promise.reject(new Error("no credentials"))),
+  );
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await expect(pool.connect()).rejects.toThrow("no credentials");
+  }
+  expect(server.closed).toHaveLength(3);
+  // The server never closes them, so without the client this waits until the test fails
+  await Promise.all(server.closed);
+  await pool.end();
 });
 
 it("refuses a certificate that it can't verify, and sends it no token", async () => {
-  passwords.length = 0;
-  const pool = createPool(`postgres://app@localhost:${port}/main`, "aws-iam", {
-    createSigner: () => ({ getAuthToken: async () => "token" }),
-  });
+  const pool = createPool(
+    `postgres://app@127.0.0.1:${server.port}/main`,
+    "aws-iam",
+    withToken(async () => "token"),
+  );
 
   await expect(pool.connect()).rejects.toThrow(/self.signed/i);
   await pool.end();
-  expect(passwords).toEqual([]);
+  expect(server.passwords).toEqual([]);
+});
+
+it.each(["postgres:///main", "postgres://db.test/main"])(
+  "refuses %s, where the host or the user is missing",
+  (url) => {
+    expect(() => createPool(url, "aws-iam")).toThrow(
+      "DATABASE_URL needs a host and a user",
+    );
+  },
+);
+
+it("refuses an empty region", () => {
+  process.env.AWS_REGION = "";
+  expect(() => createPool("postgres://app@db.test/main", "aws-iam")).toThrow(
+    "AWS_REGION is empty",
+  );
 });
 
 it("does not show a URL that it can't read", () => {
   let error: unknown;
   try {
-    createPool("postgres://app:sec/ret@localhost:5432/main", "aws-iam");
+    createPool("postgres://app:sec/ret@db.test:5432/main", "aws-iam");
   } catch (thrown) {
     error = thrown;
   }

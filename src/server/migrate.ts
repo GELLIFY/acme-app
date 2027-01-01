@@ -1,13 +1,16 @@
+import { parseArgs } from "node:util";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 
 import { createPool } from "./db/pool";
 
-// Applies the migrations, from the container image: `node dist/server/migrate.js`. The folder can
-// be given as an argument. It reads the environment itself, because src/env.ts asks for all the
-// variables of the app, and a migration job has only these two.
+// Applies the migrations, from the container image:
+//
+//   node dist/server/migrate.js [folder] [--timeout=<seconds>]
+//
+// It reads the environment itself, because src/env.ts asks for all the variables of the app, and
+// a migration job has only these two.
 const { DATABASE_URL, DB_AUTH } = process.env;
-const migrationsFolder = process.argv[2] ?? "migrations";
 
 /** The message of an error and of what caused it. Drizzle's own says only which query failed. */
 function explain(error: unknown): string {
@@ -18,20 +21,39 @@ function explain(error: unknown): string {
 }
 
 async function run() {
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: { timeout: { type: "string", default: "300" } },
+  });
+  const seconds = Number(values.timeout);
+  if (!(seconds > 0 && seconds <= 86_400)) {
+    throw new Error("--timeout needs a number of seconds, at most 86400");
+  }
   if (!DATABASE_URL) throw new Error("DATABASE_URL is not set");
   const auth = DB_AUTH === "aws-iam" ? DB_AUTH : undefined;
   if (DB_AUTH && !auth) {
     throw new Error(`DB_AUTH is "${DB_AUTH}", but it can only be "aws-iam"`);
   }
 
-  const pool = createPool(DATABASE_URL, auth, {
-    // Enough for a database that has to wake up first
-    connectionTimeoutMillis: 30_000,
-  });
+  // Ends the process itself: closing the pool would wait for the query that has no answer
+  const deadline = setTimeout(() => {
+    console.error(`Migrations failed: not finished after ${seconds} seconds`);
+    process.exit(1);
+  }, seconds * 1000);
   try {
-    await migrate(drizzle(pool), { migrationsFolder });
+    const pool = createPool(DATABASE_URL, auth, {
+      // Enough for a database that has to wake up first
+      connectionTimeoutMillis: 30_000,
+    });
+    try {
+      await migrate(drizzle(pool), {
+        migrationsFolder: positionals[0] ?? "migrations",
+      });
+    } finally {
+      await pool.end();
+    }
   } finally {
-    await pool.end();
+    clearTimeout(deadline);
   }
 }
 
