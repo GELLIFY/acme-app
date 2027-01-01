@@ -109,5 +109,7 @@ only says that the queue is off. Agree in the team to merge only with green chec
 - **In the cloud:** add the same plugin to your account at
   [claude.ai/customize/plugins](https://claude.ai/customize/plugins). Installing it on your
   computer doesn't carry over.
+- **To deliver issues with agents:** create the label `ready-for-dev`, see
+  `docs/agents/delivering.md`.
 - **After committing, before pushing:** run `/code-review` and fix what holds up. It follows
   `REVIEW.md`, so add what matters most in your product there.
