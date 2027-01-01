@@ -116,7 +116,8 @@ jobs:
           ref: ${{ needs.build.outputs.commit }}
           persist-credentials: false
 
-      # "Re-run failed jobs" keeps the image of the first attempt, and a later merge may be out already
+      # "Re-run failed jobs" keeps the image of the first attempt, and a later merge may be out already.
+      # It can also have taken the place of the run that waited with that merge, so a new run is needed
       - name: Refuse an image that is no longer main's
         if: ${{ github.run_attempt > 1 }}
         env:
@@ -125,7 +126,7 @@ jobs:
         run: |
           now=$(gh api "repos/$GITHUB_REPOSITORY/commits/heads/$GITHUB_REF_NAME" --jq .sha)
           if [ "$now" != "$BUILT" ]; then
-            echo "::error::This image is from $BUILT, and $GITHUB_REF_NAME is at $now. The run of the last merge releases that one. To release it from here, use Re-run all jobs."
+            echo "::error::This image is from $BUILT, and $GITHUB_REF_NAME is at $now. Nothing was released, and this re-run may have cancelled the run that waited with the last merge. To release that one, run: gh workflow run deploy-staging.yml --ref $GITHUB_REF_NAME"
             exit 1
           fi
 

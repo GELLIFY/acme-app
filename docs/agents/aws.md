@@ -292,8 +292,10 @@ run builds again, so the same commit can get another digest.
   workflow looks only at the GitHub environment, so create that last.
 - **Runs wait for each other.** After several merges only the newest waiting run stays, and the others
   show as cancelled. Each run takes `main` as it is when it starts, so staging ends on the last merge.
-  Its summary says which commit it built. "Re-run all jobs" on an old run also takes `main` as it is now.
-  "Re-run failed jobs" keeps the old image, so it stops if `main` has moved.
+  Its summary says which commit it built.
+- **Don't use "Re-run failed jobs" after another merge.** It keeps the old image, so it stops without
+  releasing. It also cancels a run that waits, and then staging stays behind the last merge. To bring it
+  there, start a new run: `gh workflow run deploy-staging.yml --ref main`.
 - **If the migrations or the new version fail, the run is red** and visitors keep the image from before.
 
 To create `staging` in a new project, in this order:
