@@ -3,19 +3,42 @@ import { flushTelemetry } from "./instrumentation";
 import { serve } from "@hono/node-server";
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { Hono } from "hono";
+import { env } from "@/env";
 import { app } from "./app";
 import { db } from "./db";
+import { hasOriginSecret } from "./origin-secret";
 import { pages } from "./pages";
+import { sendBeforeEnd } from "./send-before-end";
+import { readProxy, visitorAddress } from "./visitor";
 
+const proxy = readProxy(env.TRUST_PROXY);
+// A number also where the checks of src/env.ts are off
+const flushLimit = Number(env.TELEMETRY_FLUSH_MS ?? 0);
+
+/** What docs/agents/build.md calls the contract of the image: the same code behind any platform. */
 const site = new Hono()
-  // Better Auth limits sign-in attempts per address, and looks for it in this header.
-  // Without a proxy that sends it, all visitors together would share one limit.
   .use(async (c, next) => {
-    const { address } = getConnInfo(c).remote;
-    if (address && !c.req.header("x-forwarded-for")) {
-      c.req.raw.headers.set("x-forwarded-for", address);
+    const { headers } = c.req.raw;
+    if (!hasOriginSecret(env.ORIGIN_SECRET, c.req.header("x-origin-secret"))) {
+      return c.json({ message: "Forbidden" }, 403);
     }
+    headers.delete("x-origin-secret");
+
+    // Better Auth limits sign-in attempts per address, and looks for it in this header. Always
+    // written here, because a caller can send it too
+    const { address } = getConnInfo(c).remote;
+    const visitor = visitorAddress(proxy, headers, address);
+    if (visitor) headers.set("x-forwarded-for", visitor);
+    else headers.delete("x-forwarded-for");
+
     await next();
+
+    // The span of the request has ended by now: it covers the handler, not the sending of the body
+    if (flushLimit > 0) {
+      c.res = await sendBeforeEnd(c.res, flushLimit, flushTelemetry, {
+        withoutBody: c.req.method === "HEAD",
+      });
+    }
   })
   .route("/", app)
   .route("/", pages);

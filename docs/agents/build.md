@@ -64,6 +64,43 @@ as `Image`.
 The image also contains the AWS Lambda Web Adapter, which lets Lambda run it. Nothing starts it
 anywhere else. On Lambda, leave `PORT` at 3000: the adapter calls that one.
 
+### What stands in front of the image
+
+The image can't know which platform it runs on, so these variables say it. All are off by default.
+
+| Variable             | Unset                                                   | Set                                                                                                             | What the platform in front must do                                                                            |
+| -------------------- | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `TRUST_PROXY`        | the visitor's address is the connection's               | `x-viewer-ip`: it is in this header. `x-context:http.sourceIp`: it is in the JSON of this header, at this path  | always overwrite that header, also when the caller sends it                                                   |
+|                      |                                                         | `1`, `2`…: so many proxies in a row, and the address is that entry of `x-forwarded-for`, counted from the right | each proxy adds the address it sees at the end of `x-forwarded-for`                                           |
+| `ORIGIN_SECRET`      | everybody can call the server                           | a request without this value in `x-origin-secret` gets 403                                                      | add the header to every request, its own health checks included                                               |
+| `TELEMETRY_FLUSH_MS` | telemetry goes out in the background, every few seconds | each response ends only when its telemetry is sent, or after this many milliseconds, 1 to 1000                  | nothing. Set it where the process is stopped between requests, and only with a collector that answers quickly |
+
+- **The visitor's address** is what the limit on sign-in attempts counts by. The server always writes
+  `x-forwarded-for` itself, and the rest of the app reads only that. When the proxy's header is
+  missing, is a list or isn't an address, or there are fewer entries than proxies, the connection's
+  address is used. Behind a proxy that isn't in `TRUST_PROXY` all visitors share one limit.
+- **`TRUST_PROXY` believes whoever can reach the server.** If callers can go around the proxy, set
+  `ORIGIN_SECRET` too. A value that can't be read stops the server when it starts.
+- **`ORIGIN_SECRET` has no exceptions**, `/api/health` included. The adapter for Lambda asks for `/`
+  before it lets requests in and takes any status from 100 to 499 as ready, so 403 is enough. Don't
+  narrow that with `AWS_LWA_READINESS_CHECK_HEALTHY_STATUS`. Empty is the same as unset.
+- **`TELEMETRY_FLUSH_MS` holds only the end**: the rest of a stream goes out as it comes. Without a
+  collector that answers, every response takes the whole limit. The span of a request is sent with
+  it, and it ends when the handler returns, not when the body is sent.
+
+On AWS Lambda the connection is always the adapter's, so there `TRUST_PROXY` has to be set:
+
+|                      | A stage today: public function address, no proxy | Behind CloudFront                                          |
+| -------------------- | ------------------------------------------------ | ---------------------------------------------------------- |
+| `TRUST_PROXY`        | `x-amzn-request-context:http.sourceIp`           | `x-viewer-ip`, which a CloudFront function has to write    |
+| `ORIGIN_SECRET`      | unset: nobody is there to add it                 | the value CloudFront adds to what it sends to the function |
+| `TELEMETRY_FLUSH_MS` | `1000`, if the stage has a collector             | the same                                                   |
+
+The adapter writes `x-amzn-request-context` itself from what Lambda says about the connection, over
+what a caller sent. Don't use `TRUST_PROXY=1` there: AWS doesn't say that a function address adds to
+`x-forwarded-for`, and a stage believed a forged one. None of this has run on Lambda yet, only with the
+adapter of the image and a stand-in for Lambda.
+
 ## Worktrees and cloud sessions
 
 Several worktrees can run at once. When a Claude session starts, a hook installs the

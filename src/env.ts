@@ -33,6 +33,15 @@ export const env = createEnv({
     OTEL_EXPORTER_OTLP_TRACES_PROTOCOL: z.string().default("http/protobuf"),
     OTEL_TRACES_SAMPLER: z.string().default("parentbased_traceidratio"),
     OTEL_TRACES_SAMPLER_ARG: z.string().default("0.05"),
+
+    // What stands in front of the container image, see docs/agents/build.md.
+    // Who says the visitor's address: a number of proxies, or a header. Unset, the connection.
+    // src/server/visitor.ts checks it
+    TRUST_PROXY: z.string().optional(),
+    // Every request must carry it in x-origin-secret
+    ORIGIN_SECRET: z.string().optional(),
+    // How long the end of a response may wait for its telemetry. flushTelemetry stops at 1000
+    TELEMETRY_FLUSH_MS: z.coerce.number().int().min(1).max(1000).optional(),
   },
 
   runtimeEnv: process.env,
