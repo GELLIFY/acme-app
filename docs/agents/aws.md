@@ -48,38 +48,57 @@ Two locks. Each one alone refuses a release from a branch, and `Roll back produc
 | ------------------- | ------------------------------------ | ------------------------------------- |
 | Accepts only `main` | With a deployment branch rule        | With a condition on the token's `ref` |
 | Written by          | `pnpm aws github`                    | `pnpm aws setup`                      |
-| Works for           | Public repos, private on a paid plan | Every plan. Private on Free: untested |
+| Works for           | Public repos, private on a paid plan | Every plan                            |
+| Private on Free     | Seen working, but not promised       | The one to rely on                    |
 | Who could remove it | An admin of the repo                 | An admin of the AWS account           |
 
 The preview pool has the same two. The workflow also stops at once on another branch, but only to
 save time, because a branch can change its own copy of the file.
 
-**GitHub's lock** exists for every public repo. A private one needs GitHub Pro, Team or Enterprise,
-and for an organization that means Team or Enterprise
+**GitHub's lock** is promised for public repos, and for private ones on GitHub Pro, Team or Enterprise
 ([GitHub's documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#deployment-branches-and-tags)).
-A public repo that becomes private on the Free plan keeps its rules, but GitHub
+On 2027-01-01, in a new private repo of an organization on the Free plan, GitHub accepted the rules
+and applied them: it kept a branch and a pull request out of `production`, and let `main` in. GitHub
+doesn't document that, so it can stop without notice. Its documentation even says that a public repo
+that becomes private on that plan keeps its rules and
 [ignores them](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
-For a private repo of an organization on the Free plan, `pnpm aws github` skips the rules and says
-so. To see the plan it needs an owner of the organization, signed in with a scope that `gh` doesn't
-ask for by default: `gh auth refresh -s admin:org`. When it can't see the plan, and for a private
-repo of a personal account, it tries the rules and stops if GitHub refuses one. A run without errors
-doesn't prove that GitHub applies them, so check the plan itself.
+There, rely on AWS's lock: before you make a connected public repo private, check that it is in force,
+as [below](#getting-awss-lock-in-an-older-project).
 
-Before you make a connected public repo private on the Free plan, check that AWS's lock is in force,
-as below.
+Two things look like a lock and are not. GitHub creates an environment, without rules, when the first
+run names it. And an environment limited to "selected branches" with an empty list lets every branch
+in. So `pnpm aws github` writes the rules on every plan, reads them back, and stops if one is missing.
 
 **AWS's lock** reads the branch from the token GitHub signs. The token's `sub` can't show it: for a
 job with an environment it [names only the environment](https://docs.github.com/en/actions/reference/security/oidc#filtering-for-a-specific-environment).
 So the role also checks `ref`, which AWS
 [supports since February 2026](https://aws.amazon.com/about-aws/whats-new/2026/01/aws-sts-supports-validation-identity-provider-claims/)
 ([all the keys](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_iam-condition-keys.html#condition-keys-wif)).
-It needs no setting on GitHub. Nobody has tried it on a private repo on the Free plan. If GitHub
-leaves the environment out of the token there, AWS refuses every sign-in, also from `main`: safe, but
-nothing can be released.
+It needs no setting on GitHub. On the same private repo on the Free plan, the token had what the roles
+ask for: the environment in `sub`, and in `ref` the real branch, such as `refs/heads/main`. A branch
+had the same `sub` as `main`, so only `ref` tells them apart. Nobody has signed in to AWS from such a
+repo yet: check the first sign-in as [below](#getting-awss-lock-in-an-older-project).
 
 Neither lock protects `main` itself. A private repo on the Free plan can't have rules for `main`, so
 there anyone with write access can push to it and release. The `github-preview` role checks no
 branch, because it runs the code of pull requests and whoever can push a branch can open one.
+
+#### When GitHub refuses its lock
+
+`pnpm aws github` tries all three environments and names each one that GitHub doesn't limit. Then it
+stops before it saves the account number, and without that number the template's workflows can't sign
+in. That protects nothing: a branch can write the number in its own copy. Only the condition on `ref`
+does. A number saved earlier stays.
+
+First read the message: you need admin rights on the repo. If the plan is the reason, AWS's lock is
+the only one. If that is enough for you, run `pnpm aws setup`, read the condition as in step 1
+[below](#getting-awss-lock-in-an-older-project), then save the number yourself:
+
+```sh
+gh secret set AWS_ACCOUNT_ID --body "$AWS_ACCOUNT_ID"
+```
+
+Run `pnpm aws github` again after a move to a paid plan, and after a change between public and private.
 
 #### Getting AWS's lock in an older project
 

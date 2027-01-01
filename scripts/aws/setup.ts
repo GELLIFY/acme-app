@@ -213,60 +213,87 @@ const environments = {
   production: "main",
 };
 
-/** True when GitHub has no branch rules for this repository: a private one of a Free organization. */
-function hasNoBranchRules(repo: string, run: typeof gh) {
-  const [isPrivate, ownerType, owner] = run([
-    "api",
-    `repos/${repo}`,
-    "--jq",
-    '[.private, .owner.type, .owner.login] | join(" ")',
-  ]).split(" ");
-  if (isPrivate !== "true" || ownerType !== "Organization") return false;
-  const plan = run(["api", `orgs/${owner}`, "--jq", '.plan.name // ""']);
-  if (!plan) {
-    console.log(`GitHub doesn't show this sign-in the plan of ${owner}.`);
-    console.log("An owner of the organization can see it, after running");
-    console.log(
-      "`gh auth refresh -s admin:org`. Trying the branch rules. On the",
+/** Lets only one branch, or kind of ref, use an environment, and checks that GitHub kept the rule. */
+function limitEnvironment(path: string, branch: string, run: typeof gh) {
+  const policies = `${path}/deployment-branch-policies`;
+  const read = () =>
+    (
+      JSON.parse(run(["api", policies])) as {
+        branch_policies: { id: number; name: string; type: string }[];
+      }
+    ).branch_policies;
+  // A tag can have the same name
+  const isWanted = (rule: { name: string; type: string }) =>
+    rule.name === branch && rule.type === "branch";
+
+  run(["api", "-X", "PUT", path, "--input", "-"], {
+    deployment_branch_policy: {
+      protected_branches: false,
+      custom_branch_policies: true,
+    },
+  });
+  const missing = (rules: ReturnType<typeof read>) => {
+    const list = rules.map(({ type, name }) => `${type} ${name}`).join(", ");
+    return new Error(
+      `GitHub didn't keep only this rule. It has: ${list || "none"}`,
     );
-    console.log("Free plan they don't apply, even if GitHub gives no error.");
+  };
+
+  // The new rule first, and the others go only once GitHub shows it: with an empty list GitHub lets
+  // every branch in
+  if (!read().some(isWanted)) {
+    run(["api", "-X", "POST", policies, "--input", "-"], {
+      name: branch,
+      type: "branch",
+    });
   }
-  return plan === "free";
+  const existing = read();
+  if (!existing.some(isWanted)) throw missing(existing);
+  for (const policy of existing.filter((rule) => !isWanted(rule))) {
+    run(["api", "-X", "DELETE", `${policies}/${policy.id}`]);
+  }
+
+  // A request without an error doesn't prove that GitHub did it
+  const { deployment_branch_policy: kept } = JSON.parse(run(["api", path])) as {
+    deployment_branch_policy: { custom_branch_policies: boolean } | null;
+  };
+  const rules = read();
+  if (
+    !kept?.custom_branch_policies ||
+    rules.length !== 1 ||
+    !rules.every(isWanted)
+  ) {
+    throw missing(rules);
+  }
 }
 
 /** Connects the repository to AWS. */
 export async function connectGitHub(account: string, run = gh) {
   const repo = repository(run);
-  const rules = hasNoBranchRules(repo, run) ? [] : Object.entries(environments);
-  if (rules.length === 0) {
-    console.log("GitHub's Free plan has no branch rules for a private repo.");
-    console.log(
-      "Only the AWS roles can keep other branches out of production.",
+  const open: string[] = [];
+  // All of them, also after a failure: each one that holds is a lock more
+  for (const [name, branch] of Object.entries(environments)) {
+    try {
+      limitEnvironment(`repos/${repo}/environments/${name}`, branch, run);
+      console.log(`${name}: only ${branch}`);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      open.push(`${name}: NOT limited to ${branch}. ${reason.trim()}`);
+    }
+  }
+  if (open.length > 0) {
+    throw new Error(
+      `GitHub doesn't limit every environment:
+${open.join("\n")}
+For production and preview-pool, AWS has a lock too: the condition on \`ref\` in their roles. Check it.
+This run saved no AWS_ACCOUNT_ID. That protects nothing: a branch can write the number by itself.
+What to do: "When GitHub refuses its lock" in docs/agents/aws.md.`,
     );
-    console.log("Run `pnpm aws setup` and check them: see docs/agents/aws.md.");
   }
-  for (const [name, branch] of rules) {
-    const path = `repos/${repo}/environments/${name}`;
-    run(["api", "-X", "PUT", path, "--input", "-"], {
-      deployment_branch_policy: {
-        protected_branches: false,
-        custom_branch_policies: true,
-      },
-    });
-    const policies = `${path}/deployment-branch-policies`;
-    const { branch_policies: existing } = JSON.parse(
-      run(["api", policies]),
-    ) as {
-      branch_policies: { id: number; name: string }[];
-    };
-    for (const policy of existing.filter((p) => p.name !== branch)) {
-      run(["api", "-X", "DELETE", `${policies}/${policy.id}`]);
-    }
-    if (!existing.some((policy) => policy.name === branch)) {
-      run(["api", "-X", "POST", policies, "--input", "-"], { name: branch });
-    }
-    console.log(`${name}: only ${branch}`);
-  }
+  console.log(
+    "GitHub doesn't promise these rules for a private repo on its Free plan.",
+  );
+  console.log("There, rely on the AWS roles: see docs/agents/aws.md.");
   // Not a real secret, but the logs of a public repository are public
   run(["secret", "set", "AWS_ACCOUNT_ID", "--repo", repo, "--body", account]);
   console.log("Saved the account number as AWS_ACCOUNT_ID.");

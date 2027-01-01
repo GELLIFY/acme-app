@@ -31,6 +31,40 @@ export function parseArgs(args: string[]): Project | string {
   return { name, slug, owner, description };
 }
 
+/**
+ * What to tell the person when GitHub doesn't confirm that the code owner can write to the repo.
+ * GitHub ignores an owner that can't, without an error. `gh` fills in {owner} and {repo}.
+ */
+export function ownerWarning(
+  owner: string,
+  gh: (args: string[]) => string,
+): string | undefined {
+  const [account, team] = owner.slice(1).split("/");
+  const question = team
+    ? [
+        "-H",
+        // Without it GitHub only says that the team has some access
+        "Accept: application/vnd.github.v3.repository+json",
+        `orgs/${account}/teams/${team}/repos/{owner}/{repo}`,
+        "--jq",
+        ".permissions.push",
+      ]
+    : [
+        `repos/{owner}/{repo}/collaborators/${account}/permission`,
+        "--jq",
+        ".user.permissions.push",
+      ];
+  try {
+    if (gh(["api", ...question]).trim() === "true") return undefined;
+    return `${owner} can't write to this repo. Give it write access, or GitHub ignores it as code owner.`;
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    return reason.includes("HTTP 404")
+      ? `GitHub finds no ${owner} with access to this repo. Create it or give it write access, or GitHub ignores it as code owner. You also see this if you can't see the team yourself.`
+      : `Couldn't check that ${owner} exists and can write to this repo. ${reason.trim()}`;
+  }
+}
+
 /** Puts the project's details in one file. "Acme Inc." is sample text and stays. */
 export function rename(file: string, text: string, project: Project): string {
   const { name, slug, owner, description } = project;
@@ -59,7 +93,7 @@ export function rename(file: string, text: string, project: Project): string {
   if (file === ".github/CODEOWNERS") {
     result = result
       .replace(/^# Created a repo from this template\?.*\n/m, "")
-      .replace(/^(\/\S+\s+)@.*$/gm, (_, path: string) => path + owner);
+      .replace(/^([^#\s]\S*\s+)@.*$/gm, (_, path: string) => path + owner);
   }
 
   return result;

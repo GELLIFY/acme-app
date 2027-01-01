@@ -5,7 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 
-import { parseArgs, rename } from "./lib/init-project";
+import { ownerWarning, parseArgs, rename } from "./lib/init-project";
 
 function git(...args: string[]): string {
   return execFileSync("git", args, { encoding: "utf8" }).trim();
@@ -78,3 +78,8 @@ for (const file of [
 
 console.log(`[init] Renamed to ${project.name} (${project.slug}).`);
 console.log("[init] Review with `git diff`, then follow docs/new-project.md.");
+
+const warning = ownerWarning(project.owner, (args) =>
+  execFileSync("gh", args, { encoding: "utf8", stdio: "pipe" }),
+);
+if (warning) console.warn(`[init] Warning: ${warning}`);
