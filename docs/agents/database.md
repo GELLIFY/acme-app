@@ -25,9 +25,14 @@ The image contains the migrations and a command that applies the missing ones:
 docker run --rm -e DATABASE_URL acme-app node dist/server/migrate.js
 ```
 
-It needs only `DATABASE_URL`, and `DB_AUTH` if you use it, not the other variables of the app. Run
-it once per release, before the new version starts: two at the same time get in each other's way. If
-it fails, it says why and exits with 1. It can't migrate Aurora DSQL.
+It needs only `DATABASE_URL`, and `DB_AUTH` if you use it, not the other variables of the app. It
+doesn't read `.env`, so they must be in the environment.
+
+- **Run it once per release**, before the new version starts, and never two at the same time: they
+  can apply a migration twice.
+- If it fails, it says why and exits with 1. It gives up after five minutes. For a migration that
+  needs longer, add `--timeout=<seconds>`.
+- It can't migrate Aurora DSQL.
 
 After `pnpm build` it also works without the image, with the folder as its argument:
 `node dist/server/migrate.js src/server/db/migrations`.

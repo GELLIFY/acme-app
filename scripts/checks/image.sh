@@ -15,42 +15,53 @@ fail() {
 }
 trap 'compose down --volumes --rmi local --timeout 5 >/dev/null 2>&1' EXIT
 
-# Without the other variables of the app, because the migrations must not need them
+# Without the other variables of the app, because the migrations must not need them. `timeout` is the
+# one in the image, because macOS has none. It ends a run that hangs with exit code 143, but only
+# inside a shell: as the first process of the container it says 0
 migrate() {
   compose run --rm --no-deps -T -e BETTER_AUTH_SECRET= -e RESEND_API_KEY= "$@" \
-    app node dist/server/migrate.js
+    app sh -c 'timeout 60 node dist/server/migrate.js; exit $?'
 }
 sql() { compose exec -T db psql -U postgres -d main -Atc "$1"; }
 tables() {
   sql "select count(*) from information_schema.tables where table_schema = 'public'"
 }
-applied() { sql "select count(*) from drizzle.__drizzle_migrations"; }
+# The whole schema and the migrations it says it has. Each dump has a random key in two lines
+state() {
+  compose exec -T db pg_dump -U postgres -d main --schema-only |
+    sed -E '/^\\(un)?restrict /d'
+  sql "select * from drizzle.__drizzle_migrations order by id"
+}
 
 echo "== Build"
-compose build app
-# Once more if the registry fails, which says nothing about the image
+# Both once more, because a registry that fails says nothing about the image
+compose build app || compose build app
 compose pull --quiet db || compose pull --quiet db
 compose up -d --wait db
 
 echo "== Migrations on an empty database"
 [ "$(tables)" = 0 ] || fail "the database is not empty"
-migrate
-first="$(tables) tables, $(applied) migrations"
-echo "$first"
+migrate || fail "the migrations failed, or took more than a minute (exit code $?)"
+first=$(state)
+echo "$(tables) tables"
 [ "$(tables)" -gt 0 ] || fail "the migrations created no tables"
 
 echo "== Migrations again"
-migrate
-second="$(tables) tables, $(applied) migrations"
-echo "$second"
-[ "$first" = "$second" ] || fail "the second run changed the database"
+migrate || fail "the second run failed, or took more than a minute (exit code $?)"
+second=$(state)
+if [ "$first" != "$second" ]; then
+  diff <(echo "$first") <(echo "$second") || true
+  fail "the second run changed the database"
+fi
+echo "nothing changed in $(wc -l <<<"$first" | tr -d ' ') lines of schema and migrations"
 
 echo "== Migrations without a database"
 # Nothing listens on port 1
-if output=$(migrate -e DATABASE_URL=postgres://postgres:postgres@db:1/main 2>&1); then
-  fail "the migrations passed without a database"
-fi
+code=0
+output=$(migrate -e DATABASE_URL=postgres://postgres:postgres@db:1/main 2>&1) || code=$?
 echo "$output"
+echo "exit code $code"
+[ "$code" = 1 ] || fail "the migrations should end by themselves with exit code 1"
 [[ "$output" == *"Migrations failed"*ECONNREFUSED* ]] || fail "the message doesn't say why"
 
 echo "== Start"
