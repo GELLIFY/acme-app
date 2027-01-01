@@ -26,6 +26,7 @@
     "typecheck": "tsc --noEmit",
     "test": "bun test",
     "check": "bash scripts/check.sh",
+    "land": "/bin/bash scripts/land.sh",
     "init:project": "bun scripts/init-project.ts",
     "start": "NODE_ENV=production node dist/server/index.js"
   },
