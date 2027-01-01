@@ -36,6 +36,9 @@ jobs:
               /^\.claude\//,
               /^scripts\/check\.sh$/,
               /^scripts\/checks\//,
+              // Decides whether a change can go into the merge queue. Its test too, or a change to
+              // the product could loosen it
+              /^scripts\/land\.(sh|test\.ts)$/,
               /^src\/tests\//,
               // The build refuses server code in the browser
               /^scripts\/vite\//,

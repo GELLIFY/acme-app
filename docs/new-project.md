@@ -93,14 +93,15 @@ Then create the ruleset, as an admin of the repo:
 gh api --method POST 'repos/{owner}/{repo}/rulesets' --input .github/rulesets/main.json
 ```
 
-Or import the file in **Settings → Rulesets → New ruleset → Import a ruleset**. GitHub doesn't
-read it from the repo: after a change, update the ruleset too. If `main` also has an old rule in
-**Settings → Branches**, delete it once the ruleset is on, because GitHub applies both.
+Or import the file in **Settings → Rules → Rulesets → New ruleset → Import a ruleset**. GitHub
+doesn't read it from the repo: after a change, update the ruleset too. If `main` also has an old
+rule in **Settings → Branches**, delete it once the ruleset is on, because GitHub applies both.
 
 **Private repos can't have these rules while GELLIFY is on GitHub's Free plan**, and the merge
 queue in a private repo needs Enterprise Cloud (`Dependency review` also needs GitHub Code
 Security). Until then, checks still run but nothing stops a merge without them, and `pnpm land`
-only says that the queue is off. Agree in the team to merge only with green checks.
+only says that the queue is off. Agree in the team that a person merges each pull request on GitHub,
+and only with green checks: "Without the merge queue" in `docs/agents/landing.md`.
 
 ## 4. Set up Claude
 
