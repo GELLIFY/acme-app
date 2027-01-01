@@ -1,0 +1,29 @@
+# What scripts/checks/image.sh adds to docker-compose.yml
+services:
+  db:
+    # Only the other containers reach it, so it can't clash with a database on this machine
+    ports: !reset []
+    healthcheck:
+      # Over TCP: while Postgres sets itself up, it answers only on its socket
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+      interval: 1s
+      retries: 60
+
+  app:
+    build: .
+    environment:
+      PORT: "8080"
+      DATABASE_URL: postgres://postgres:postgres@db:5432/main
+      # Only what src/env.ts requires, with fake values
+      BETTER_AUTH_SECRET: fake-secret-for-checks-only-0123456789
+      RESEND_API_KEY: re_fake_key_for_checks
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          fetch("http://localhost:8080/api/health")
+          .then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))
+      interval: 1s
+      retries: 30

@@ -17,6 +17,27 @@ command below works on the branch's own database, so use them freely.
   a plain push changes nothing but still exits 0.
 - **Push, reset and seed refuse a database that isn't on this machine.**
 
+## Migrating from the container image
+
+The image contains the migrations and a command that applies the missing ones:
+
+```sh
+docker run --rm -e DATABASE_URL acme-app node dist/server/migrate.js
+```
+
+It needs only `DATABASE_URL`, and `DB_AUTH` if you use it, not the other variables of the app. It
+doesn't read `.env`, so they must be in the environment.
+
+- **Run it once per release**, before the new version starts, and never two at the same time: they
+  can apply a migration twice.
+- If it fails, it says why and exits with 1. It gives up after five minutes. For a migration that
+  needs longer, add `--timeout=<seconds>`. When it gives up, Postgres still finishes the statement it is
+  running and only then discards the work, so a new run can wait behind its locks.
+- It can't migrate Aurora DSQL.
+
+After `pnpm build` it also works without the image, with the folder as its argument:
+`node dist/server/migrate.js src/server/db/migrations`.
+
 ## Signing in without a password
 
 With `DB_AUTH=aws-iam` the app signs in to the Postgres of `DATABASE_URL` with a token made from the

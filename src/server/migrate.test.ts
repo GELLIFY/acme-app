@@ -51,8 +51,14 @@ it("fails on settings that it can't use", async () => {
   expect(wrong.status).toBe(1);
   expect(wrong.stderr).toContain('DB_AUTH is "iam"');
 
-  const unreadable = await migrate({ DATABASE_URL: "app:secret@nowhere" });
+  const unreadable = await migrate({
+    DATABASE_URL: "app:secret@nowhere",
+    // pg finds no host in that URL, and would try the database on this machine
+    PGHOST: "127.0.0.1",
+    PGPORT: "1",
+  });
   expect(unreadable.status).toBe(1);
+  expect(unreadable.stderr).toContain("127.0.0.1:1");
   expect(unreadable.stderr).not.toContain("secret");
 
   const timeout = await migrate(
