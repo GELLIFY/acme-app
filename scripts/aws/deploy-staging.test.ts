@@ -44,20 +44,24 @@ describe("whether staging exists", () => {
     `(async ({ github, context, core }) => {${ready.steps[0]?.with?.script}\n})`,
   ) as (tools: object) => Promise<void>;
 
-  /** What the job says when GitHub answers like this about the environment. */
-  async function look(getEnvironment: () => Promise<unknown>) {
-    const said = {
-      ready: "",
-      notices: [] as string[],
-      warnings: [] as string[],
-    };
+  const fails = (status: number) => () =>
+    Promise.reject(Object.assign(new Error(`HTTP ${status}`), { status }));
+
+  /** What the job says when GitHub answers like this about the environment and its rules. */
+  async function look(
+    getEnvironment: () => Promise<unknown>,
+    listDeploymentBranchPolicies: () => Promise<unknown> = fails(500),
+  ) {
+    const said = { ready: "", notices: [] as string[], errors: [] as string[] };
     await script({
-      github: { rest: { repos: { getEnvironment } } },
+      github: {
+        rest: { repos: { getEnvironment, listDeploymentBranchPolicies } },
+      },
       context: { repo: { owner: "acme", repo: "app" } },
       core: {
         setOutput: (_: string, value: string) => (said.ready = value),
         notice: (line: string) => said.notices.push(line),
-        warning: (line: string) => said.warnings.push(line),
+        setFailed: (line: string) => said.errors.push(line),
       },
     });
     return said;
@@ -66,38 +70,52 @@ describe("whether staging exists", () => {
     (deployment_branch_policy: object | null) => async () => ({
       data: { deployment_branch_policy },
     });
-  const fails = (status: number) => () =>
-    Promise.reject(Object.assign(new Error(`HTTP ${status}`), { status }));
+  const list = { protected_branches: false, custom_branch_policies: true };
+  const rules =
+    (...branch_policies: { name: string; type: string }[]) =>
+    async () => ({ data: { branch_policies } });
+  const main = { name: "main", type: "branch" };
 
-  it("releases when the environment has its list of branches", async () => {
-    const answer = environment({ custom_branch_policies: true });
-    expect(await look(answer)).toEqual({
+  it("releases when main is the only branch", async () => {
+    expect(await look(environment(list), rules(main))).toEqual({
       ready: "true",
       notices: [],
-      warnings: [],
+      errors: [],
     });
   });
 
-  it("says what to run when the environment is missing", async () => {
+  it("is green and says what to run when the environment is missing", async () => {
     const said = await look(fails(404));
-    expect(said).toMatchObject({ ready: "false", warnings: [] });
+    expect(said).toMatchObject({ ready: "false", errors: [] });
     expect(said.notices).toHaveLength(1);
     expect(said.notices[0]).toContain("pnpm aws github staging");
   });
 
+  const onlyProtected = {
+    protected_branches: true,
+    custom_branch_policies: false,
+  };
   it.each([
-    ["has no rule", null],
-    ["has no list", { custom_branch_policies: false }],
-  ])("warns when the environment %s", async (_, policy) => {
-    const said = await look(environment(policy));
+    ["has no rule", null, []],
+    ["takes protected branches only", onlyProtected, []],
+    ["has an empty list", list, []],
+    ["takes another branch too", list, [main, { ...main, name: "old" }]],
+    ["takes only another branch", list, [{ ...main, name: "old" }]],
+    ["takes only a tag called main", list, [{ ...main, type: "tag" }]],
+  ])("fails when the environment %s", async (_, policy, kept) => {
+    const said = await look(environment(policy), rules(...kept));
     expect(said).toMatchObject({ ready: "false", notices: [] });
-    expect(said.warnings).toHaveLength(1);
-    expect(said.warnings[0]).toContain("is not limited to main");
+    expect(said.errors).toHaveLength(1);
+    expect(said.errors[0]).toContain("Run: pnpm aws github staging.");
   });
 
   // A release that silently doesn't happen would be worse than a failed run
   it.each([403, 500])("fails when GitHub answers %p", async (status) => {
     await expect(look(fails(status))).rejects.toThrow(`HTTP ${status}`);
+  });
+
+  it("fails when GitHub doesn't show the rules", async () => {
+    await expect(look(environment(list), fails(404))).rejects.toThrow("404");
   });
 
   it("skips everything else, and never names the environment before", () => {

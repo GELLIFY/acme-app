@@ -36,25 +36,31 @@ jobs:
         with:
           script: |
             // `pnpm aws github staging` makes it as the last step, and limits it to main
-            const name = "staging";
+            const where = { ...context.repo, environment_name: "staging" };
             const environment = await github.rest.repos
-              .getEnvironment({ ...context.repo, environment_name: name })
+              .getEnvironment(where)
               .catch((error) => {
                 if (error.status !== 404) throw error;
               });
-            const policy = environment?.data.deployment_branch_policy;
-            const ready = policy?.custom_branch_policies === true;
-            core.setOutput("ready", String(ready));
-            if (ready) return;
-            if (environment) {
-              core.warning(
-                `Nothing was released, because the environment ${name} is not limited to main. Run: pnpm aws github ${name}. See docs/agents/aws.md`,
-              );
-            } else {
-              core.notice(
-                `Nothing was released, because this project has no ${name} yet. To create it, run: pnpm aws push, pnpm aws up ${name} --github, pnpm aws github ${name}. See docs/agents/aws.md`,
+            core.setOutput("ready", "false");
+            if (!environment) {
+              return core.notice(
+                "Nothing was released, because this project has no staging yet. To create it, run: pnpm aws push, pnpm aws up staging --github, pnpm aws github staging. See docs/agents/aws.md",
               );
             }
+            // With another rule, or none, a release could come from elsewhere, or not come at all
+            const policy = environment.data.deployment_branch_policy;
+            const rules = policy?.custom_branch_policies
+              ? (await github.rest.repos.listDeploymentBranchPolicies(where)).data
+                  .branch_policies
+              : [];
+            const [rule] = rules;
+            if (rules.length !== 1 || rule.name !== "main" || rule.type !== "branch") {
+              return core.setFailed(
+                "Nothing was released, because the environment staging doesn't have main as its only branch. Run: pnpm aws github staging. See docs/agents/aws.md",
+              );
+            }
+            core.setOutput("ready", "true");
 
   # It runs the code of every dependency, so it has no AWS rights
   build:

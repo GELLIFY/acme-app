@@ -290,6 +290,8 @@ run builds again, so the same commit can get another digest.
 
 - **Until `staging` exists, the run is green and skips both jobs.** One line says what to run. The
   workflow looks only at the GitHub environment, so create that last.
+- **If the environment is there without `main` as its only branch, the run is red** and releases nothing.
+  Run `pnpm aws github staging`.
 - **Runs wait for each other.** After several merges only the newest waiting run stays, and the others
   show as cancelled. Each run takes `main` as it is when it starts, so staging ends on the last merge.
   Its summary says which commit it built.
