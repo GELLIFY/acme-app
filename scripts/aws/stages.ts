@@ -25,7 +25,7 @@ import {
   createSecret,
   deleteSettings,
   fitsSite,
-  newSecrets,
+  planSecrets,
   readStageSettings,
 } from "./stage-settings";
 
@@ -47,12 +47,9 @@ export async function up(
   const trusted = github ? gitHubJob(stage) : undefined;
   const existing = await findStack(stage);
   const settings = await readStageSettings(stage);
-  const behind = cloudFront || hasCloudFront(existing);
-  const created = newSecrets(settings, { cloudFront: behind });
-  // Each time, so that CloudFront also gets one that somebody changed by hand
-  const originSecret = behind
-    ? (settings.ORIGIN_SECRET ?? created.ORIGIN_SECRET)
-    : undefined;
+  const { created, originSecret } = planSecrets(settings, {
+    cloudFront: cloudFront || hasCloudFront(existing),
+  });
   const change = async (values: Record<string, string>) => ({
     stage,
     template: "infra/stage.yaml",
@@ -132,6 +129,8 @@ export async function listStages() {
       console.log(`  address  ${site.address}`);
       if (
         history &&
+        // Before the secrets, so that they are read only when they are needed
+        site.cloudFront &&
         !fitsSite(variables, site, await readStageSettings(stage))
       ) {
         // First `up`: only that one can tell whether CloudFront has the secret of today

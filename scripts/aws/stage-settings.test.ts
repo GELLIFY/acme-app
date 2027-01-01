@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 
 import { letIn, readFront } from "@/server/front";
 import { healthEvent } from "./health";
-import { appVariables, fitsSite, newSecrets } from "./stage-settings";
+import { appVariables, fitsSite, planSecrets } from "./stage-settings";
 
 const known = {
   stage: "try-1",
@@ -94,9 +94,9 @@ it.each([known, behind])("lets the stage's own TRUST_PROXY win", (site) => {
   expect(appVariables(settings, site).TRUST_PROXY).toBe("x-other-ip");
 });
 
-describe("newSecrets", () => {
+describe("planSecrets", () => {
   const names = (settings: Record<string, string>, cloudFront: boolean) =>
-    Object.keys(newSecrets(settings, { cloudFront }));
+    Object.keys(planSecrets(settings, { cloudFront }).created);
 
   it("makes only what is missing, and CloudFront's only with CloudFront", () => {
     expect(names({}, false)).toEqual(["BETTER_AUTH_SECRET"]);
@@ -106,9 +106,21 @@ describe("newSecrets", () => {
   });
 
   it("makes another one each time, which the app can read", () => {
-    const make = () => newSecrets({}, { cloudFront: true }).ORIGIN_SECRET;
+    const make = () => planSecrets({}, { cloudFront: true }).originSecret;
     expect(make()).toMatch(/^[0-9a-f]{64}$/);
     expect(make()).not.toBe(make());
+  });
+
+  it("gives CloudFront the secret the app will ask for, and nothing without CloudFront", () => {
+    const { created, originSecret } = planSecrets({}, { cloudFront: true });
+    expect(originSecret).toBe(created.ORIGIN_SECRET);
+    // Also one that somebody changed by hand
+    expect(
+      planSecrets({ ORIGIN_SECRET }, { cloudFront: true }).originSecret,
+    ).toBe(ORIGIN_SECRET);
+    expect(planSecrets({ ORIGIN_SECRET }, { cloudFront: false })).toMatchObject(
+      { originSecret: undefined },
+    );
   });
 });
 

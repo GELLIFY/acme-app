@@ -23,8 +23,11 @@ export async function readStageSettings(stage: string) {
   return settings;
 }
 
-/** The secrets a stage still needs. Made up once per stage, and never shown. */
-export function newSecrets(
+/**
+ * The secrets a stage still needs, made up once and never shown, and the one for CloudFront. That one
+ * each time, so that CloudFront also gets a secret that somebody changed by hand.
+ */
+export function planSecrets(
   settings: Record<string, string>,
   { cloudFront }: { cloudFront: boolean },
 ) {
@@ -32,11 +35,15 @@ export function newSecrets(
     "BETTER_AUTH_SECRET",
     ...(cloudFront ? ["ORIGIN_SECRET"] : []),
   ];
-  return Object.fromEntries(
+  const created: Record<string, string> = Object.fromEntries(
     names
       .filter((name) => !settings[name])
       .map((name) => [name, randomBytes(32).toString("hex")]),
   );
+  const originSecret = cloudFront
+    ? (settings.ORIGIN_SECRET ?? created.ORIGIN_SECRET)
+    : undefined;
+  return { created, originSecret };
 }
 
 /** Fails when it exists already, so it can't replace one in use. */

@@ -346,6 +346,7 @@ their passkeys again, because both belong to an address.
   at the next request, and nothing has to be invalidated.
 - **`back` to a version from before CloudFront** would open the stage again. So its image gets a new
   version with today's settings, which takes about 15 seconds more.
+- **An account has room for 20 such stages**, because each has a cache policy of its own. AWS can raise it.
 - **The function's address still exists.** A caller who knows it gets 403 from the app before it touches
   the database, but each call still starts the function and costs as one.
 
