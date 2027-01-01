@@ -1,0 +1,24 @@
+# The registry with the project's container images. There is one for all the stages, so that two of
+# them can run the very same image. `pnpm aws push` creates and updates it, see scripts/aws/images.ts.
+AWSTemplateFormatVersion: "2010-09-09"
+Description: The project's container images. Managed with "pnpm aws push".
+
+Resources:
+  # Nothing expires: the registry can't know which images a stage still runs or can go back to
+  Images:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: !Ref AWS::StackName
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration: { ScanOnPush: true }
+      # Lambda reads an image again long after a release. Without this it would add its own
+      RepositoryPolicyText:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: LambdaECRImageRetrievalPolicy
+            Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: [ecr:BatchGetImage, ecr:GetDownloadUrlForLayer]
+            Condition:
+              ArnLike:
+                aws:SourceArn: !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:*"

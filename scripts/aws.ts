@@ -9,6 +9,16 @@
  *   pnpm aws production         deploy what `pnpm build:aws` made
  *   pnpm aws preview <pr>       deploy to the environment of a pull request
  *   pnpm aws pool               delete what closed PRs used, and keep a spare ready
+ *
+ * Stages from the container image, see docs/agents/aws.md. No workflow uses them yet:
+ *
+ *   pnpm aws push                    build the image, put it in the registry, print its digest
+ *   pnpm aws up <stage>              create or change a stage, after showing what would change
+ *   pnpm aws release <stage> <digest> run its migrations, then the image itself
+ *   pnpm aws promote <from> <to>     run on a stage the image that another one runs
+ *   pnpm aws back <stage>            put the image from before back
+ *   pnpm aws stages                  list the stages and what they run
+ *   pnpm aws down <stage>            delete a stage with its data
  */
 import { GetCallerIdentityCommand, STSClient } from "@aws-sdk/client-sts";
 import {
@@ -21,7 +31,11 @@ import { tidyPool } from "./aws/pool";
 import { applySettings, connectGitHub, setUp } from "./aws/setup";
 import { region } from "./aws/shared";
 
-const [command = "", argument = ""] = process.argv.slice(2);
+const [command = "", argument = "", ...more] = process.argv.slice(2);
+// For the stages. The other commands look for --yes themselves
+const flags = process.argv.slice(2).filter((word) => word.startsWith("--"));
+const second = more.find((word) => !word.startsWith("--")) ?? "";
+const yes = flags.includes("--yes");
 
 const commands: Record<string, (account: string) => Promise<unknown>> = {
   setup: setUp,
@@ -32,6 +46,17 @@ const commands: Record<string, (account: string) => Promise<unknown>> = {
   production: deployProduction,
   preview: () => deployPreview(argument),
   pool: tidyPool,
+  // Loaded only when asked for, so they can't break the commands above
+  push: async (account) => (await import("./aws/images")).push(account, yes),
+  up: async (account) =>
+    (await import("./aws/stages")).up(account, argument, yes),
+  release: async (account) =>
+    (await import("./aws/stage-release")).release(account, argument, second),
+  promote: async (account) =>
+    (await import("./aws/stage-release")).promote(account, argument, second),
+  back: async () => (await import("./aws/stage-release")).back(argument),
+  stages: async () => (await import("./aws/stages")).listStages(),
+  down: async () => (await import("./aws/stages")).down(argument, flags),
 };
 
 const run = commands[command];
