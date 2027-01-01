@@ -88,7 +88,7 @@ export function gitHubSubject(wanted = process.env.GITHUB_SUBJECT, run = gh) {
   if (`${owner}/${name}` !== repo) {
     const source =
       wanted === undefined
-        ? "GitHub gave this name: look at the repo's OIDC settings, or set GITHUB_SUBJECT."
+        ? "GitHub gave this name. The roles need GitHub's default format: reset it in the repo's OIDC settings."
         : "It comes from GITHUB_SUBJECT.";
     throw new Error(
       `The roles on AWS would trust "${subject}", which is not the name of ${repo}.

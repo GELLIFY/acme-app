@@ -88,7 +88,7 @@ question it shows the name of the repo that the roles trust, and the changes. Fo
 are exactly two, `Modify` for `GitHubPool` and for `GitHubProduction`. Answer no if you see:
 
 - **`GitHubPreview`**: the name of the repo changed, and with a wrong one AWS refuses every workflow.
-  It is expected only after you renamed or transferred the repo.
+  It is expected only after you renamed or transferred the repo, or chose GitHub's new format with ids.
 - **`REPLACED` or `MAY BE REPLACED`**: AWS would, or might, delete that part and make a new one.
 - **Anything else**: the template has other changes that nobody applied yet. Look at those first.
 
@@ -103,11 +103,9 @@ To check that the lock is in force, from the safest:
 
 2. Start **Preview pool** by hand on `main`. "Sign in to AWS" must pass. The condition has the same
    form as production's, and production isn't touched. The next run that starts by itself must pass too.
-3. Only if you want to see production's role sign in without a release: run `pnpm aws releases`, copy
-   the **full id** of the line marked `<- live`, such as `1a2b3c4-mabc1234`, and give it to **Roll back
-   production** on `main`. It must sign in, then fail with "already live". Don't leave it empty and
-   don't give only the commit: empty always goes back a release, and a commit that was deployed twice
-   can switch production to its other release. Don't do it while a release is running.
+3. To see production's role sign in without a release, start **Roll back production** on `main` with
+   the release `none`. "Sign in to AWS" must pass, and then the run must fail with "There is no release
+   none". It changes nothing, because no release can have that name.
 
 ## Rollback
 
@@ -118,8 +116,10 @@ In an emergency, from a laptop with AWS access:
 
 ```sh
 pnpm aws releases
-pnpm rollback            # or: pnpm rollback <commit>
+pnpm rollback            # or: pnpm rollback <commit or id>
 ```
+
+A commit means its newest release. If it was released twice, use the id from the list.
 
 ## Settings and secrets
 
