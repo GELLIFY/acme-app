@@ -30,7 +30,7 @@ import {
   writeHistory,
 } from "./history";
 import { checkImage, docker, imageUri, signInDocker } from "./images";
-import { lambda, retryWhileBusy, step } from "./shared";
+import { addSummary, lambda, retryWhileBusy, setOutput, step } from "./shared";
 import { findStack, output } from "./stack";
 import { migrate, wakeDatabase } from "./stage-database";
 import { checkDigest, stackName } from "./stage-names";
@@ -260,6 +260,9 @@ export async function release(account: string, stage: string, wanted: string) {
     history: historyAfterRelease(live, live.history, next),
   });
   console.log(`${stage} runs ${digest}\n${address}`);
+  // A promotion can take the digest from here
+  addSummary(`**${stage}** runs \`${digest}\`\n\n${address}`);
+  setOutput("url", address);
 }
 
 /** Runs on one stage the image that another one runs now. */

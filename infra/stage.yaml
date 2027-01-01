@@ -15,6 +15,17 @@ Parameters:
     Type: String
     AllowedValues: ["true", "false"]
     Description: Whether AWS refuses to delete the database
+  GitHubSubject:
+    Type: String
+    Default: ""
+    Description: How GitHub names a job that may release here, such as repo:OWNER/REPO:environment:STAGE. Empty means no role for GitHub
+  Registry:
+    Type: String
+    Default: ""
+    Description: The registry where GitHub may push images. Used only with GitHubSubject
+
+Conditions:
+  HasGitHub: !Not [!Equals [!Ref GitHubSubject, ""]]
 
 Resources:
   # Express configuration: no VPC and no password. Anyone can reach the address, and only an AWS
@@ -108,6 +119,77 @@ Resources:
       Action: lambda:InvokeFunction
       Principal: "*"
       InvokedViaFunctionUrl: true
+
+  # Only with `pnpm aws up <stage> --github`. Runs only main's code: when a job uses an environment,
+  # `sub` names the environment and not the branch, so `ref` checks the branch. It can do what
+  # `pnpm aws push <file>` and `pnpm aws release` do on this stage, and change no permissions.
+  # The account's sign-in provider for GitHub must exist already, as for infra/template.yaml
+  GitHub:
+    Type: AWS::IAM::Role
+    Condition: HasGitHub
+    Properties:
+      RoleName: !Sub "${AWS::StackName}-github" # the workflow has to know it
+      Description: !Sub "GitHub releases to ${AWS::StackName}"
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              {
+                Federated: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com",
+              }
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Ref GitHubSubject
+                token.actions.githubusercontent.com:ref: refs/heads/main
+      Policies:
+        - PolicyName: release
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: cloudformation:DescribeStacks
+                Resource: !Ref AWS::StackId
+              # AWS gives this one for every registry or none. It opens nothing by itself
+              - Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: "*"
+              - Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:BatchGetImage
+                  - ecr:CompleteLayerUpload
+                  - ecr:DescribeImages
+                  - ecr:GetDownloadUrlForLayer
+                  - ecr:InitiateLayerUpload
+                  - ecr:PutImage
+                  - ecr:UploadLayerPart
+                Resource: !Sub "arn:${AWS::Partition}:ecr:${AWS::Region}:${AWS::AccountId}:repository/${Registry}"
+              - Effect: Allow
+                Action:
+                  - lambda:GetAlias
+                  - lambda:GetFunction
+                  - lambda:GetFunctionConfiguration
+                  - lambda:InvokeFunction # asks a new version for its health
+                  - lambda:PublishVersion
+                  - lambda:UpdateAlias
+                  - lambda:UpdateFunctionCode
+                  - lambda:UpdateFunctionConfiguration
+                Resource:
+                  - !GetAtt App.Arn
+                  - !Sub "${App.Arn}:*"
+              - Effect: Allow
+                Action: ssm:GetParametersByPath
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${AWS::StackName}"
+                  - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${AWS::StackName}/*"
+              # The user the migrations run as. Not the administrator
+              - Effect: Allow
+                Action: rds-db:connect
+                Resource: !Sub "arn:${AWS::Partition}:rds-db:${AWS::Region}:${AWS::AccountId}:dbuser:${Database.DBClusterResourceId}/app"
 
 Outputs:
   Address: { Value: !GetAtt Address.FunctionUrl }
