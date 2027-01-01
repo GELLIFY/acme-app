@@ -42,7 +42,11 @@ export default defineConfig(async ({ command, isSsrBuild }) => {
           // No source maps: the code isn't minified, and they would double the memory
           copyPublicDir: false,
           rolldownOptions: {
-            input: ["src/server/index.ts", "src/server/handler.ts"],
+            input: [
+              "src/server/index.ts",
+              "src/server/handler.ts",
+              "src/server/migrate.ts",
+            ],
           },
         }
       : { outDir: "dist/client" },

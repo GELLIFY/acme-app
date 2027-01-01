@@ -44,6 +44,9 @@ A private repo has `Dependency review` only with GitHub Code Security. Without i
 vulnerabilities in the packages a pull request adds. Until then, `Audit` looks at all of them every
 Monday. The review starts again by itself when the repo gets Code Security or becomes public.
 
+`Image` builds the container image and uses it. It runs in the same places but isn't required yet: a
+failure doesn't keep a change out of `main`, so look at it yourself.
+
 A new required check needs `merge_group` in its workflow and no `paths` or `branches` filter. When
 you rename a job, rename it in the ruleset file and in GitHub's settings too, or nothing can land.
 
