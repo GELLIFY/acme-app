@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import type { Stack } from "@aws-sdk/client-cloudformation";
 import {
   GetAliasCommand,
   GetFunctionCommand,
@@ -36,14 +37,16 @@ import { appVariables, readStageSettings } from "./stage-settings";
 const Name = "live";
 const waiting = { client: lambda, minDelay: 1, maxDelay: 2, maxWaitTime: 300 };
 
-/** Where a stage is and where its database is. */
+/** Where a stage is and where its database is, from what its stack tells. */
+export const addresses = (stack: Stack) => ({
+  address: output(stack, "Address").replace(/\/$/, ""),
+  host: output(stack, "DatabaseHost"),
+});
+
 export async function readStage(stage: string) {
   const stack = await findStack(stackName(stage));
   if (!stack) throw new Error(`There is no stage ${stage}. Run "up" first`);
-  return {
-    address: output(stack, "Address").replace(/\/$/, ""),
-    host: output(stack, "DatabaseHost"),
-  };
+  return addresses(stack);
 }
 
 async function digestOf(FunctionName: string, Qualifier: string) {

@@ -4,10 +4,10 @@ import {
 } from "@aws-sdk/client-cloudformation";
 import { imageUri, newestImage } from "./images";
 import { cfn, project, step } from "./shared";
-import { confirm, deleteStack, findStack, output, planStack } from "./stack";
+import { confirm, deleteStack, findStack, planStack } from "./stack";
 import { prepareDatabase } from "./stage-database";
 import { checkDown, isProtected, stackName, tagsFor } from "./stage-names";
-import { readLive, readStage } from "./stage-release";
+import { addresses, readLive, readStage } from "./stage-release";
 import {
   createSecret,
   deleteSettings,
@@ -86,7 +86,7 @@ export async function listStages() {
       const { history, digest, before } = await readLive(stage);
       console.log(`  runs     ${history ? digest : "nothing yet"}`);
       console.log(`  before   ${before ?? "nothing"}`);
-      console.log(`  address  ${output(stack, "Address")}`);
+      console.log(`  address  ${addresses(stack).address}`);
     }
   }
   if (!found) console.log("There are no stages.");

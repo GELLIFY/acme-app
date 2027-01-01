@@ -34,11 +34,11 @@ describe("waitUntilHealthy", () => {
     expect(asked()).toBe(7);
   });
 
-  it("gives up and says the last answer", () => {
+  it("gives up and says the last answer", async () => {
     const { ask } = answers(good, bad);
-    expect(waitUntilHealthy(ask, { seconds: 0.05, pause: 1 })).rejects.toThrow(
-      '500 {"status":"error"}',
-    );
+    await expect(
+      waitUntilHealthy(ask, { seconds: 0.05, pause: 1 }),
+    ).rejects.toThrow('500 {"status":"error"}');
   });
 });
 

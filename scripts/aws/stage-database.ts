@@ -88,18 +88,25 @@ export async function migrate(account: string, digest: string, host: string) {
   const url = new URL(databaseUrl(host));
   url.password = encodeURIComponent(token);
   url.searchParams.set("sslmode", "verify-full");
-  docker(
-    [
-      "run",
-      "--rm",
-      "--pull=never",
-      `--platform=${platform}`,
-      // Only the name: the value would be in the list of processes
-      "--env=DATABASE_URL",
-      imageUri(account, digest),
-      "node",
-      "dist/server/migrate.js",
-    ],
-    { env: { DATABASE_URL: url.href } },
-  );
+  try {
+    docker(
+      [
+        "run",
+        "--rm",
+        "--pull=never",
+        `--platform=${platform}`,
+        // Only the name: the value would be in the list of processes
+        "--env=DATABASE_URL",
+        imageUri(account, digest),
+        "node",
+        "dist/server/migrate.js",
+      ],
+      { env: { DATABASE_URL: url.href } },
+    );
+  } catch (error) {
+    // The container has already said why
+    throw new Error("The migrations failed, so the image was not released", {
+      cause: error,
+    });
+  }
 }
