@@ -76,6 +76,9 @@ const checks = [
   ".eslintignore",
   "src/.prettierignore",
   ".editorconfig",
+  "node_modules/.cache/tsbuildinfo.json",
+  "src/node_modules/a/index.test.ts",
+  "node_modules",
 ];
 const product = [
   "src/server/app.ts",
@@ -85,6 +88,9 @@ const product = [
   "scripts/dev.ts",
   "package.json",
   "other/.github/file",
+  "src/node_modules.ts",
+  "src/routes/x.test.tsx",
+  "src/routes/_app/x.test.ts",
 ];
 
 describe("gate guard", () => {
