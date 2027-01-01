@@ -140,8 +140,22 @@ describe("with a chain of proxies", () => {
 });
 
 test.each([
-  ...["false", "true", "none", "off", "no", "loopback", "no-proxy"],
-  ...["0", "-1", "1.5", "100", "x viewer", "x-", "x-a:", "x-a:b..c", ":a"],
+  "false",
+  "true",
+  "none",
+  "off",
+  "no",
+  "loopback",
+  "no-proxy",
+  "0",
+  "-1",
+  "1.5",
+  "100",
+  "x viewer",
+  "x-",
+  "x-a:",
+  "x-a:b..c",
+  ":a",
   "x-a, x-b",
 ])("refuses TRUST_PROXY=%p", (setting) => {
   expect(() => readProxy(setting)).toThrow(
