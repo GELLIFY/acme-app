@@ -13,7 +13,7 @@
 Nobody has to approve it: the [required checks](docs/agents/landing.md) decide. If an AI agent
 wrote the code, you are still its author: read it all before landing it.
 
-`/deliver <issue>` has agents do all of this, and an independent one reads the code in your place:
-see [Delivering an issue with agents](docs/agents/delivering.md).
+To start from an issue and have agents do these steps, see
+[Delivering an issue with agents](docs/agents/delivering.md).
 
 Report security problems as described in [`SECURITY.md`](SECURITY.md), not in an issue.

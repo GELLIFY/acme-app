@@ -76,6 +76,8 @@ After a third `problems`, land nothing. Leave the pull request open, open an iss
 
 ## 5. Land
 
+If the person asked to read the change first, stop here and give them the command.
+
 Run `pnpm land <pr> --head <commit in the verdict>`. If it refuses, it says why:
 
 - **checks still running:** wait with `gh pr checks <pr> --watch` in the background, then try again;

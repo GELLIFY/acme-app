@@ -48,6 +48,9 @@ Open Claude Code in the repo, on an up-to-date `main`, and type:
 /deliver 123
 ```
 
+It lands what the reviewer approves without waiting for you. To read the code first, type
+`/deliver 123 and stop before landing`.
+
 Leave the session open until it ends. The agents work in their own copies under `.claude/worktrees/`,
 so you can keep using yours. You can ask how it is going at any time.
 

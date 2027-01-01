@@ -14,7 +14,8 @@ is missing, finish the rest and name it in your report.
 1. `git rev-parse --git-dir` must print a path with `/worktrees/` in it. If not, you are in
    someone's own checkout: stop and report it. Never touch that checkout.
 2. Your worktree can be a day behind, so fetch first:
-   `git fetch origin main && git switch -c issue-<number>-<two or three words> origin/main`
+   `git fetch origin main && git switch --no-track -c issue-<number>-<two or three words> origin/main`.
+   Push it with `git push -u origin HEAD`, never to `main`.
 3. Run `pnpm install`. The hook that prepares a session doesn't run for you. Before any `db:*`
    command, see "Worktrees" in `docs/agents/build.md`, or you use the shared database.
 4. Read the issue, AGENTS.md and the docs it names for the parts you touch. In the issue, "Done
