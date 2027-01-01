@@ -28,11 +28,14 @@ docker run --rm -e DATABASE_URL acme-app node dist/server/migrate.js
 It needs only `DATABASE_URL`, and `DB_AUTH` if you use it, not the other variables of the app. It
 doesn't read `.env`, so they must be in the environment.
 
-- **Run it once per release**, before the new version starts, and never two at the same time: they
-  can apply a migration twice.
+- **Run it once per release**, before the new version starts. If two runs start together, the second
+  waits for the first and then finds nothing to do. They use a Postgres advisory lock, which belongs
+  to a connection: give it the address of the database, not of a pooler in transaction mode.
 - If it fails, it says why and exits with 1. It gives up after five minutes. For a migration that
-  needs longer, add `--timeout=<seconds>`. When it gives up, Postgres still finishes the statement it is
-  running and only then discards the work, so a new run can wait behind its locks.
+  needs longer, add `--timeout=<seconds>`. The time it waits for another run counts too.
+- When it gives up, Postgres still finishes the statement it is running and only then discards the
+  work, unless it was already committing. A new run waits for that, and if the work was committed it
+  finds the migration applied.
 - It can't migrate Aurora DSQL.
 
 After `pnpm build` it also works without the image, with the folder as its argument:
