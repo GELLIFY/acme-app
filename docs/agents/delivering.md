@@ -16,9 +16,10 @@ issue → executor → reviewer → pnpm land → merge queue → main
 - Install [Claude Code](https://code.claude.com/docs/en/setup) and sign in to GitHub with
   `gh auth login`. You need write access to the repo. The reviewer's verdicts and the
   follow-up issues are posted under your account.
-- `main` needs the merge queue. Without it, `/deliver` stops at the last step, with a reviewed pull
-  request. An admin turns it on with section 3 of `docs/new-project.md`, which is in the template if
-  your project deleted it.
+- `main` needs the merge queue. An admin turns it on with section 3 of `docs/new-project.md`, which is
+  in the template if your project deleted it. A private repo on GitHub's Free plan can't have it:
+  there `/deliver` stops with a reviewed pull request, and a person merges it. See
+  [Without the merge queue](landing.md#without-the-merge-queue).
 - A new repo doesn't have the label. Create it once:
 
   ```sh
