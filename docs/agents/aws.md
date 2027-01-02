@@ -337,7 +337,7 @@ Run the last one only when you don't merge something right after: the next merge
 ### Promoting to production
 
 `promote.yml` releases to the stage `production` the digest that `staging` runs. It builds nothing. Only a
-person starts it: no merge does, and no setting changes that.
+person starts it: no merge does, and no setting can make a merge do it.
 
 ```sh
 gh workflow run promote.yml --ref main
@@ -353,8 +353,10 @@ stage of another. The summary shows the digest, the two stages and the address.
 - **Only `main` can promote**, with the same [two locks](#what-keeps-other-branches-out) on each stage.
 - **Promotions wait for each other**, and none stops halfway. Each reads `staging` when its turn comes.
 - **If the migrations or the new version fail, the run is red** and visitors keep the image from before.
-- **Don't use "Re-run failed jobs".** It keeps the old digest, so it stops without releasing.
-  Start `promote.yml` again instead.
+- **Don't re-run only the release**, with "Re-run failed jobs" or on its own. It keeps the old digest, so it
+  stops without releasing. Start `promote.yml` again instead.
+- **"Re-run all jobs" releases.** It reads `staging` again, and promotes what `staging` runs now, also from
+  the page of an old run.
 
 **To go back**, first cancel the runs of `promote.yml` that still wait, or they would release over it.
 Let a release to `production` that has started finish. Then, from a laptop: `pnpm aws back production`.

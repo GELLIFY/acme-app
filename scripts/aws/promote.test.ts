@@ -256,4 +256,11 @@ describe("who starts a promotion", () => {
       expect(JSON.stringify(given)).not.toMatch(/"actions":"write"|write-all/);
     }
   });
+
+  // A stored token could start any workflow, and a variable could turn that on
+  it("is never deploy-staging.yml, which reads only the number of the AWS account", () => {
+    // Also finds `secrets['X']`, `toJSON(secrets)` and `secrets: inherit`
+    const read = JSON.stringify(staging).match(/(secrets|vars)\b[^\s}]*/gi);
+    expect(read).toEqual(["secrets.AWS_ACCOUNT_ID"]);
+  });
 });
