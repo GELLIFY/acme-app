@@ -139,6 +139,34 @@ export const stepsOnOwn = (
   },
 });
 
+/**
+ * What a visitor of the stage has to find after a release, and after going back. Without these a trial
+ * would be green on a stage that doesn't work.
+ */
+export function checkRelease(
+  stage: string,
+  visitor = newVisitor(),
+): Steps["check"] {
+  let hasAccount = false;
+  return async (digest) => {
+    const live = await readLive(stage);
+    if (live.digest !== digest) {
+      throw new Error(`The stage runs ${live.digest}, and not ${digest}`);
+    }
+    const { address } = await readStage(stage);
+    const own = output((await findStack(stage))!, "Address");
+    await checkSite(address);
+    await checkClosed(own.replace(/\/$/, ""));
+    // Once. Later the same account has to be there still
+    if (!hasAccount) await signUp(address, visitor);
+    hasAccount = true;
+    await checkSignIn(address, visitor);
+    console.log(
+      `It runs ${digest}. The site and a sign-in work, and the function's own address answers 403.`,
+    );
+  };
+}
+
 /** Docker on this machine. The last two flags would make it a list of images, which Lambda refuses. */
 const build = (tag: string, from: string, input?: string) =>
   docker(
@@ -206,8 +234,6 @@ export async function trial(account: string, name: string, file?: string) {
   const place: Place = { stage, registry, isLimited: boundary !== undefined };
   const local = stackName(stage);
   const images = { first: `${local}:first`, second: `${local}:second` };
-  const visitor = newVisitor();
-  let hasAccount = false;
 
   const steps: Steps = {
     ...stepsOnOwn(place, repo),
@@ -227,23 +253,7 @@ export async function trial(account: string, name: string, file?: string) {
         boundary,
       }),
     release: (digest) => release(account, stage, digest),
-    check: async (digest) => {
-      const live = await readLive(stage);
-      if (live.digest !== digest) {
-        throw new Error(`The stage runs ${live.digest}, and not ${digest}`);
-      }
-      const { address } = await readStage(stage);
-      const own = output((await findStack(stage))!, "Address");
-      await checkSite(address);
-      await checkClosed(own.replace(/\/$/, ""));
-      // Once. Later the same account has to be there still
-      if (!hasAccount) await signUp(address, visitor);
-      hasAccount = true;
-      await checkSignIn(address, visitor);
-      console.log(
-        `It runs ${digest}. The site and a sign-in work, and the function's own address answers 403.`,
-      );
-    },
+    check: checkRelease(stage),
     back: () => back(account, stage),
     checkNothingLeft: async () => {
       await checkNothingLeft(() => findLeftovers(place));

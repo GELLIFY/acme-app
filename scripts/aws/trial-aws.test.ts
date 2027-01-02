@@ -2,10 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 
 import { ecr } from "./images";
 import { deleteRegistry } from "./remove-registry";
-import { cfn, ssm } from "./shared";
+import { cfn, lambda, ssm } from "./shared";
 import { deleteEmptyStack, deleteStack, findStack, planStack } from "./stack";
 import { settingsPath, stackName, tagsFor } from "./stage-names";
-import { stepsOnOwn, trialRegistry } from "./trial-aws";
+import { checkRelease, stepsOnOwn, trialRegistry } from "./trial-aws";
+import { newVisitor } from "./trial-checks";
 
 // What keeps these commands away from what isn't theirs. AWS is a few stacks and settings in memory
 
@@ -171,6 +172,12 @@ describe("what a trial finds under its names", () => {
     ]);
   });
 
+  it("removes also settings that are there without a stage", async () => {
+    const changed = fakeAws(...places(ofTrial)["a setting without a stage"]!);
+    await steps().removeStage();
+    expect(changed).toEqual([`delete ${secret}`]);
+  });
+
   it("removes the empty stacks of its own questions", async () => {
     const changed = fakeAws({
       [stackName(stage)]: { waiting: [stageTags(ofTrial)] },
@@ -227,5 +234,100 @@ describe("the commands that delete a stack", () => {
       await plan!.discard();
       expect(changed).toEqual(after);
     }
+  });
+});
+
+describe("what a trial wants after each release", () => {
+  const site = "https://a.cloudfront.net";
+  const own = "https://a.lambda-url.eu-central-1.on.aws";
+  const [released, other] = ["a", "b"].map((x) => `sha256:${x.repeat(64)}`) as [
+    string,
+    string,
+  ];
+  const visitor = newVisitor();
+
+  /** A stage that works. `broken` replaces the answer of one address. Returns the calls. */
+  function fakeStage(broken: Record<string, () => Response> = {}) {
+    const answers: Record<string, () => unknown> = {
+      DescribeStacksCommand: () => ({
+        Stacks: [
+          {
+            StackStatus: "CREATE_COMPLETE",
+            Tags: stageTags(ofTrial),
+            Outputs: [
+              { OutputKey: "Address", OutputValue: `${own}/` },
+              { OutputKey: "Site", OutputValue: site },
+              { OutputKey: "DatabaseHost", OutputValue: "db" },
+            ],
+          },
+        ],
+      }),
+      GetAliasCommand: () => ({ FunctionVersion: "1", Description: "" }),
+      GetFunctionCommand: () => ({
+        Code: { ResolvedImageUri: `registry@${released}` },
+      }),
+    };
+    const send = async (command: object) =>
+      answers[command.constructor.name]!();
+    for (const client of [cfn, lambda]) {
+      spies.push(spyOn(client, "send").mockImplementation(send as never));
+    }
+    const visits: string[] = [];
+    const visit = async (url: string) => {
+      visits.push(url);
+      if (broken[url]) return broken[url]();
+      const { origin, pathname } = new URL(url);
+      if (origin === own) return new Response("", { status: 403 });
+      if (pathname === "/") return new Response("<html></html>");
+      if (pathname === "/api/health") return Response.json({ status: "ok" });
+      if (pathname === "/api/auth/get-session") {
+        return Response.json({ user: { email: visitor.email } });
+      }
+      const answer = new Response("{}");
+      answer.headers.getSetCookie = () => ["session=1"];
+      return answer;
+    };
+    spies.push(spyOn(globalThis, "fetch").mockImplementation(visit as never));
+    return visits;
+  }
+
+  it("goes on when all is well, and signs up only the first time", async () => {
+    const visits = fakeStage();
+    const check = checkRelease(stage, visitor);
+    await check(released);
+    await check(released);
+    const count = (path: string) =>
+      visits.filter((url) => url === site + path).length;
+    expect(count("/api/auth/sign-up/email")).toBe(1);
+    expect(count("/api/auth/sign-in/email")).toBe(2);
+  });
+
+  it("stops when the stage runs another image", async () => {
+    fakeStage();
+    await expect(checkRelease(stage, visitor)(other)).rejects.toThrow(
+      `The stage runs ${released}, and not ${other}`,
+    );
+  });
+
+  it.each([
+    ["the site is down", `${site}/`, 500, "The site has to answer 200"],
+    ["the function answers by itself", `${own}/`, 200, "has to answer 403"],
+    [
+      "nobody can sign up",
+      `${site}/api/auth/sign-up/email`,
+      500,
+      "sign-up/email has to answer 200",
+    ],
+    [
+      "nobody can sign in",
+      `${site}/api/auth/sign-in/email`,
+      500,
+      "sign-in/email has to answer 200",
+    ],
+  ])("stops when %s", async (_what, url, status, reason) => {
+    fakeStage({ [url]: () => new Response("", { status }) });
+    await expect(checkRelease(stage, visitor)(released)).rejects.toThrow(
+      reason,
+    );
   });
 });
