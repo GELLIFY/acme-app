@@ -6,6 +6,7 @@ import {
   expect,
   it,
 } from "bun:test";
+import { randomBytes } from "node:crypto";
 import { networkInterfaces } from "node:os";
 import { startFakePostgres } from "./fake-postgres";
 import { createPool } from "./pool";
@@ -108,9 +109,11 @@ it("refuses an empty region", () => {
 });
 
 it("does not show a URL that it can't read", () => {
+  // Random, because the error holds paths, and a folder can have any name
+  const password = `sec/${randomBytes(8).toString("hex")}`;
   let error: unknown;
   try {
-    createPool("postgres://app:sec/ret@db.test:5432/main", "aws-iam", {
+    createPool(`postgres://app:${password}@db.test:5432/main`, "aws-iam", {
       onLostConnection,
     });
   } catch (thrown) {
@@ -119,7 +122,7 @@ it("does not show a URL that it can't read", () => {
   expect(Bun.inspect(error)).toContain("DATABASE_URL is not a valid URL");
   expect(
     JSON.stringify(error, Object.getOwnPropertyNames(error)),
-  ).not.toContain("sec/ret");
+  ).not.toContain(password);
 });
 
 const hasIPv6 = Object.values(networkInterfaces())
