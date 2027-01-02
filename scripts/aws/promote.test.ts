@@ -70,7 +70,10 @@ function runStep(step: Step | undefined, env: Record<string, string>) {
   }
 }
 
-/** Whether a job with this `if` runs. These expressions mean the same in JavaScript. */
+/**
+ * Whether a job with this `if` runs. JavaScript reads these expressions like GitHub, apart from letter
+ * case: to GitHub `TRUE` == `true`, and here it isn't.
+ */
 const runs = ({ if: condition = "" }: Job, context: object) =>
   Boolean(
     runInNewContext(condition.replace(/^\$\{\{(.*)\}\}$/, "$1"), {

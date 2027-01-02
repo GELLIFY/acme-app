@@ -3,14 +3,14 @@
 CloudFront serves the pages from S3 and sends `/api` to a Lambda function, which uses an Aurora DSQL
 database. Every environment has its own four, in Frankfurt. Why: `docs/adr/0003-aws.md`.
 
-| Event            | Workflow                  | What happens                                                                   |
-| ---------------- | ------------------------- | ------------------------------------------------------------------------------ |
-| Push or label    | `deploy-preview.yml`      | Updates the PR's environment, if the PR needs a preview                        |
-| Merge to `main`  | `deploy-staging.yml`      | Releases to the stage `staging`, if the project has it                         |
-| Started by hand  | `promote.yml`             | Releases to the stage `production`, if the project has it, what `staging` runs |
-| Started by hand  | `deploy-production.yml`   | Checks, then goes live. Goes back by itself if it fails                        |
-| Started by hand  | `rollback-production.yml` | Puts an earlier release back                                                   |
-| PR closed, daily | `preview-pool.yml`        | Deletes old environments and keeps one ready                                   |
+| Event                                                           | Workflow                  | What happens                                                                   |
+| --------------------------------------------------------------- | ------------------------- | ------------------------------------------------------------------------------ |
+| Push or label                                                   | `deploy-preview.yml`      | Updates the PR's environment, if the PR needs a preview                        |
+| Merge to `main`                                                 | `deploy-staging.yml`      | Releases to the stage `staging`, if the project has it                         |
+| Started by hand, or by `deploy-staging.yml` with `AUTO_PROMOTE` | `promote.yml`             | Releases to the stage `production`, if the project has it, what `staging` runs |
+| Started by hand                                                 | `deploy-production.yml`   | Checks, then goes live. Goes back by itself if it fails                        |
+| Started by hand                                                 | `rollback-production.yml` | Puts an earlier release back                                                   |
+| PR closed, daily                                                | `preview-pool.yml`        | Deletes old environments and keeps one ready                                   |
 
 ## Previews
 
@@ -244,9 +244,11 @@ Step 2 then asks once more without the secret, and the version has to answer 403
 know `ORIGIN_SECRET`, such as one built before the app had it, would answer to everyone: the command fails
 and visitors never get it.
 
-`promote` is a release of the image that another stage runs. `back` skips step 1: the database stays as
-it is. It always leads to another image, and running it twice goes back twice. To go forward again,
-release the digest.
+`promote` is a release of the image that another stage runs. `back` skips step 1: the database stays
+as it is. It always leads to another image, and running it twice goes back twice. To go forward again,
+release the digest. With CloudFront, `back` is refused when the image before this one fails the check
+without the secret. Then it can't reach the older ones either: run one of them with
+`pnpm aws release <stage> <digest>`. `pnpm aws stages` lists their digests.
 
 When two releases meet on one stage, one of them stops with "Another release is running": visitors
 get the image of the other one. Rarely both stop, and visitors keep what they had. Run the one you
@@ -353,15 +355,19 @@ stage of another. The summary shows the digest, the two stages and the address.
 
 - **Until there is a stage `production`, the run is green** and one line says what to run. The workflow
   looks at the variable `PRODUCTION_STAGE`, which `pnpm aws github production` sets, and not at the
-  environment, because today's production has that too.
+  environment, because today's production has that too. It must be exactly `true`, in lowercase.
 - **Only `main` can promote**, with the same [two locks](#what-keeps-other-branches-out) on each stage.
-- **Promotions wait for each other**, and each reads `staging` when its turn comes. None stops halfway.
+- **Promotions wait for each other**, and none stops halfway. One started by hand reads `staging` when
+  its turn comes. An automatic one brings the digest of its own run, and releases it also if someone
+  ran `back` on `staging` or `production` meanwhile.
 - **If the migrations or the new version fail, the run is red** and visitors keep the image from before.
 - **Don't use "Re-run failed jobs".** It keeps the old digest, so it stops without releasing, and says
   which workflow to start instead.
 
-**To go back**, from a laptop: `pnpm aws back production`. No workflow does it. Then fix `main` before
-you promote again, and if promotions start by themselves, before the next merge.
+**To go back**, first cancel the runs of `promote.yml` and `deploy-staging.yml` that still wait to
+promote, or they would release over it. Let a release to `production` that has started finish. Then,
+from a laptop: `pnpm aws back production`. No workflow does it. Then fix `main` before you promote
+again, and if promotions start by themselves, before the next merge.
 
 **To promote by itself** after every good release to `staging`, set this variable:
 
@@ -369,10 +375,10 @@ you promote again, and if promotions start by themselves, before the next merge.
 gh variable set AUTO_PROMOTE --body true      # to stop: gh variable delete AUTO_PROMOTE
 ```
 
-Then the run of `deploy-staging.yml` also promotes, and exactly the image that it has just released, also
-if `staging` runs a newer one by then. With any other value, or none, it doesn't. The next merge waits
-until the promotion is done. It doesn't wait for `CI` on `main`, so without a
-[merge queue](landing.md#without-the-merge-queue) leave it off.
+Then the run of `deploy-staging.yml` also promotes, and exactly the image that it has just released,
+also if `staging` runs a newer one by then. `true` counts in any letter case, such as `TRUE`. With any
+other value, or none, it doesn't promote. The next merge waits until the promotion is done. No promotion
+waits for `CI` on `main`, so without a [merge queue](landing.md#without-the-merge-queue) leave it off.
 
 To create the stage in a project that has `staging`, in this order:
 
