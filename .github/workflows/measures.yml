@@ -1,0 +1,61 @@
+name: Measures
+
+# Every Monday: how the delivery went in the last seven days, in numbers. They are in the run's
+# summary and in a file kept with the run. What each one means: docs/agents/measures.md
+on:
+  schedule:
+    - cron: "30 5 * * 1" # Mondays, 05:30 UTC. The days it counts end at midnight UTC
+  workflow_dispatch:
+    inputs:
+      from:
+        description: "First day, such as 2027-01-04. Empty: the last seven full days"
+      to:
+        description: "Last day, which counts too. Empty: yesterday"
+
+# Only reading. Its test is scripts/checks/measures.test.ts
+permissions:
+  actions: read # the runs of CI, and if there is a staging
+  checks: read # how long the checks took
+  contents: read
+  deployments: read # the releases to staging
+  pull-requests: read # also their comments, for the rounds of review
+  statuses: read # GitHub gives the checks and the older statuses in one list
+
+jobs:
+  measures:
+    name: Measures
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install dependencies & tooling
+        uses: ./.github/workflows/setup
+
+      # Writes the numbers in the run's summary too
+      - name: Count
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FROM: ${{ inputs.from }}
+          TO: ${{ inputs.to }}
+        run: pnpm measures --file measures.json ${FROM:+--from "$FROM"} ${TO:+--to "$TO"}
+
+      - name: Keep the file
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: measures
+          path: measures.json
+          if-no-files-found: error
+          retention-days: 90
+
+      # Without the address it sends nothing and says so. Days that someone chose stay out, because
+      # there they would look like the last week
+      - name: Send them to the telemetry backend
+        if: ${{ !inputs.from && !inputs.to }}
+        env:
+          OTEL_EXPORTER_OTLP_ENDPOINT: ${{ vars.OTEL_EXPORTER_OTLP_ENDPOINT }}
+          OTEL_EXPORTER_OTLP_HEADERS: ${{ secrets.OTEL_EXPORTER_OTLP_HEADERS }}
+        run: pnpm measures --send measures.json

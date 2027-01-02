@@ -8,6 +8,7 @@
     "build:aws": "vite build && vite build -c vite.aws.config.ts",
     "aws": "bun scripts/aws.ts",
     "rollback": "bun scripts/aws.ts rollback",
+    "measures": "bun --no-env-file scripts/measures.ts",
     "clean": "git clean -xdf node_modules dist",
     "auth:generate": "pnpm dlx auth generate --config=src/server/auth.ts --output=src/server/db/schema/auth-schema-new.ts --yes",
     "db:generate": "drizzle-kit generate",

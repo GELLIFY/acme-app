@@ -56,9 +56,9 @@ export AWS_ACCOUNT_ID=<account number>
 ```
 
 Before it asks, it looks for a stage and a registry with your product's name. If they belong to another
-repository, or a registry doesn't say whose it is, it stops and nothing is created. The command marks the registry it makes
-with the tag `repository`. A `pnpm aws push` by hand takes the tag off, which matters only until the stage
-exists: from then on the stage says whose it is.
+repository, or a registry doesn't say whose it is, it stops and nothing is created. The command marks the
+registry it makes with the tag `repository`. A `pnpm aws push` by hand takes the tag off, which matters only
+until the stage exists: from then on the stage says whose it is.
 
 It puts a first image in the registry, shows the plan of the stage `staging` and asks once more, because
 from there on it [costs](agents/aws.md#cost-and-the-pause). Then it lets GitHub release to it: the next merge
@@ -92,6 +92,8 @@ Good to know:
   vulnerabilities in those first: if you don't want that, set `automerge` to `false` there.
 - Every Monday `Audit`, in the workflow `Security`, fails if a package has a known serious vulnerability,
   also one that came with the template. It blocks no pull request. Update the package.
+- A new project has the weekly numbers on its delivery from the start, with nothing to set up: every Monday
+  the workflow `Measures` puts them on the page of its run. See [Measures](agents/measures.md).
 
 ### When GitHub refuses a step
 

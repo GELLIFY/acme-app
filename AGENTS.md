@@ -12,6 +12,7 @@ who uses it, and add your own rules below as you need them.
 - Landing a change, the merge queue: `docs/agents/landing.md`
 - From a request to `main` with agents (`researcher`, `/formalize`, `/deliver`):
   `docs/agents/delivering.md`
+- How the delivery goes, in numbers: `docs/agents/measures.md`
 - Past decisions: `docs/adr/`. Product terms: `GLOSSARY.md`, once the team creates it.
 
 ## Code

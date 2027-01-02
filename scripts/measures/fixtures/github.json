@@ -1,0 +1,1390 @@
+{
+  "repository": {
+    "data": {
+      "repository": {
+        "name": "sample-app",
+        "defaultBranchRef": {
+          "name": "main"
+        },
+        "mergeQueue": {
+          "id": "MQ_1"
+        },
+        "environments": {
+          "nodes": [
+            {
+              "name": "staging"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "pullRequests": {
+    "data": {
+      "repository": {
+        "pullRequests": {
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+          },
+          "nodes": [
+            {
+              "number": 261,
+              "baseRefName": "main",
+              "updatedAt": "2027-01-02T02:40:45Z",
+              "closedAt": "2027-01-02T02:40:45Z",
+              "mergedAt": "2027-01-02T02:40:45Z",
+              "mergeCommit": {
+                "message": "feat(ci): promote to production the image that staging runs (#261)",
+                "committedDate": "2027-01-02T02:39:03Z"
+              },
+              "firstCommit": {
+                "nodes": [
+                  {
+                    "commit": {
+                      "authoredDate": "2027-01-02T00:28:14Z"
+                    }
+                  }
+                ]
+              },
+              "comments": {
+                "pageInfo": {
+                  "hasNextPage": false,
+                  "endCursor": "Y3Vyc29yOnYyOpHPAAAAAe6KECk="
+                },
+                "nodes": [
+                  {
+                    "body": "Preview: https://preview.example.com"
+                  },
+                  {
+                    "body": "## Review, round 1: nothing blocks, three sentences to correct first"
+                  },
+                  {
+                    "body": "## Review, round 2: can land"
+                  }
+                ]
+              },
+              "queueEvents": {
+                "pageInfo": {
+                  "hasNextPage": false,
+                  "endCursor": "Y3Vyc29yOnYyOpPPAAABotRFV-ABqzQxNTEzMzcxMDA1"
+                },
+                "nodes": [
+                  {
+                    "__typename": "AddedToMergeQueueEvent",
+                    "createdAt": "2027-01-02T02:39:03Z"
+                  },
+                  {
+                    "__typename": "RemovedFromMergeQueueEvent",
+                    "createdAt": "2027-01-02T02:40:44Z",
+                    "reason": "merged"
+                  }
+                ]
+              },
+              "lastCommit": {
+                "nodes": [
+                  {
+                    "commit": {
+                      "statusCheckRollup": {
+                        "contexts": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": "MTY"
+                          },
+                          "nodes": [
+                            {
+                              "name": "Lint",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-02T02:36:36Z",
+                              "completedAt": "2027-01-02T02:37:05Z"
+                            },
+                            {
+                              "name": "Preview needed",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-02T02:36:35Z",
+                              "completedAt": "2027-01-02T02:36:38Z"
+                            },
+                            {
+                              "name": "Preview needed",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-02T02:40:49Z",
+                              "completedAt": "2027-01-02T02:40:54Z"
+                            },
+                            {
+                              "name": "Gate guard",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-02T02:36:34Z",
+                              "completedAt": "2027-01-02T02:36:37Z"
+                            },
+                            {
+                              "name": "Gate guard",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-02T02:36:35Z",
+                              "completedAt": "2027-01-02T02:36:39Z"
+                            },
+                            {
+                              "name": "Gate guard",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-02T02:38:55Z",
+                              "completedAt": "2027-01-02T02:39:00Z"
+                            },
+                            {
+                              "name": "Image",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-02T02:36:35Z",
+                              "completedAt": "2027-01-02T02:37:27Z"
+                            },
+                            {
+                              "name": "Deploy preview",
+                              "conclusion": "SKIPPED",
+                              "startedAt": "2027-01-02T02:40:54Z",
+                              "completedAt": "2027-01-02T02:40:54Z"
+                            },
+                            {
+                              "name": "Typecheck",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-02T02:36:35Z",
+                              "completedAt": "2027-01-02T02:36:53Z"
+                            },
+                            {
+                              "name": "Deploy preview",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-02T02:36:43Z",
+                              "completedAt": "2027-01-02T02:37:17Z"
+                            },
+                            {
+                              "name": "Package signatures",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-02T02:36:36Z",
+                              "completedAt": "2027-01-02T02:36:59Z"
+                            },
+                            {
+                              "name": "Audit",
+                              "conclusion": "SKIPPED",
+                              "startedAt": "2027-01-02T02:36:34Z",
+                              "completedAt": "2027-01-02T02:36:34Z"
+                            },
+                            {
+                              "name": "Test",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-02T02:36:55Z",
+                              "completedAt": "2027-01-02T02:37:53Z"
+                            },
+                            {
+                              "name": "Build",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-02T02:36:35Z",
+                              "completedAt": "2027-01-02T02:37:00Z"
+                            },
+                            {
+                              "name": "Dependency review",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-02T02:36:50Z",
+                              "completedAt": "2027-01-02T02:36:56Z"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "number": 260,
+              "baseRefName": "main",
+              "updatedAt": "2027-01-02T02:34:59Z",
+              "closedAt": "2027-01-02T02:34:58Z",
+              "mergedAt": "2027-01-02T02:34:58Z",
+              "mergeCommit": {
+                "message": "feat(aws): release to a stage only an image that keeps it closed (#260)",
+                "committedDate": "2027-01-02T02:33:17Z"
+              },
+              "firstCommit": {
+                "nodes": [
+                  {
+                    "commit": {
+                      "authoredDate": "2027-01-02T00:28:14Z"
+                    }
+                  }
+                ]
+              },
+              "comments": {
+                "pageInfo": {
+                  "hasNextPage": false,
+                  "endCursor": "Y3Vyc29yOnYyOpHPAAAAAe6Ife0="
+                },
+                "nodes": [
+                  {
+                    "body": "Preview: https://preview.example.com"
+                  },
+                  {
+                    "body": "## Review, round 1: can land"
+                  }
+                ]
+              },
+              "queueEvents": {
+                "pageInfo": {
+                  "hasNextPage": false,
+                  "endCursor": "Y3Vyc29yOnYyOpPPAAABotRAEFABqzQxNTEzMDYyNTM1"
+                },
+                "nodes": [
+                  {
+                    "__typename": "AddedToMergeQueueEvent",
+                    "createdAt": "2027-01-02T02:33:17Z"
+                  },
+                  {
+                    "__typename": "RemovedFromMergeQueueEvent",
+                    "createdAt": "2027-01-02T02:34:58Z",
+                    "reason": "merged"
+                  }
+                ]
+              },
+              "lastCommit": {
+                "nodes": [
+                  {
+                    "commit": {
+                      "statusCheckRollup": {
+                        "contexts": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": "MTU"
+                          },
+                          "nodes": [
+                            {
+                              "name": "Lint",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-02T01:05:52Z",
+                              "completedAt": "2027-01-02T01:06:17Z"
+                            },
+                            {
+                              "name": "Preview needed",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-02T01:06:01Z",
+                              "completedAt": "2027-01-02T01:06:07Z"
+                            },
+                            {
+                              "name": "Preview needed",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-02T02:35:04Z",
+                              "completedAt": "2027-01-02T02:35:09Z"
+                            },
+                            {
+                              "name": "Gate guard",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-02T01:06:05Z",
+                              "completedAt": "2027-01-02T01:06:11Z"
+                            },
+                            {
+                              "name": "Gate guard",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-02T01:06:02Z",
+                              "completedAt": "2027-01-02T01:06:06Z"
+                            },
+                            {
+                              "name": "Image",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-02T01:05:53Z",
+                              "completedAt": "2027-01-02T01:06:43Z"
+                            },
+                            {
+                              "name": "Deploy preview",
+                              "conclusion": "SKIPPED",
+                              "startedAt": "2027-01-02T02:35:10Z",
+                              "completedAt": "2027-01-02T02:35:09Z"
+                            },
+                            {
+                              "name": "Typecheck",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-02T01:06:04Z",
+                              "completedAt": "2027-01-02T01:06:35Z"
+                            },
+                            {
+                              "name": "Deploy preview",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-02T01:06:12Z",
+                              "completedAt": "2027-01-02T01:06:49Z"
+                            },
+                            {
+                              "name": "Package signatures",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-02T01:06:09Z",
+                              "completedAt": "2027-01-02T01:06:44Z"
+                            },
+                            {
+                              "name": "Audit",
+                              "conclusion": "SKIPPED",
+                              "startedAt": "2027-01-02T01:05:49Z",
+                              "completedAt": "2027-01-02T01:05:49Z"
+                            },
+                            {
+                              "name": "Test",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-02T01:05:52Z",
+                              "completedAt": "2027-01-02T01:06:43Z"
+                            },
+                            {
+                              "name": "Build",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-02T01:05:53Z",
+                              "completedAt": "2027-01-02T01:06:24Z"
+                            },
+                            {
+                              "name": "Dependency review",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-02T01:05:52Z",
+                              "completedAt": "2027-01-02T01:05:58Z"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "number": 252,
+              "baseRefName": "main",
+              "updatedAt": "2027-01-01T17:36:26Z",
+              "closedAt": "2027-01-01T17:36:26Z",
+              "mergedAt": "2027-01-01T17:36:25Z",
+              "mergeCommit": {
+                "message": "fix(aws): read the visitor's address of a stage from Lambda (#252)",
+                "committedDate": "2027-01-01T17:33:29Z"
+              },
+              "firstCommit": {
+                "nodes": [
+                  {
+                    "commit": {
+                      "authoredDate": "2027-01-01T16:54:35Z"
+                    }
+                  }
+                ]
+              },
+              "comments": {
+                "pageInfo": {
+                  "hasNextPage": false,
+                  "endCursor": "Y3Vyc29yOnYyOpHPAAAAAe3vQVw="
+                },
+                "nodes": [
+                  {
+                    "body": "Preview: https://preview.example.com"
+                  },
+                  {
+                    "body": "## Review, round 1: ok"
+                  }
+                ]
+              },
+              "queueEvents": {
+                "pageInfo": {
+                  "hasNextPage": false,
+                  "endCursor": "Y3Vyc29yOnYyOpPPAAABotJTAagBqzQxNDc4NTQzNDcz"
+                },
+                "nodes": [
+                  {
+                    "__typename": "AddedToMergeQueueEvent",
+                    "createdAt": "2027-01-01T17:33:29Z"
+                  },
+                  {
+                    "__typename": "RemovedFromMergeQueueEvent",
+                    "createdAt": "2027-01-01T17:36:25Z",
+                    "reason": "merged"
+                  }
+                ]
+              },
+              "lastCommit": {
+                "nodes": [
+                  {
+                    "commit": {
+                      "statusCheckRollup": {
+                        "contexts": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": "MTQ"
+                          },
+                          "nodes": [
+                            {
+                              "name": "Lint",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T17:01:25Z",
+                              "completedAt": "2027-01-01T17:01:42Z"
+                            },
+                            {
+                              "name": "Preview needed",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T17:01:25Z",
+                              "completedAt": "2027-01-01T17:01:29Z"
+                            },
+                            {
+                              "name": "Preview needed",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T17:36:33Z",
+                              "completedAt": "2027-01-01T17:36:36Z"
+                            },
+                            {
+                              "name": "Gate guard",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T17:01:43Z",
+                              "completedAt": "2027-01-01T17:01:49Z"
+                            },
+                            {
+                              "name": "Image",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T17:01:25Z",
+                              "completedAt": "2027-01-01T17:02:09Z"
+                            },
+                            {
+                              "name": "Deploy preview",
+                              "conclusion": "SKIPPED",
+                              "startedAt": "2027-01-01T17:36:37Z",
+                              "completedAt": "2027-01-01T17:36:36Z"
+                            },
+                            {
+                              "name": "Typecheck",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T17:01:26Z",
+                              "completedAt": "2027-01-01T17:01:56Z"
+                            },
+                            {
+                              "name": "Deploy preview",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T17:01:35Z",
+                              "completedAt": "2027-01-01T17:02:18Z"
+                            },
+                            {
+                              "name": "Package signatures",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T17:01:26Z",
+                              "completedAt": "2027-01-01T17:01:52Z"
+                            },
+                            {
+                              "name": "Audit",
+                              "conclusion": "SKIPPED",
+                              "startedAt": "2027-01-01T17:01:24Z",
+                              "completedAt": "2027-01-01T17:01:24Z"
+                            },
+                            {
+                              "name": "Test",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T17:01:26Z",
+                              "completedAt": "2027-01-01T17:02:20Z"
+                            },
+                            {
+                              "name": "Build",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T17:01:26Z",
+                              "completedAt": "2027-01-01T17:01:49Z"
+                            },
+                            {
+                              "name": "Dependency review",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T17:01:26Z",
+                              "completedAt": "2027-01-01T17:01:34Z"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "number": 244,
+              "baseRefName": "main",
+              "updatedAt": "2027-01-01T16:48:54Z",
+              "closedAt": "2027-01-01T16:48:54Z",
+              "mergedAt": "2027-01-01T16:48:54Z",
+              "mergeCommit": {
+                "message": "feat(aws): make a stage from the container image (#244)",
+                "committedDate": "2027-01-01T16:47:15Z"
+              },
+              "firstCommit": {
+                "nodes": [
+                  {
+                    "commit": {
+                      "authoredDate": "2027-01-01T13:47:53Z"
+                    }
+                  }
+                ]
+              },
+              "comments": {
+                "pageInfo": {
+                  "hasNextPage": false,
+                  "endCursor": "Y3Vyc29yOnYyOpHPAAAAAe3hNtM="
+                },
+                "nodes": [
+                  {
+                    "body": "Preview: https://preview.example.com"
+                  },
+                  {
+                    "body": "## Review, round 2: ok"
+                  }
+                ]
+              },
+              "queueEvents": {
+                "pageInfo": {
+                  "hasNextPage": false,
+                  "endCursor": "Y3Vyc29yOnYyOpPPAAABotIngPABqzQxNDc1MTk3MTk4"
+                },
+                "nodes": [
+                  {
+                    "__typename": "AddedToMergeQueueEvent",
+                    "createdAt": "2027-01-01T16:47:15Z"
+                  },
+                  {
+                    "__typename": "RemovedFromMergeQueueEvent",
+                    "createdAt": "2027-01-01T16:48:54Z",
+                    "reason": "merged"
+                  }
+                ]
+              },
+              "lastCommit": {
+                "nodes": [
+                  {
+                    "commit": {
+                      "statusCheckRollup": {
+                        "contexts": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": "MTU"
+                          },
+                          "nodes": [
+                            {
+                              "name": "Lint",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T15:32:15Z",
+                              "completedAt": "2027-01-01T15:32:39Z"
+                            },
+                            {
+                              "name": "Preview needed",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T15:32:16Z",
+                              "completedAt": "2027-01-01T15:32:22Z"
+                            },
+                            {
+                              "name": "Preview needed",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T16:48:59Z",
+                              "completedAt": "2027-01-01T16:49:02Z"
+                            },
+                            {
+                              "name": "Gate guard",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T15:32:15Z",
+                              "completedAt": "2027-01-01T15:32:18Z"
+                            },
+                            {
+                              "name": "Gate guard",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T15:54:23Z",
+                              "completedAt": "2027-01-01T15:54:27Z"
+                            },
+                            {
+                              "name": "Image",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T15:32:16Z",
+                              "completedAt": "2027-01-01T15:33:01Z"
+                            },
+                            {
+                              "name": "Deploy preview",
+                              "conclusion": "SKIPPED",
+                              "startedAt": "2027-01-01T16:49:03Z",
+                              "completedAt": "2027-01-01T16:49:02Z"
+                            },
+                            {
+                              "name": "Typecheck",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T15:32:31Z",
+                              "completedAt": "2027-01-01T15:33:02Z"
+                            },
+                            {
+                              "name": "Deploy preview",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T15:32:28Z",
+                              "completedAt": "2027-01-01T15:33:01Z"
+                            },
+                            {
+                              "name": "Package signatures",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T15:32:15Z",
+                              "completedAt": "2027-01-01T15:32:40Z"
+                            },
+                            {
+                              "name": "Audit",
+                              "conclusion": "SKIPPED",
+                              "startedAt": "2027-01-01T15:32:14Z",
+                              "completedAt": "2027-01-01T15:32:13Z"
+                            },
+                            {
+                              "name": "Test",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T15:32:15Z",
+                              "completedAt": "2027-01-01T15:32:51Z"
+                            },
+                            {
+                              "name": "Build",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T15:32:31Z",
+                              "completedAt": "2027-01-01T15:33:03Z"
+                            },
+                            {
+                              "name": "Dependency review",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T15:32:15Z",
+                              "completedAt": "2027-01-01T15:32:23Z"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "number": 234,
+              "baseRefName": "feat/image-migrations-iam",
+              "updatedAt": "2027-01-01T12:56:00Z",
+              "closedAt": "2027-01-01T12:55:59Z",
+              "mergedAt": null,
+              "mergeCommit": null,
+              "firstCommit": {
+                "nodes": [
+                  {
+                    "commit": {
+                      "authoredDate": "2027-01-01T11:57:24Z"
+                    }
+                  }
+                ]
+              },
+              "comments": {
+                "pageInfo": {
+                  "hasNextPage": false,
+                  "endCursor": "Y3Vyc29yOnYyOpHPAAAAAe2dMwc="
+                },
+                "nodes": [
+                  {
+                    "body": "Replaced by #236, the same commits on top of `main`."
+                  }
+                ]
+              },
+              "queueEvents": {
+                "pageInfo": {
+                  "hasNextPage": false,
+                  "endCursor": null
+                },
+                "nodes": []
+              },
+              "lastCommit": {
+                "nodes": [
+                  {
+                    "commit": {
+                      "statusCheckRollup": {
+                        "contexts": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": "Mjc"
+                          },
+                          "nodes": [
+                            {
+                              "name": "Lint",
+                              "conclusion": "CANCELLED",
+                              "startedAt": "2027-01-01T12:37:44Z",
+                              "completedAt": "2027-01-01T12:37:44Z"
+                            },
+                            {
+                              "name": "Preview needed",
+                              "conclusion": "CANCELLED",
+                              "startedAt": "2027-01-01T12:37:44Z",
+                              "completedAt": "2027-01-01T12:37:44Z"
+                            },
+                            {
+                              "name": "Image",
+                              "conclusion": "CANCELLED",
+                              "startedAt": "2027-01-01T12:37:44Z",
+                              "completedAt": "2027-01-01T12:37:44Z"
+                            },
+                            {
+                              "name": "Lint",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T12:37:47Z",
+                              "completedAt": "2027-01-01T12:38:05Z"
+                            },
+                            {
+                              "name": "Preview needed",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T12:37:58Z",
+                              "completedAt": "2027-01-01T12:38:01Z"
+                            },
+                            {
+                              "name": "Preview needed",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T12:56:04Z",
+                              "completedAt": "2027-01-01T12:56:07Z"
+                            },
+                            {
+                              "name": "Gate guard",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T12:38:00Z",
+                              "completedAt": "2027-01-01T12:38:06Z"
+                            },
+                            {
+                              "name": "Gate guard",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T12:37:45Z",
+                              "completedAt": "2027-01-01T12:37:49Z"
+                            },
+                            {
+                              "name": "Gate guard",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T12:37:47Z",
+                              "completedAt": "2027-01-01T12:37:51Z"
+                            },
+                            {
+                              "name": "Image",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T12:37:47Z",
+                              "completedAt": "2027-01-01T12:38:32Z"
+                            },
+                            {
+                              "name": "Typecheck",
+                              "conclusion": "CANCELLED",
+                              "startedAt": "2027-01-01T12:37:44Z",
+                              "completedAt": "2027-01-01T12:37:44Z"
+                            },
+                            {
+                              "name": "Deploy preview",
+                              "conclusion": "CANCELLED",
+                              "startedAt": "2027-01-01T12:37:44Z",
+                              "completedAt": "2027-01-01T12:37:44Z"
+                            },
+                            {
+                              "name": "Package signatures",
+                              "conclusion": "CANCELLED",
+                              "startedAt": "2027-01-01T12:37:44Z",
+                              "completedAt": "2027-01-01T12:37:44Z"
+                            },
+                            {
+                              "name": "Deploy preview",
+                              "conclusion": "SKIPPED",
+                              "startedAt": "2027-01-01T12:38:02Z",
+                              "completedAt": "2027-01-01T12:38:02Z"
+                            },
+                            {
+                              "name": "Deploy preview",
+                              "conclusion": "SKIPPED",
+                              "startedAt": "2027-01-01T12:56:08Z",
+                              "completedAt": "2027-01-01T12:56:07Z"
+                            },
+                            {
+                              "name": "Typecheck",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T12:37:47Z",
+                              "completedAt": "2027-01-01T12:38:12Z"
+                            },
+                            {
+                              "name": "Package signatures",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T12:37:47Z",
+                              "completedAt": "2027-01-01T12:38:17Z"
+                            },
+                            {
+                              "name": "Test",
+                              "conclusion": "CANCELLED",
+                              "startedAt": "2027-01-01T12:37:44Z",
+                              "completedAt": "2027-01-01T12:37:44Z"
+                            },
+                            {
+                              "name": "Audit",
+                              "conclusion": "SKIPPED",
+                              "startedAt": "2027-01-01T12:37:44Z",
+                              "completedAt": "2027-01-01T12:37:44Z"
+                            },
+                            {
+                              "name": "Audit",
+                              "conclusion": "SKIPPED",
+                              "startedAt": "2027-01-01T12:37:45Z",
+                              "completedAt": "2027-01-01T12:37:45Z"
+                            },
+                            {
+                              "name": "Test",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T12:37:47Z",
+                              "completedAt": "2027-01-01T12:38:24Z"
+                            },
+                            {
+                              "name": "Build",
+                              "conclusion": "CANCELLED",
+                              "startedAt": "2027-01-01T12:37:44Z",
+                              "completedAt": "2027-01-01T12:37:44Z"
+                            },
+                            {
+                              "name": "Dependency review",
+                              "conclusion": "CANCELLED",
+                              "startedAt": "2027-01-01T12:37:44Z",
+                              "completedAt": "2027-01-01T12:37:44Z"
+                            },
+                            {
+                              "name": "Build",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T12:37:47Z",
+                              "completedAt": "2027-01-01T12:38:08Z"
+                            },
+                            {
+                              "name": "Dependency review",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T12:37:47Z",
+                              "completedAt": "2027-01-01T12:37:53Z"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "number": 224,
+              "baseRefName": "main",
+              "updatedAt": "2027-01-01T11:12:01Z",
+              "closedAt": "2027-01-01T11:12:01Z",
+              "mergedAt": "2027-01-01T11:12:01Z",
+              "mergeCommit": {
+                "message": "ci: make the checks work in a private repo on GitHub's Free plan (#224)",
+                "committedDate": "2027-01-01T11:10:50Z"
+              },
+              "firstCommit": {
+                "nodes": [
+                  {
+                    "commit": {
+                      "authoredDate": "2027-01-01T10:47:10Z"
+                    }
+                  }
+                ]
+              },
+              "comments": {
+                "pageInfo": {
+                  "hasNextPage": false,
+                  "endCursor": "Y3Vyc29yOnYyOpHPAAAAAe1_9x0="
+                },
+                "nodes": [
+                  {
+                    "body": "Preview: https://preview.example.com"
+                  }
+                ]
+              },
+              "queueEvents": {
+                "pageInfo": {
+                  "hasNextPage": false,
+                  "endCursor": "Y3Vyc29yOnYyOpPPAAABotDzEAABqzQxNDUzNTEwMDk1"
+                },
+                "nodes": [
+                  {
+                    "__typename": "AddedToMergeQueueEvent",
+                    "createdAt": "2027-01-01T11:10:51Z"
+                  },
+                  {
+                    "__typename": "RemovedFromMergeQueueEvent",
+                    "createdAt": "2027-01-01T11:12:00Z",
+                    "reason": "merged"
+                  }
+                ]
+              },
+              "lastCommit": {
+                "nodes": [
+                  {
+                    "commit": {
+                      "statusCheckRollup": {
+                        "contexts": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": "MTU"
+                          },
+                          "nodes": [
+                            {
+                              "name": "Lint",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T11:00:36Z",
+                              "completedAt": "2027-01-01T11:00:54Z"
+                            },
+                            {
+                              "name": "Preview needed",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T11:00:40Z",
+                              "completedAt": "2027-01-01T11:00:45Z"
+                            },
+                            {
+                              "name": "Preview needed",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T11:12:05Z",
+                              "completedAt": "2027-01-01T11:12:08Z"
+                            },
+                            {
+                              "name": "Gate guard",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T11:00:36Z",
+                              "completedAt": "2027-01-01T11:00:39Z"
+                            },
+                            {
+                              "name": "Gate guard",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T11:04:03Z",
+                              "completedAt": "2027-01-01T11:04:07Z"
+                            },
+                            {
+                              "name": "Gate guard",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T11:10:34Z",
+                              "completedAt": "2027-01-01T11:10:37Z"
+                            },
+                            {
+                              "name": "Deploy preview",
+                              "conclusion": "SKIPPED",
+                              "startedAt": "2027-01-01T11:12:09Z",
+                              "completedAt": "2027-01-01T11:12:09Z"
+                            },
+                            {
+                              "name": "Typecheck",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T11:00:36Z",
+                              "completedAt": "2027-01-01T11:00:59Z"
+                            },
+                            {
+                              "name": "Deploy preview",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T11:00:50Z",
+                              "completedAt": "2027-01-01T11:06:35Z"
+                            },
+                            {
+                              "name": "Package signatures",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T11:00:39Z",
+                              "completedAt": "2027-01-01T11:00:55Z"
+                            },
+                            {
+                              "name": "Audit",
+                              "conclusion": "SKIPPED",
+                              "startedAt": "2027-01-01T11:00:34Z",
+                              "completedAt": "2027-01-01T11:00:34Z"
+                            },
+                            {
+                              "name": "Test",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T11:00:36Z",
+                              "completedAt": "2027-01-01T11:01:06Z"
+                            },
+                            {
+                              "name": "Build",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T11:00:36Z",
+                              "completedAt": "2027-01-01T11:00:56Z"
+                            },
+                            {
+                              "name": "Dependency review",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T11:00:36Z",
+                              "completedAt": "2027-01-01T11:00:40Z"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "number": 217,
+              "baseRefName": "main",
+              "updatedAt": "2027-01-01T09:48:53Z",
+              "closedAt": "2027-01-01T09:48:52Z",
+              "mergedAt": null,
+              "mergeCommit": null,
+              "firstCommit": {
+                "nodes": [
+                  {
+                    "commit": {
+                      "authoredDate": "2027-01-01T09:45:05Z"
+                    }
+                  }
+                ]
+              },
+              "comments": {
+                "pageInfo": {
+                  "hasNextPage": false,
+                  "endCursor": null
+                },
+                "nodes": []
+              },
+              "queueEvents": {
+                "pageInfo": {
+                  "hasNextPage": false,
+                  "endCursor": "Y3Vyc29yOnYyOpPPAAABotCl0pABqzQxNDQ4NjU5ODY3"
+                },
+                "nodes": [
+                  {
+                    "__typename": "AddedToMergeQueueEvent",
+                    "createdAt": "2027-01-01T09:46:32Z"
+                  },
+                  {
+                    "__typename": "RemovedFromMergeQueueEvent",
+                    "createdAt": "2027-01-01T09:47:38Z",
+                    "reason": "failed_checks"
+                  }
+                ]
+              },
+              "lastCommit": {
+                "nodes": [
+                  {
+                    "commit": {
+                      "statusCheckRollup": {
+                        "contexts": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": "MTI"
+                          },
+                          "nodes": [
+                            {
+                              "name": "Lint",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T09:48:45Z",
+                              "completedAt": "2027-01-01T09:49:08Z"
+                            },
+                            {
+                              "name": "Preview needed",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T09:48:45Z",
+                              "completedAt": "2027-01-01T09:48:51Z"
+                            },
+                            {
+                              "name": "Preview needed",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T09:48:56Z",
+                              "completedAt": "2027-01-01T09:48:59Z"
+                            },
+                            {
+                              "name": "Gate guard",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T09:48:44Z",
+                              "completedAt": "2027-01-01T09:48:47Z"
+                            },
+                            {
+                              "name": "Dependency review",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T09:48:45Z",
+                              "completedAt": "2027-01-01T09:48:53Z"
+                            },
+                            {
+                              "name": "Deploy preview",
+                              "conclusion": "SKIPPED",
+                              "startedAt": "2027-01-01T09:48:51Z",
+                              "completedAt": "2027-01-01T09:48:51Z"
+                            },
+                            {
+                              "name": "Deploy preview",
+                              "conclusion": "SKIPPED",
+                              "startedAt": "2027-01-01T09:49:00Z",
+                              "completedAt": "2027-01-01T09:48:59Z"
+                            },
+                            {
+                              "name": "Typecheck",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T09:48:57Z",
+                              "completedAt": "2027-01-01T09:49:26Z"
+                            },
+                            {
+                              "name": "Package signatures",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T09:48:45Z",
+                              "completedAt": "2027-01-01T09:49:15Z"
+                            },
+                            {
+                              "name": "Test",
+                              "conclusion": "FAILURE",
+                              "startedAt": "2027-01-01T09:48:46Z",
+                              "completedAt": "2027-01-01T09:49:21Z"
+                            },
+                            {
+                              "name": "Audit",
+                              "conclusion": "SKIPPED",
+                              "startedAt": "2027-01-01T09:48:44Z",
+                              "completedAt": "2027-01-01T09:48:43Z"
+                            },
+                            {
+                              "name": "Build",
+                              "conclusion": "SUCCESS",
+                              "startedAt": "2027-01-01T09:48:45Z",
+                              "completedAt": "2027-01-01T09:49:04Z"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "commits": {
+    "data": {
+      "repository": {
+        "object": {
+          "history": {
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            },
+            "nodes": [
+              {
+                "oid": "9720467067f8f478ec1da7bdd3f7bc135f4fca5d",
+                "message": "feat(ci): promote to production the image that staging runs (#261)",
+                "committedDate": "2027-01-02T02:39:03Z",
+                "associatedPullRequests": {
+                  "nodes": [
+                    {
+                      "merged": true,
+                      "baseRefName": "main"
+                    }
+                  ]
+                }
+              },
+              {
+                "oid": "81ec2d7a2584e1bdbfc58f6554b0d07f2ef4d97d",
+                "message": "feat(aws): release to a stage only an image that keeps it closed (#260)",
+                "committedDate": "2027-01-02T02:33:17Z",
+                "associatedPullRequests": {
+                  "nodes": [
+                    {
+                      "merged": true,
+                      "baseRefName": "main"
+                    }
+                  ]
+                }
+              },
+              {
+                "oid": "77e25a891e9f3af5096656a7ab617a17051d5265",
+                "message": "fix(aws): read the visitor's address of a stage from Lambda (#252)",
+                "committedDate": "2027-01-01T17:33:29Z",
+                "associatedPullRequests": {
+                  "nodes": [
+                    {
+                      "merged": true,
+                      "baseRefName": "main"
+                    }
+                  ]
+                }
+              },
+              {
+                "oid": "7fbf7631cdfb8e0a7ec400e44834300a5e85e519",
+                "message": "fix(aws): read the visitor's address of a stage from Lambda (#252)",
+                "committedDate": "2027-01-01T17:33:29Z",
+                "associatedPullRequests": {
+                  "nodes": []
+                }
+              },
+              {
+                "oid": "4ba00aa73fae1fd5a9c611b785ef960645050c2c",
+                "message": "feat(aws): make a stage from the container image (#244)",
+                "committedDate": "2027-01-01T16:47:15Z",
+                "associatedPullRequests": {
+                  "nodes": [
+                    {
+                      "merged": true,
+                      "baseRefName": "main"
+                    }
+                  ]
+                }
+              },
+              {
+                "oid": "a30bd89c5d45720eb3e4613505be3ba1598d93eb",
+                "message": "ci: make the checks work in a private repo on GitHub's Free plan (#224)",
+                "committedDate": "2027-01-01T11:10:50Z",
+                "associatedPullRequests": {
+                  "nodes": [
+                    {
+                      "merged": true,
+                      "baseRefName": "main"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "deployments": {
+    "data": {
+      "repository": {
+        "deployments": {
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+          },
+          "nodes": [
+            {
+              "createdAt": "2027-01-02T02:41:28Z",
+              "commit": {
+                "committedDate": "2027-01-02T02:39:03Z"
+              },
+              "statuses": {
+                "nodes": [
+                  {
+                    "state": "SUCCESS",
+                    "createdAt": "2027-01-02T02:42:52Z"
+                  },
+                  {
+                    "state": "IN_PROGRESS",
+                    "createdAt": "2027-01-02T02:41:34Z"
+                  },
+                  {
+                    "state": "QUEUED",
+                    "createdAt": "2027-01-02T02:41:30Z"
+                  },
+                  {
+                    "state": "WAITING",
+                    "createdAt": "2027-01-02T02:41:29Z"
+                  }
+                ]
+              }
+            },
+            {
+              "createdAt": "2027-01-02T02:35:45Z",
+              "commit": {
+                "committedDate": "2027-01-02T02:33:17Z"
+              },
+              "statuses": {
+                "nodes": [
+                  {
+                    "state": "INACTIVE",
+                    "createdAt": "2027-01-02T02:42:56Z"
+                  },
+                  {
+                    "state": "SUCCESS",
+                    "createdAt": "2027-01-02T02:37:37Z"
+                  },
+                  {
+                    "state": "IN_PROGRESS",
+                    "createdAt": "2027-01-02T02:35:51Z"
+                  },
+                  {
+                    "state": "QUEUED",
+                    "createdAt": "2027-01-02T02:35:47Z"
+                  },
+                  {
+                    "state": "QUEUED",
+                    "createdAt": "2027-01-02T02:35:47Z"
+                  },
+                  {
+                    "state": "WAITING",
+                    "createdAt": "2027-01-02T02:35:46Z"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "workflows": {
+    "total_count": 11,
+    "workflows": [
+      {
+        "name": "CI",
+        "path": ".github/workflows/ci.yml",
+        "state": "active"
+      },
+      {
+        "name": "Deploy preview",
+        "path": ".github/workflows/deploy-preview.yml",
+        "state": "active"
+      },
+      {
+        "name": "Deploy production",
+        "path": ".github/workflows/deploy-production.yml",
+        "state": "active"
+      },
+      {
+        "name": "Deploy staging",
+        "path": ".github/workflows/deploy-staging.yml",
+        "state": "active"
+      },
+      {
+        "name": "Gate guard",
+        "path": ".github/workflows/gate-guard.yml",
+        "state": "active"
+      },
+      {
+        "name": "Image",
+        "path": ".github/workflows/image.yml",
+        "state": "active"
+      },
+      {
+        "name": "Preview pool",
+        "path": ".github/workflows/preview-pool.yml",
+        "state": "active"
+      },
+      {
+        "name": "Promote",
+        "path": ".github/workflows/promote.yml",
+        "state": "active"
+      },
+      {
+        "name": "Roll back production",
+        "path": ".github/workflows/rollback-production.yml",
+        "state": "active"
+      },
+      {
+        "name": "Security",
+        "path": ".github/workflows/security.yml",
+        "state": "active"
+      },
+      {
+        "name": "Template",
+        "path": ".github/workflows/template.yml",
+        "state": "active"
+      }
+    ]
+  },
+  "runs": {
+    "total_count": 3,
+    "workflow_runs": [
+      {
+        "id": 53237185346,
+        "name": "CI",
+        "event": "push",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2027-01-02T02:40:46Z",
+        "head_branch": "main"
+      },
+      {
+        "id": 53236591814,
+        "name": "CI",
+        "event": "push",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2027-01-02T02:35:00Z",
+        "head_branch": "main"
+      },
+      {
+        "id": 53220181791,
+        "name": "CI",
+        "event": "push",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2027-01-02T00:02:52Z",
+        "head_branch": "main"
+      }
+    ]
+  }
+}
