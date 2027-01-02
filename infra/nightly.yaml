@@ -1,0 +1,278 @@
+# What lets GitHub run the trial of the stages every night: one role, and the most that a role made by
+# a trial can ever do. `pnpm aws nightly` creates and updates it, see scripts/aws/nightly.ts. What the
+# trial does is in scripts/aws/trial.ts, and what this role may do in words in docs/agents/aws.md.
+#
+# The role reaches only names that start with `Trials`. This stack's own names don't, so the role can
+# change neither itself nor its boundary.
+AWSTemplateFormatVersion: "2010-09-09"
+Description: The role GitHub tries the stages with every night. Managed with "pnpm aws nightly".
+
+Parameters:
+  GitHubSubject:
+    Type: String
+    Description: How GitHub names the job that may use the role, such as repo:OWNER/REPO:environment:nightly
+  Trials:
+    Type: String
+    AllowedPattern: "[a-z][a-z0-9-]*-stage-night-"
+    Description: How the name of everything that a trial makes starts
+
+Resources:
+  # Without it the role could create a role with any right, give it to a function and call that. What a
+  # role can do is only what both its own policies and its boundary allow. It allows what AppRole in
+  # infra/stage.yaml has, on the trials alone
+  Boundary:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: !Sub "${AWS::StackName}-boundary"
+      Description: The most that a role made by a trial can do
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: [logs:CreateLogStream, logs:PutLogEvents]
+            Resource: !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/${Trials}*"
+          - Effect: Allow
+            Action: rds-db:connect
+            Resource: !Sub "arn:${AWS::Partition}:rds-db:${AWS::Region}:${AWS::AccountId}:dbuser:*/app"
+            # The id in the ARN is known only once the database exists. Nobody can write a tag that
+            # starts with aws:
+            Condition:
+              StringLike:
+                aws:ResourceTag/aws:cloudformation:stack-name: !Sub "${Trials}*"
+
+  GitHub:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${AWS::StackName}-github" # the workflow has to know it
+      Description: GitHub tries the stages every night
+      # Longer than the workflow may run, so that it can always remove what it made
+      MaxSessionDuration: 7200
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              {
+                Federated: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com",
+              }
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Ref GitHubSubject
+                token.actions.githubusercontent.com:ref: refs/heads/main
+      Policies:
+        - PolicyName: trial
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              # CloudFormation works with the rights of who asks, so the rest of this list is the limit
+              # of what a stack can have in it
+              - Effect: Allow
+                Action:
+                  - cloudformation:DeleteChangeSet
+                  - cloudformation:DeleteStack
+                  - cloudformation:DescribeChangeSet
+                  - cloudformation:DescribeStackEvents
+                  - cloudformation:DescribeStacks
+                  - cloudformation:ExecuteChangeSet
+                  - cloudformation:ListChangeSets
+                Resource: !Sub "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${Trials}*/*"
+              # Never an import: a stack could take in something that exists, and then change or delete it
+              - Effect: Allow
+                Action: cloudformation:CreateChangeSet
+                Resource: !Sub "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${Trials}*/*"
+                Condition:
+                  "Null": { cloudformation:ImportResourceTypes: "true" }
+
+              # ---------------------------------------------------- the registry
+              # AWS gives this one for every registry or none. It opens nothing by itself
+              - Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: "*"
+              - Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:BatchGetImage
+                  - ecr:CompleteLayerUpload
+                  - ecr:CreateRepository
+                  - ecr:DeleteRepository
+                  - ecr:DescribeImages
+                  - ecr:DescribeRepositories
+                  - ecr:GetDownloadUrlForLayer
+                  - ecr:GetLifecyclePolicy
+                  - ecr:GetRepositoryPolicy
+                  - ecr:InitiateLayerUpload
+                  - ecr:ListTagsForResource
+                  - ecr:PutImage
+                  - ecr:PutImageScanningConfiguration
+                  - ecr:PutImageTagMutability
+                  - ecr:SetRepositoryPolicy
+                  - ecr:TagResource
+                  - ecr:UploadLayerPart
+                Resource: !Sub "arn:${AWS::Partition}:ecr:${AWS::Region}:${AWS::AccountId}:repository/${Trials}*"
+
+              # ---------------------------------------------------- the stage
+              - Effect: Allow
+                Action:
+                  - rds:AddTagsToResource
+                  - rds:CreateDBCluster
+                  - rds:CreateDBInstance
+                  - rds:DeleteDBCluster
+                  - rds:DeleteDBInstance
+                  - rds:DescribeDBClusters
+                  - rds:EnableInternetAccessGateway
+                  - rds:ModifyDBCluster
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:rds:${AWS::Region}:${AWS::AccountId}:cluster:${Trials}*"
+                  - !Sub "arn:${AWS::Partition}:rds:${AWS::Region}:${AWS::AccountId}:db:${Trials}*"
+              # AWS's own defaults, which a new database uses
+              - Effect: Allow
+                Action: [rds:CreateDBCluster, rds:CreateDBInstance]
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:rds:${AWS::Region}:${AWS::AccountId}:cluster-pg:default*"
+                  - !Sub "arn:${AWS::Partition}:rds:${AWS::Region}:${AWS::AccountId}:pg:default*"
+                  - !Sub "arn:${AWS::Partition}:rds:${AWS::Region}:${AWS::AccountId}:og:default*"
+                  - !Sub "arn:${AWS::Partition}:rds:${AWS::Region}:${AWS::AccountId}:subgrp:default*"
+              # `postgres` creates the app's user, and the migrations run as `app`. As in the boundary
+              - Effect: Allow
+                Action: rds-db:connect
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:rds-db:${AWS::Region}:${AWS::AccountId}:dbuser:*/app"
+                  - !Sub "arn:${AWS::Partition}:rds-db:${AWS::Region}:${AWS::AccountId}:dbuser:*/postgres"
+                Condition:
+                  StringLike:
+                    aws:ResourceTag/aws:cloudformation:stack-name: !Sub "${Trials}*"
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:DeleteLogGroup
+                  - logs:ListTagsForResource
+                  - logs:PutRetentionPolicy
+                  - logs:TagResource
+                Resource: !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/${Trials}*"
+              - Effect: Allow
+                Action:
+                  - lambda:AddPermission
+                  - lambda:CreateAlias
+                  - lambda:CreateFunction
+                  - lambda:CreateFunctionUrlConfig
+                  - lambda:DeleteAlias
+                  - lambda:DeleteFunction
+                  - lambda:DeleteFunctionUrlConfig
+                  - lambda:GetAlias
+                  - lambda:GetFunction
+                  - lambda:GetFunctionCodeSigningConfig
+                  - lambda:GetFunctionConfiguration
+                  - lambda:GetFunctionRecursionConfig
+                  - lambda:GetFunctionScalingConfig
+                  - lambda:GetFunctionUrlConfig
+                  - lambda:GetPolicy
+                  - lambda:GetProvisionedConcurrencyConfig
+                  - lambda:GetRuntimeManagementConfig
+                  - lambda:InvokeFunction
+                  - lambda:ListTags
+                  - lambda:ListVersionsByFunction
+                  - lambda:PublishVersion
+                  - lambda:RemovePermission
+                  - lambda:TagResource
+                  - lambda:UpdateAlias
+                  - lambda:UpdateFunctionCode
+                  - lambda:UpdateFunctionConfiguration
+                Resource: !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${Trials}*"
+              - Effect: Allow
+                Action:
+                  - ssm:AddTagsToResource
+                  - ssm:DeleteParameters
+                  - ssm:GetParametersByPath
+                  - ssm:ListTagsForResource
+                  - ssm:PutParameter
+                Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${Trials}*"
+
+              # ---------------------------------------------------- the role of the stage's function
+              - Effect: Allow
+                Action:
+                  - iam:DeleteRole
+                  - iam:DeleteRolePolicy
+                  - iam:GetRole
+                  - iam:GetRolePolicy
+                  - iam:ListAttachedRolePolicies
+                  - iam:ListRolePolicies
+                  - iam:TagRole
+                Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${Trials}*"
+              # Only a role with the boundary above. No right here takes a boundary away or changes it
+              - Effect: Allow
+                Action: [iam:CreateRole, iam:PutRolePolicy]
+                Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${Trials}*"
+                Condition:
+                  StringEquals: { iam:PermissionsBoundary: !Ref Boundary }
+              - Effect: Allow
+                Action: iam:PassRole
+                Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${Trials}*"
+                Condition:
+                  StringEquals: { iam:PassedToService: lambda.amazonaws.com }
+              # In the patterns above `*` is also a slash, so they fit a role with a path too: its name
+              # comes after the path, and could be anything. No narrower pattern exists, so this refuses
+              # them. It leaves alone the roles that AWS makes for itself, under role/aws-service-role/
+              - Effect: Deny
+                Action: iam:*
+                Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${Trials}*/*"
+
+              # ---------------------------------------------------- CloudFront
+              - Effect: Allow
+                Action:
+                  - cloudfront:DeleteFunction
+                  - cloudfront:DescribeFunction
+                  - cloudfront:GetFunction
+                  - cloudfront:ListTagsForResource
+                  - cloudfront:PublishFunction
+                  - cloudfront:TagResource
+                  - cloudfront:UpdateFunction
+                Resource: !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:function/${Trials}*"
+              # A distribution has an id and no name, so its tags say whose it is. They are the ones of
+              # scripts/aws/trial-aws.ts, because CloudFormation doesn't put its own on a distribution.
+              # This role can tag only what is in a stack of a trial, see below
+              - Effect: Allow
+                Action:
+                  - cloudfront:DeleteDistribution
+                  - cloudfront:GetDistribution
+                  - cloudfront:GetDistributionConfig
+                  - cloudfront:ListTagsForResource
+                  - cloudfront:UpdateDistribution
+                Resource: !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/*"
+                Condition:
+                  StringEquals:
+                    aws:ResourceTag/project:
+                      !Select [0, !Split ["-stage-night-", !Ref Trials]]
+                  StringLike: { aws:ResourceTag/trial: "night-*" }
+              # AWS can't limit these by name, and a cache policy can't have a tag. So only
+              # CloudFormation may use them, for a stack that this role may change: it deletes only what
+              # that stack made
+              - Effect: Allow
+                Action:
+                  - cloudfront:CreateCachePolicy
+                  - cloudfront:CreateDistribution
+                  - cloudfront:CreateFunction
+                  - cloudfront:DeleteCachePolicy
+                  - cloudfront:GetCachePolicy
+                  - cloudfront:TagResource # of a new distribution, which has no tag yet
+                Resource: "*"
+                Condition:
+                  ForAnyValue:StringEquals:
+                    aws:CalledVia: cloudformation.amazonaws.com
+
+              # ---------------------------------------------------- looking for what is left
+              # CloudFormation also asks for the instances, when it deletes a database. They show names,
+              # tags and settings, and no secrets
+              - Effect: Allow
+                Action:
+                  - cloudfront:ListCachePolicies
+                  - logs:DescribeLogGroups
+                  - rds:DescribeDBClusterAutomatedBackups
+                  - rds:DescribeDBClusterSnapshots
+                  - rds:DescribeDBInstances
+                  - tag:GetResources
+                Resource: "*"
+
+Outputs:
+  Boundary: { Value: !Ref Boundary }
