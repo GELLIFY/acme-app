@@ -1,7 +1,6 @@
-import { metrics } from "@opentelemetry/api";
-import { envDetector, resourceFromAttributes } from "@opentelemetry/resources";
+import { DiagLogLevel, diag, metrics } from "@opentelemetry/api";
+import { envDetector } from "@opentelemetry/resources";
 import { core, NodeSDK } from "@opentelemetry/sdk-node";
-import { ATTR_SERVICE_NAME } from "@opentelemetry/semantic-conventions";
 import type { Report } from "./report";
 
 // Units as OpenTelemetry writes them: https://ucum.org
@@ -37,7 +36,8 @@ export async function send(report: Report): Promise<number> {
   const numbers = toMetrics(report);
   if (numbers.length === 0) return 0;
 
-  // Only metrics, whatever else is set for the app
+  // Only metrics, and always, whatever else is set for the app
+  process.env.OTEL_SDK_DISABLED = "false";
   process.env.OTEL_METRICS_EXPORTER = "otlp";
   process.env.OTEL_TRACES_EXPORTER = "none";
   process.env.OTEL_LOGS_EXPORTER = "none";
@@ -49,13 +49,28 @@ export async function send(report: Report): Promise<number> {
     );
   });
   const sdk = new NodeSDK({
-    resource: resourceFromAttributes({
-      // Its own, so that these numbers never mix with the app's
-      [ATTR_SERVICE_NAME]: `${report.repository}-delivery`,
-    }),
+    // Its own, so that these numbers never mix with the app's. Given like this, it wins over
+    // OTEL_SERVICE_NAME
+    serviceName: `${report.repository}-delivery`,
     // Not the others: they add the name of the machine and of who is signed in there
     resourceDetectors: [envDetector],
   });
+  // A backend can also answer that all is well and that it dropped some. That is only logged
+  const ignore = () => {};
+  diag.setLogger(
+    {
+      error: ignore,
+      info: ignore,
+      debug: ignore,
+      verbose: ignore,
+      warn: (message, ...details) => {
+        const answer = details.join(" ");
+        const [, dropped] = /"rejectedDataPoints":"?(\d+)/.exec(answer) ?? [];
+        if (Number(dropped) > 0) errors.push(`${message} ${answer}`);
+      },
+    },
+    { logLevel: DiagLogLevel.WARN, suppressOverrideMessage: true },
+  );
   sdk.start();
   const meter = metrics.getMeter("delivery");
   for (const { name, unit, description, value } of numbers) {

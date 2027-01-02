@@ -94,6 +94,18 @@ describe("repairs", () => {
     expect(share).toMatchObject({ values: { share: 0 } });
   });
 
+  it("count a pushed revert that has the number of the change it undoes in its title", () => {
+    const { repairs } = measure((answers) => {
+      answers.commits.data.repository.object.history.nodes.push({
+        oid: "b".repeat(40),
+        message: "revert: read the visitor's address (#252)",
+        committedDate: "2027-01-01T18:00:00Z",
+        associatedPullRequests: { nodes: [] },
+      });
+    });
+    expect(repairs).toMatchObject({ each: { bbbbbbbbbbbb: 1 } });
+  });
+
   const branchCommit = "a".repeat(40);
   const mainCommit = "c".repeat(40);
   it.each([
@@ -243,6 +255,27 @@ describe("times", () => {
     expect(measure().time_of_checks).toMatchObject({
       each: { "#261": 84, "#224": 362 },
     });
+  });
+
+  it("count a check that was still running at the merge only until then", () => {
+    const counted = measure((answers) => {
+      const [last] = pullRequest(answers, 261).lastCommit.nodes;
+      last?.commit.statusCheckRollup?.contexts.nodes.push(
+        {
+          name: "Lint",
+          conclusion: "SUCCESS",
+          startedAt: "2027-01-02T02:40:40Z",
+          completedAt: "2027-01-02T02:50:00Z",
+        },
+        {
+          name: "Test",
+          conclusion: "SUCCESS",
+          startedAt: "2027-01-02T02:41:00Z",
+          completedAt: "2027-01-02T02:51:00Z",
+        },
+      );
+    });
+    expect(counted.time_of_checks).toMatchObject({ each: { "#261": 89 } });
   });
 
   it("count a release to staging from the merge, also when a later release had it", () => {
