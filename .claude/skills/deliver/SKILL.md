@@ -47,7 +47,9 @@ gh api 'repos/{owner}/{repo}/issues/<number>' --jq '"# \(.title)\n\n\(.body)"' >
 
 Run the script only here. GitHub says when an issue last changed, not what changed, so a comment or
 the pull request that refers to it makes the script refuse from then on. The saved text is the issue
-for the whole run: read it there, and never save it again.
+for the whole run: read it there, and never save it again. If the file is lost, for example with the
+machine of a cloud session, land nothing. The person reads the issue again, removes the label and adds
+it back, and types `/deliver` again to go on with the same pull request.
 
 Stop and tell the person what is missing if:
 
@@ -125,29 +127,40 @@ gh api 'repos/{owner}/{repo}/issues/<number>' \
 
 Without `Same`, land nothing and tell the person: what was built may not be what they read.
 
+Note when the pull request last entered or left the queue. No answer means never:
+
+```sh
+gh api --paginate 'repos/{owner}/{repo}/issues/<pr>/timeline?per_page=100' \
+  --jq '.[] | select(.event | endswith("_merge_queue")) | .created_at' | tail -n 1
+```
+
 Then run `pnpm land <pr> --head <commit in the verdict>`. If it refuses, it says why:
 
 - **checks still running, or "try again in a moment":** wait with the script under "Open the pull
   request" in `.claude/agents/executor.md`, in the background, then try again;
 - **"Look at the pull request before you try again":** it may be in the queue. Watch it with the script
-  below;
+  below, and tell the person what GitHub said if nothing comes out;
 - **a new commit:** it needs a review, which counts as a round;
 - **a conflict or a failed check:** back to the executor, then the reviewer, as in step 4;
 - **the queue is off, or anything else:** tell the person.
 
 Being in the queue is not being on `main`. Watch it with this script, the
-Monitor tool and `timeout_ms: 1800000`:
+Monitor tool and `timeout_ms: 1800000`. `<last>` is the time you noted, or nothing. A merge takes the
+change out of the queue too, so the script looks twice before it says that it was removed:
 
 ```sh
+before=
 while sleep 30; do
   queue=$(gh api --paginate 'repos/{owner}/{repo}/issues/<pr>/timeline?per_page=100' \
-    --jq '.[].event | select(endswith("_merge_queue"))' | tail -n 1)
+    --jq '.[] | select((.event | endswith("_merge_queue")) and .created_at > "<last>") | .event' |
+    tail -n 1)
   state=$(gh api 'repos/{owner}/{repo}/pulls/<pr>' \
     --jq 'if .merged then "merged" else .state end') || continue
   case "$state $queue" in
     "open added_to_merge_queue" | "open ") ;;
-    *) echo "$state $queue"; break ;;
+    "$before" | merged* | closed*) echo "$state $queue"; break ;;
   esac
+  before="$state $queue"
 done
 ```
 
@@ -165,7 +178,7 @@ review.
 
 - If there are follow-ups worth doing, open ONE issue with the sections of
   `.github/ISSUE_TEMPLATE/change.md` and a link to the pull request:
-  `gh api 'repos/{owner}/{repo}/issues' -f title="<title>" -F body=@<file> --jq .html_url`. Don't label
-  it `ready-for-dev`: a person decides.
+  `gh api 'repos/{owner}/{repo}/issues' -f title="$(cat <title file>)" -F body=@<file> --jq .html_url`.
+  Don't label it `ready-for-dev`: a person decides.
 - Tell the person, briefly: what is on `main`, with links; how many rounds and what the reviewer
   found; what nobody verified; what is left for them.

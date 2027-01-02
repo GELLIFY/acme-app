@@ -120,7 +120,8 @@ verdict=$(jq -rn --arg head "$head" '
 merge="$repo/pulls/$number/merge-async"
 version="X-GitHub-Api-Version: 2026-03-10"
 answer=$(gh api -X PUT "$merge" -H "$version" -f merge_action=merge_queue -f sha="$head") ||
-  refuse "GitHub didn't accept #$number in the merge queue"
+  # An earlier request can still be running (409), or the answer got lost on the way
+  refuse "GitHub didn't confirm that #$number is in the merge queue. Look at the pull request before you try again"
 status=$(jq -ern 'input | .status' <<<"$answer")
 if [ "$status" = pending ]; then
   uuid=$(jq -ern 'input | .details.uuid' <<<"$answer")

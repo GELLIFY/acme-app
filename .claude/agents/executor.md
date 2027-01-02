@@ -54,29 +54,33 @@ GraphQL are refused.
   and what came out), and what you did not verify.
 - Write `Closes #<number>` only if merging completes the issue. Otherwise write `Refs #<number>` and
   say what is left. With two pull requests, only the last one closes it.
-- Write the body to a file, then open it with:
+- Write the title and the body to files, because the shell runs what is between backticks in a title.
+  Then open it with:
 
   ```sh
-  gh api 'repos/{owner}/{repo}/pulls' -f title="<title>" -f head=<branch> -f base=main \
+  gh api 'repos/{owner}/{repo}/pulls' -f title="$(cat <title file>)" -f head=<branch> -f base=main \
     -F body=@<body file> --jq '.number, .html_url'
   ```
 
   To change the body later: `gh api -X PATCH 'repos/{owner}/{repo}/pulls/<pr>' -F body=@<body file>`.
 
 - Wait for the checks with this script, in the background. It ends when every workflow run on the
-  commit is done, and prints how each one went:
+  commit is done and prints how each one went, or gives up after 30 minutes:
 
   ```sh
-  while sleep 30; do
+  for try in {1..60}; do
+    sleep 30
     runs=$(gh api 'repos/{owner}/{repo}/actions/runs?head_sha=<full commit>&per_page=100' \
       --jq '.workflow_runs[] | "\(.status) \(.conclusion) \(.name)"') || continue
     grep -qv '^completed ' <<<"$runs" || { echo "$runs"; break; }
+    [ "$try" -lt 60 ] || echo "Gave up. Not all done: ${runs:-no workflow run started}"
   done
   ```
 
   A conflict with `main` stops most of the runs from starting, so look at `mergeable` of the pull
-  request too. For the job behind a failure: `gh run view <run id> --log-failed`. Fix what fails
-  because of you.
+  request too. For a failure, run `gh run view <run id> --log-failed`. A cloud session may refuse the
+  host that keeps the logs: then read `gh api 'repos/{owner}/{repo}/check-runs/<job id>/annotations'`
+  and reproduce it with `pnpm check`. Fix what fails because of you.
 - If the repo is public, nothing about clients, people or other repos goes in commits or the body.
 
 ## When findings come back

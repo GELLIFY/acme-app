@@ -94,6 +94,14 @@ describe("issue-ready.sh", () => {
     const changed = "changed after the label";
     expect(check({ updated_at: later })).toStartWith("1 ");
     expect(check({ updated_at: later })).toContain(changed);
+    // A new title in the same second as the label has an event, so it can be told apart
+    const renamed = (created_at: string) => ({ event: "renamed", created_at });
+    expect(check({}, ["1"], [[labeled(noon), renamed(noon)]])).toContain(
+      changed,
+    );
+    expect(
+      check({ updated_at: later }, ["1"], [[renamed(noon), labeled(later)]]),
+    ).toStartWith("0");
     // GitHub doesn't say what changed, so the message has to
     expect(check({ updated_at: later })).toContain("a comment");
     // Another label doesn't say that anyone read it again

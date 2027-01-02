@@ -26,13 +26,16 @@ events=$(gh api --paginate "repos/{owner}/{repo}/issues/$1/events?per_page=100")
 issue=$(gh api "repos/{owner}/{repo}/issues/$1")
 
 # The times are ISO 8601 in UTC, so they sort as text. Adding the label also updates the issue, in
-# the same second, so only a later second is a change
+# the same second, so an equal time has to pass. A new title in that second still refuses, because it
+# has an event. A new body in that second has none in REST, so this can't see it
 answer=$(jq -rn --rawfile template .github/ISSUE_TEMPLATE/change.md '
   def lines: gsub("\r"; "");
   input as $issue
   # Each page of events is an array of its own
-  | ([inputs[] | select(.event == "labeled" and .label.name == "ready-for-dev") | .created_at] | max)
+  | [inputs[]] as $events
+  | ([$events[] | select(.event == "labeled" and .label.name == "ready-for-dev") | .created_at] | max)
     as $labeled
+  | ([$events[] | select(.event == "renamed") | .created_at] | max) as $renamed
   | ($issue.body // "" | lines) as $body
   | (reduce ($template | lines | scan("<!--(?:(?!-->)[\\s\\S])*-->")) as $comment
       ($body; split($comment) | join(""))) as $text
@@ -49,7 +52,7 @@ answer=$(jq -rn --rawfile template .github/ISSUE_TEMPLATE/change.md '
       then "it has no ready-for-dev label"
       elif $labeled == null then "GitHub does not say when the label was added. Remove it and add it back"
       elif ($issue.updated_at | type) != "string" then "GitHub does not say when it last changed"
-      elif $issue.updated_at > $labeled
+      elif $issue.updated_at > $labeled or ($renamed != null and $renamed >= $labeled)
       then "it changed after the label. GitHub does not say what changed: the text, a comment or a linked pull request. Read it again, then remove the label and add it back"
       else empty end),
     (if $text | test("<[!?]|</[^A-Za-z]")

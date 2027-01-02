@@ -627,7 +627,7 @@ describe("pnpm land", () => {
     [
       "the queue",
       { queued: null },
-      "GitHub didn't accept #7 in the merge queue",
+      "GitHub didn't confirm that #7 is in the merge queue. Look at the pull request before you try again",
       landed.calls,
     ],
   ])("says so when GitHub fails on %s", (_, answers, reason, calls) => {
