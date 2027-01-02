@@ -480,7 +480,8 @@ project with the same name, and its newest image would become the first one of t
 asks. The pushes of GitHub don't touch it.
 
 - **With a `staging`**, nothing needs the tag any more: say yes.
-- **Without one**, say no, and keep the tag by giving it again:
+- **Without one**, say no, and keep the tag by giving it again. Run `git pull` first: a clone from before the
+  project had its name would push to the registry of the template.
 
   ```sh
   STAGE_TAGS=repository=<owner>/<repo> pnpm aws push

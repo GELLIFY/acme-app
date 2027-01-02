@@ -348,13 +348,16 @@ it("brokenStaging says what to do, and never to delete data", () => {
     "CREATE_FAILED",
     "ROLLBACK_COMPLETE",
     "ROLLBACK_FAILED",
+  ]) {
+    expect(say(lost)).toEndWith("--stack-name shop-stage-staging");
+  }
+  for (const status of [
+    "UPDATE_FAILED",
+    "UPDATE_ROLLBACK_FAILED",
     "DELETE_FAILED",
   ]) {
-    expect(say(lost)).toContain("pnpm aws down staging --even-staging");
-  }
-  for (const status of ["UPDATE_FAILED", "UPDATE_ROLLBACK_FAILED"]) {
-    expect(say(status)).toContain("don't delete it");
-    expect(say(status)).not.toContain("pnpm aws");
+    expect(say(status)).toContain("data");
+    expect(say(status)).not.toContain("delete-stack");
   }
 });
 

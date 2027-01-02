@@ -752,7 +752,7 @@ it("stops when the project has another name on AWS than the one looked up", asyn
 it("stops at a staging that isn't whole, before any change", async () => {
   world.stage = `repo:${repo}:environment:staging`;
   for (const [status, why] of [
-    ["ROLLBACK_COMPLETE", "pnpm aws down staging --even-staging"],
+    ["ROLLBACK_COMPLETE", "delete-stack"],
     ["UPDATE_IN_PROGRESS", "Wait until AWS has finished"],
   ] as const) {
     world.stageStatus = status;
@@ -761,6 +761,18 @@ it("stops at a staging that isn't whole, before any change", async () => {
     expect(text).toContain(why);
     expect(code).toBe(1);
   }
+  // Without a role for GitHub nobody knows whose it is, and `up` would refuse it
+  world.stage = "";
+  world.stageStatus = "UPDATE_ROLLBACK_FAILED";
+  const nobodys = await run([...args, "--yes", "--aws"]);
+  expect(nobodys.text).toContain("don't delete it");
+  expect(nobodys.text).not.toContain("pnpm aws up");
+  // Somebody else's gets no advice on how to delete it
+  world.stage = "repo:org/other:environment:staging";
+  world.stageStatus = "ROLLBACK_COMPLETE";
+  const theirs = await run([...args, "--yes", "--aws"]);
+  expect(theirs.text).toContain("belongs to");
+  expect(theirs.text).not.toContain("delete-stack");
   expect(changes()).toEqual([]);
 });
 

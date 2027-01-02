@@ -560,7 +560,14 @@ async function main() {
   // ---- What is left ----
 
   // From main, because the clone of a person can be older
-  const onMain = (path: string) => find(() => readMain(path));
+  const onMain = (path: string) => {
+    try {
+      return readMain(path);
+    } catch {
+      // All is done by now, so a question that fails must not fail the run
+      return undefined;
+    }
+  };
   const modules = join(folder, "node_modules");
   const sender = "src/server/services/email-service.ts";
   const left = whatIsLeft(request, {
@@ -872,9 +879,11 @@ async function checkAws({ repo, slug }: Request) {
       (p) => p.ParameterKey === "GitHubSubject",
     )?.ParameterValue;
     const other = otherStaging(trusted, repo);
-    if (other) stop(other);
+    if (trusted && other) stop(other);
+    // Before the advice to run `up`, which refuses a stack like this
     const broken = brokenStaging(stageName, stage.StackStatus ?? "");
     if (broken) stop(broken);
+    if (other) stop(other);
   } else {
     // The registry of a stage that is ours is ours too
     const exists = await new ecr.ECRClient({ region })

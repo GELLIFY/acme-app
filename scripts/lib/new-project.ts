@@ -293,7 +293,7 @@ export const saidNo = (text: string) => /Nothing changed\.$/m.test(text);
  */
 export function otherStaging(trusted: string | undefined, repo: string) {
   if (!trusted) {
-    return "AWS has a staging with this product's name that GitHub can't release to. If it is yours, run `pnpm aws up staging --github` in the clone first. If not, choose another product name.";
+    return "AWS has a staging with this product's name that GitHub can't release to. If it is yours, run `git pull` and `pnpm aws up staging --github` in the clone first. If not, choose another product name.";
   }
   // GitHub adds ids to the names of newer repositories
   const job = trusted.replace(/@\d+/g, "").toLowerCase();
@@ -312,11 +312,16 @@ export function brokenStaging(stack: string, status: string) {
   if (status.endsWith("_IN_PROGRESS")) {
     return `${is} Wait until AWS has finished, then run this again.`;
   }
-  // It was never whole, or somebody was deleting it
-  if (/^(CREATE|ROLLBACK|DELETE)_/.test(status)) {
-    return `${is} It can only be deleted, with everything in it. In a clone of the project: pnpm aws down staging --even-staging. Then run this again.`;
+  const events = `See why in CloudFormation, in the events of the stack ${stack}`;
+  // Its creation failed, so nobody has used it. Not `pnpm aws down`: in a clone from before the project
+  // had its name, that deletes the staging of the template
+  if (/^(CREATE|ROLLBACK)_/.test(status)) {
+    return `${is} It was never whole. ${events}. If it is yours, delete it, then run this again: aws cloudformation delete-stack --region eu-central-1 --stack-name ${stack}`;
   }
-  return `${is} It may have data, so don't delete it. See why in CloudFormation, in the events of the stack ${stack}, and repair it there. Then run this again.`;
+  if (status.startsWith("DELETE_")) {
+    return `${is} Somebody was deleting it, and its database may still be there with its data. ${events}. AWS keeps a database until its deletion protection is off. Finish it there, then run this again.`;
+  }
+  return `${is} It may have data, so don't delete it. ${events}, and repair it there. Then run this again.`;
 }
 
 /** The tag that says which repository a registry is for. `pnpm aws` gives it none of its own. */
@@ -339,7 +344,7 @@ export function otherRegistry(
   if (owner?.toLowerCase() === repo.toLowerCase()) return undefined;
   return owner
     ? `AWS has a registry with this product's name that belongs to ${owner}. Choose another product name.`
-    : "AWS has a registry with this product's name that doesn't say whose it is. If it is yours, create the stage in the clone: `pnpm aws up staging --github --cloudfront`. If not, choose another product name.";
+    : "AWS has a registry with this product's name that doesn't say whose it is. If it is yours, run `git pull` in the clone and create the stage there: `pnpm aws up staging --github --cloudfront`. If not, choose another product name.";
 }
 
 const quote = (word: string) =>
