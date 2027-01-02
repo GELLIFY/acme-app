@@ -1,5 +1,4 @@
 import { spawnSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import {
@@ -13,24 +12,7 @@ import {
   waitUntilStackCreateComplete,
   waitUntilStackUpdateComplete,
 } from "@aws-sdk/client-cloudformation";
-import {
-  UpdateFunctionConfigurationCommand,
-  waitUntilFunctionUpdated,
-} from "@aws-sdk/client-lambda";
-import {
-  GetParameterCommand,
-  ParameterNotFound,
-  PutParameterCommand,
-} from "@aws-sdk/client-ssm";
-import {
-  cfn,
-  lambda,
-  productionFunction,
-  project,
-  readSettings,
-  ssm,
-  step,
-} from "./shared";
+import { cfn, project, step } from "./shared";
 
 async function confirm(question: string) {
   if (process.argv.includes("--yes")) return true;
@@ -41,24 +23,6 @@ async function confirm(question: string) {
   const answer = await prompt.question(`${question} Type yes: `);
   prompt.close();
   return answer.trim() === "yes";
-}
-
-/** Reads a secret of production, and makes one up the first time. */
-async function ensureSecret(name: string) {
-  const Name = `/${project}/production/${name}`;
-  try {
-    const { Parameter } = await ssm.send(
-      new GetParameterCommand({ Name, WithDecryption: true }),
-    );
-    if (Parameter?.Value) return Parameter.Value;
-  } catch (error) {
-    if (!(error instanceof ParameterNotFound)) throw error;
-  }
-  const Value = randomBytes(32).toString("hex");
-  await ssm.send(
-    new PutParameterCommand({ Name, Value, Type: "SecureString" }),
-  );
-  return Value;
 }
 
 export function gh(args: string[], input?: unknown) {
@@ -76,7 +40,7 @@ export const repository = (run = gh) =>
 /**
  * How the repository names itself when it signs in. GitHub adds ids to the name for newer
  * repositories, so ask instead of building it: with a wrong name AWS refuses every workflow.
- * It must name this repository and nothing wider, because all three roles trust it.
+ * It must name this repository and nothing wider, because both roles trust it.
  */
 export function gitHubSubject(wanted = process.env.GITHUB_SUBJECT, run = gh) {
   const repo = repository(run);
@@ -102,6 +66,11 @@ ${source}`,
 /** One line of the list a person reads before saying yes. */
 export function describeChange(item: ResourceChange = {}) {
   const { Action = "", LogicalResourceId, ResourceType, Replacement } = item;
+  // Its DeletionPolicy says so. Nothing manages it from then on, and it can still cost
+  const left =
+    Action === "Remove" && item.PolicyAction === "Retain"
+      ? "  STAYS ON AWS, outside the stack"
+      : "";
   // Only AWS knows the value behind "Conditional", and only once it makes the change
   const replaced =
     !Replacement || Replacement === "False"
@@ -109,17 +78,13 @@ export function describeChange(item: ResourceChange = {}) {
       : Replacement === "True"
         ? "  REPLACED"
         : "  MAY BE REPLACED";
-  return `${Action.padEnd(8)}${LogicalResourceId}  ${ResourceType}${replaced}`;
+  return `${Action.padEnd(8)}${LogicalResourceId}  ${ResourceType}${replaced}${left}`;
 }
 
-/** Creates or updates the shared AWS parts and production, after showing what would change. */
+/** Creates or updates what the previews share, after showing what would change. */
 export async function setUp() {
   // First, because a wrong one must stop the setup before it changes anything
   const subject = gitHubSubject();
-  const [originSecret] = await Promise.all([
-    ensureSecret("ORIGIN_SECRET"),
-    ensureSecret("BETTER_AUTH_SECRET"),
-  ]);
 
   const stack = { StackName: project };
   const exists = await cfn.send(new DescribeStacksCommand(stack)).then(
@@ -136,13 +101,7 @@ export async function setUp() {
       ChangeSetType: exists ? "UPDATE" : "CREATE",
       TemplateBody: readFileSync("infra/template.yaml", "utf8"),
       Capabilities: ["CAPABILITY_NAMED_IAM"],
-      Parameters: [
-        { ParameterKey: "OriginSecret", ParameterValue: originSecret },
-        {
-          ParameterKey: "GitHubSubject",
-          ParameterValue: subject,
-        },
-      ],
+      Parameters: [{ ParameterKey: "GitHubSubject", ParameterValue: subject }],
       Tags: [{ Key: "project", Value: project }],
     }),
   );
@@ -157,15 +116,18 @@ export async function setUp() {
     if (!/didn't contain changes|No updates/.test(StatusReason)) {
       throw new Error(StatusReason || String(error));
     }
-    console.log("The AWS setup is up to date.");
-    return applySettings();
+    console.log(`The stack ${project} is up to date: no changes.`);
+    return;
   }
 
   const { Changes = [] } = await cfn.send(new DescribeChangeSetCommand(change));
-  console.log(`The roles for GitHub trust ${subject}`);
+  console.log(
+    `The stack ${project} would ${exists ? "change" : "be created"}:`,
+  );
   for (const { ResourceChange: item } of Changes) {
     console.log(describeChange(item));
   }
+  console.log(`The roles for GitHub trust ${subject}`);
   if (!(await confirm("Make these changes?"))) {
     await cfn.send(new DeleteChangeSetCommand(change));
     console.log("Nothing changed.");
@@ -178,39 +140,17 @@ export async function setUp() {
       : waitUntilStackCreateComplete;
     await done({ ...waiting, minDelay: 5, maxDelay: 5 }, stack);
   });
-  await applySettings();
-}
-
-/** Copies production's values from Parameter Store to the app. */
-export async function applySettings() {
-  const settings = await readSettings("production");
-  const name = { FunctionName: productionFunction };
-  await lambda.send(
-    new UpdateFunctionConfigurationCommand({
-      ...name,
-      Environment: { Variables: settings },
-    }),
-  );
-  await waitUntilFunctionUpdated(
-    { client: lambda, minDelay: 1, maxDelay: 2, maxWaitTime: 120 },
-    name,
-  );
-  console.log(`Production has ${Object.keys(settings).sort().join(", ")}.`);
-  console.log("The next deploy uses them. Previews get theirs from the pool.");
-  if (settings.RESEND_API_KEY === "not-set") {
-    console.log("RESEND_API_KEY has no value yet, so emails will fail.");
-  }
 }
 
 /**
- * Which branches may use each GitHub environment. The AWS roles trust these three, and the two that
- * run only main also check the branch, see infra/template.yaml.
+ * Which branches may use the GitHub environments of the previews. The roles in infra/template.yaml
+ * trust these two, and the one that runs only main also checks the branch. The environment of a stage
+ * has the stage's name, see stage-github.ts.
  */
 export const environments = {
   // Pull requests of this repository. GitHub gives those from forks no sign-in
   preview: "refs/pull/*/merge",
   "preview-pool": "main",
-  production: "main",
 };
 
 /** Lets only one branch, or kind of ref, use an environment, and checks that GitHub kept the rule. */
@@ -266,7 +206,7 @@ export function limitEnvironment(path: string, branch: string, run: typeof gh) {
   }
 }
 
-/** Connects the repository to AWS. */
+/** Connects the previews of the repository to AWS. */
 export async function connectGitHub(account: string, run = gh) {
   const repo = repository(run);
   const open: string[] = [];
@@ -284,7 +224,7 @@ export async function connectGitHub(account: string, run = gh) {
     throw new Error(
       `GitHub doesn't limit every environment:
 ${open.join("\n")}
-For production and preview-pool, AWS has a lock too: the condition on \`ref\` in their roles. Check it.
+For preview-pool, AWS has a lock too: the condition on \`ref\` in its role. Check it.
 This run saved no AWS_ACCOUNT_ID. That protects nothing: a branch can write the number by itself.
 What to do: "When GitHub refuses its lock" in docs/agents/aws.md.`,
     );
@@ -292,7 +232,7 @@ What to do: "When GitHub refuses its lock" in docs/agents/aws.md.`,
   console.log(
     "GitHub doesn't promise these rules for a private repo on its Free plan.",
   );
-  console.log("There, rely on the AWS roles: see docs/agents/aws.md.");
+  console.log("There, rely on the AWS role: see docs/agents/aws.md.");
   // Not a real secret, but the logs of a public repository are public
   run(["secret", "set", "AWS_ACCOUNT_ID", "--repo", repo, "--body", account]);
   console.log("Saved the account number as AWS_ACCOUNT_ID.");

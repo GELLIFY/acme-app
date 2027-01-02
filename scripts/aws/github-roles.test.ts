@@ -74,10 +74,8 @@ const token = (environment: string, ref: string) => ({
 });
 
 describe("the roles GitHub signs in with", () => {
-  it.each([
-    ["GitHubProduction", "production"],
-    ["GitHubPool", "preview-pool"],
-  ])("%s accepts only main", (role, environment) => {
+  it("GitHubPool accepts only main", () => {
+    const [role, environment] = ["GitHubPool", "preview-pool"];
     expect(accepts(role, token(environment, "refs/heads/main"))).toBe(true);
 
     for (const ref of [
@@ -95,7 +93,6 @@ describe("the roles GitHub signs in with", () => {
   });
 
   it.each([
-    ["GitHubProduction", "production", "refs/heads/main"],
     ["GitHubPool", "preview-pool", "refs/heads/main"],
     ["GitHubPreview", "preview", "refs/pull/1/merge"],
   ])("%s accepts only tokens made for AWS", (role, environment, ref) => {
@@ -108,6 +105,21 @@ describe("the roles GitHub signs in with", () => {
     expect(accepts("GitHubPreview", token("preview", ref))).toBe(true);
     expect(accepts("GitHubPreview", token("production", ref))).toBe(false);
   });
+});
+
+// Every part written here, so that a stage can't end up in this stack, where a change to the previews
+// could touch it
+it("the stack of the previews has only what they share", () => {
+  expect(Object.keys(template.Resources).sort()).toEqual([
+    "Edge",
+    "FilesAccess",
+    "GitHubPool",
+    "GitHubPreview",
+    "PreviewAppRole",
+    "PreviewFiles",
+    "PreviewFilesPolicy",
+    "PreviewPageHeaders",
+  ]);
 });
 
 describe("the role GitHub releases to a stage with", () => {
@@ -200,7 +212,7 @@ function fakeGitHub(prefix = "", answer?: (call: string) => string | void) {
   const changes: string[] = [];
   const rules: Record<string, { id: number; name: string; type: string }[]> = {
     // A tag called main is not the branch
-    production: [
+    "preview-pool": [
       { id: 6, name: "main", type: "tag" },
       { id: 7, name: "old", type: "branch" },
     ],
@@ -214,7 +226,6 @@ function fakeGitHub(prefix = "", answer?: (call: string) => string | void) {
     if (call.startsWith("repo view")) return "acme/app";
     if (call.includes("oidc/customization/sub --jq")) return prefix;
 
-    if (call.startsWith("secret list")) return "";
     if (/^(secret|variable) set/.test(call)) {
       changes.push(call);
       return "";
@@ -247,10 +258,10 @@ function fakeGitHub(prefix = "", answer?: (call: string) => string | void) {
 
 describe("connectGitHub", () => {
   const secret = "secret set AWS_ACCOUNT_ID --repo acme/app --body 123";
-  const list = "environments/production/deployment-branch-policies";
+  const list = "environments/preview-pool/deployment-branch-policies";
 
   // Whatever the plan is: GitHub doesn't say "no" in advance, so the script always tries
-  it("limits the three environments, then saves the account", async () => {
+  it("limits the environments of the previews and no other, then saves the account", async () => {
     const { run, changes, rules, limits } = fakeGitHub();
     await connectGitHub("123", run);
     const names = Object.fromEntries(
@@ -262,7 +273,6 @@ describe("connectGitHub", () => {
     expect(names).toEqual({
       preview: ["branch refs/pull/*/merge"],
       "preview-pool": ["branch main"],
-      production: ["branch main"],
     });
     const onlyTheList = {
       deployment_branch_policy: {
@@ -273,11 +283,10 @@ describe("connectGitHub", () => {
     expect(limits).toEqual({
       preview: onlyTheList,
       "preview-pool": onlyTheList,
-      production: onlyTheList,
     });
     // Never an empty list on the way, which would let every branch in
-    const onProduction = changes.filter((call) => call.includes(list));
-    expect(onProduction[0]).toContain("-X POST");
+    const onPool = changes.filter((call) => call.includes(list));
+    expect(onPool[0]).toContain("-X POST");
     expect(changes).toContain(`api -X DELETE repos/acme/app/${list}/7`);
     expect(changes.at(-1)).toBe(secret);
   });
@@ -326,7 +335,7 @@ describe("connectGitHub", () => {
     const { run, changes } = fakeGitHub("", answer);
     const error = await connectGitHub("123", run).catch((e: Error) => e);
     expect(String(error)).toContain(reason);
-    expect(String(error)).toContain("the condition on `ref` in their roles");
+    expect(String(error)).toContain("the condition on `ref` in its role");
     expect(changes).not.toContain(secret);
   });
 
@@ -334,10 +343,10 @@ describe("connectGitHub", () => {
     const { run, changes, rules } = fakeGitHub("", (call) =>
       call.startsWith("api -X POST") ? "" : undefined,
     );
-    const before = structuredClone(rules.production);
+    const before = structuredClone(rules["preview-pool"]);
     const error = await connectGitHub("123", run).catch((e: Error) => e);
     expect(String(error)).toContain("It has: tag main, branch old");
-    expect(rules.production).toEqual(before);
+    expect(rules["preview-pool"]).toEqual(before);
     expect(changes.join("\n")).not.toContain("DELETE");
     expect(changes).not.toContain(secret);
   });
@@ -381,7 +390,7 @@ describe("connectGitHub", () => {
       // Only the last check reads the environment itself, just before its rules
       let last = false;
       const { run, changes } = fakeGitHub("", (call) => {
-        if (call === "api repos/acme/app/environments/production") {
+        if (call === "api repos/acme/app/environments/preview-pool") {
           last = true;
           return JSON.stringify({ deployment_branch_policy: limit });
         }
@@ -395,8 +404,8 @@ describe("connectGitHub", () => {
     },
   );
 
-  it.each(["preview", "preview-pool", "production"])(
-    "limits the other environments when GitHub refuses %s, and names only that one",
+  it.each(["preview", "preview-pool"])(
+    "limits the other environment when GitHub refuses %s, and names only that one",
     async (refused) => {
       const { run, changes, rules } = fakeGitHub("", (call) =>
         call === `api -X PUT repos/acme/app/environments/${refused} --input -`
@@ -404,7 +413,7 @@ describe("connectGitHub", () => {
           : undefined,
       );
       const error = await connectGitHub("123", run).catch((e: Error) => e);
-      const names = ["preview", "preview-pool", "production"];
+      const names = ["preview", "preview-pool"];
       expect(
         names.filter((name) => String(error).includes(`${name}: NOT limited`)),
       ).toEqual([refused]);
@@ -423,10 +432,10 @@ describe("connectStage", () => {
 
   it("limits the environment of the stage and no other, then saves the account there", async () => {
     const { run, changes, rules } = fakeGitHub("repo:acme/app");
-    const before = structuredClone(rules.production);
+    const before = structuredClone(rules["preview-pool"]);
     await connectStage("123", "staging", { run, trusted: trusts(job) });
     expect(rules.staging).toMatchObject([{ name: "main", type: "branch" }]);
-    expect(rules.production).toEqual(before);
+    expect(rules["preview-pool"]).toEqual(before);
     expect(changes.filter((call) => others.test(call))).toEqual([]);
     expect(changes.join("\n")).not.toContain("variable set");
     expect(changes.at(-1)).toBe(
@@ -473,18 +482,6 @@ describe("connectStage", () => {
       "secret set AWS_ACCOUNT_ID --repo acme/app --env production --body 123",
       "variable set PRODUCTION_STAGE --repo acme/app --body true",
     ]);
-  });
-
-  it("keeps the account that today's production signs in with", async () => {
-    const { run, changes } = fakeGitHub("repo:acme/app", (call) =>
-      call.startsWith("secret list --repo acme/app")
-        ? "OTHER\nAWS_ACCOUNT_ID"
-        : undefined,
-    );
-    const options = { run, trusted: trusts(production) };
-    await connectStage("123", "production", options);
-    expect(changes.join("\n")).not.toContain("secret set");
-    expect(changes.at(-1)).toStartWith("variable set PRODUCTION_STAGE");
   });
 
   it("doesn't say that production is there when GitHub didn't keep the rule", async () => {
@@ -542,6 +539,13 @@ describe("gitHubSubject", () => {
 });
 
 describe("describeChange", () => {
+  const removed = (PolicyAction: "Delete" | "Retain") =>
+    describeChange({
+      Action: "Remove",
+      LogicalResourceId: "Logs",
+      ResourceType: "AWS::Logs::LogGroup",
+      PolicyAction,
+    });
   const change = (Replacement?: "True" | "False" | "Conditional") =>
     describeChange({
       Action: "Modify",
@@ -557,5 +561,11 @@ describe("describeChange", () => {
     expect(change()).toBe(line);
     expect(change("True")).toBe(`${line}  REPLACED`);
     expect(change("Conditional")).toBe(`${line}  MAY BE REPLACED`);
+  });
+
+  it("tells what AWS deletes from what it only lets go of", () => {
+    const line = "Remove  Logs  AWS::Logs::LogGroup";
+    expect(removed("Delete")).toBe(line);
+    expect(removed("Retain")).toBe(`${line}  STAYS ON AWS, outside the stack`);
   });
 });

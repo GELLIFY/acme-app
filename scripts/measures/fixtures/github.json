@@ -1296,7 +1296,7 @@
     }
   },
   "workflows": {
-    "total_count": 11,
+    "total_count": 9,
     "workflows": [
       {
         "name": "CI",
@@ -1306,11 +1306,6 @@
       {
         "name": "Deploy preview",
         "path": ".github/workflows/deploy-preview.yml",
-        "state": "active"
-      },
-      {
-        "name": "Deploy production",
-        "path": ".github/workflows/deploy-production.yml",
         "state": "active"
       },
       {
@@ -1336,11 +1331,6 @@
       {
         "name": "Promote",
         "path": ".github/workflows/promote.yml",
-        "state": "active"
-      },
-      {
-        "name": "Roll back production",
-        "path": ".github/workflows/rollback-production.yml",
         "state": "active"
       },
       {

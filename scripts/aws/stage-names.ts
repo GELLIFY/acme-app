@@ -1,8 +1,8 @@
 import type { Parameter, Stack, Tag } from "@aws-sdk/client-cloudformation";
 import { project, region } from "./shared";
 
-// What everything of a stage is called on AWS. "-stage-" keeps a stage called "production" apart
-// from the production of infra/template.yaml, and every stage apart from the previews.
+// What everything of a stage is called on AWS. "-stage-" keeps every stage apart from the previews and
+// what they share, in infra/template.yaml.
 
 const stackPrefix = `${project}-stage-`;
 
@@ -60,7 +60,7 @@ const ownTags = (stage?: string): Record<string, string> =>
 
 /**
  * Whether these commands made a stack for this very purpose. The name alone doesn't say it: another
- * project, or production, can have a stack with the same one.
+ * project can have a stack with the same one.
  */
 export const isOurs = (tags: Tag[] | undefined, stage?: string) =>
   Object.entries(ownTags(stage)).every(([key, value]) =>

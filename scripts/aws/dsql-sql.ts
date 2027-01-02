@@ -5,14 +5,10 @@ const breakpoint = "\n--> statement-breakpoint\n";
  *
  * Foreign keys are added without checking the rows already there, so a check follows them.
  *
- * `repeatable` is for previews, where a new push stops the running deploy. That can leave a table
- * or an index made but not recorded, and making it again would fail. Production is never stopped,
- * and there a leftover should be seen.
+ * It also lets a migration run again: a new push stops the running deploy, which can leave a table or
+ * an index made but not recorded, and making it again would fail.
  */
-export function finishForDsql(
-  sql: string,
-  { repeatable }: { repeatable: boolean },
-) {
+export function finishForDsql(sql: string) {
   const checks = [
     ...sql.matchAll(
       /ALTER TABLE ("[^"]+") ADD CONSTRAINT ("[^"]+") FOREIGN KEY[^;]* NOT VALID;/g,
@@ -21,9 +17,8 @@ export function finishForDsql(
     ([, table, constraint]) =>
       `ALTER TABLE ASYNC ${table} VALIDATE CONSTRAINT ${constraint};`,
   );
-  const result = [sql.trimEnd(), ...checks].join(breakpoint);
-  if (!repeatable) return result;
-  return result
+  return [sql.trimEnd(), ...checks]
+    .join(breakpoint)
     .replace(/^(\s*CREATE TABLE )(?!IF NOT EXISTS)/gim, "$1IF NOT EXISTS ")
     .replace(
       /^(\s*CREATE (?:UNIQUE )?INDEX ASYNC )(?!IF NOT EXISTS)/gim,

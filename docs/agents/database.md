@@ -70,12 +70,16 @@ What it does with the URL:
 
 ## On AWS
 
-Deployed environments use Aurora DSQL, which is almost Postgres. The deploy converts the migrations
-for it, so write them as always. What differs:
+`staging` and `production` use Aurora PostgreSQL, and a release runs the migrations from its image.
+Previews use Aurora DSQL, which is almost Postgres: the deploy converts the migrations for it, so write
+them as always.
 
-- **A migration must work with the release before it.** It runs before the new release goes live, and
-  a rollback doesn't undo it. Add first, and remove in a later release, not just a later merge.
-  `pnpm check` refuses drops, renames, column type changes and `TRUNCATE`, see below.
+**A migration must work with the release before it.** It runs before the new release goes live, and going
+back doesn't undo it. Add first, and remove in a later release, not just a later merge. `pnpm check`
+refuses drops, renames, column type changes and `TRUNCATE`, see below.
+
+What differs in a preview:
+
 - **Statements run one by one**, so a migration that fails stays half done. Running it again goes
   on where it stopped.
 - **Each index or foreign key adds 1 to 32 seconds** to the deploy.
@@ -86,7 +90,7 @@ for it, so write them as always. What differs:
 ## Dropping, renaming or changing a type
 
 `pnpm check` fails on a migration that drops or renames a table or column, or changes a column's
-type, because the version still running would break. It also fails on `TRUNCATE`, because a rollback
+type, because the version still running would break. It also fails on `TRUNCATE`, because going back
 doesn't bring the data back. To rename or change a type, add the new column,
 copy the data, and drop the old one in a later release.
 

@@ -20,11 +20,10 @@ describe("pages", () => {
       new URL("../../infra/template.yaml", import.meta.url),
       "utf8",
     );
-    // One for production and one for previews
-    const policies = template
-      .split("Type: AWS::CloudFront::ResponseHeadersPolicy")
-      .slice(1);
-    expect(policies).toHaveLength(2);
+    const [, policy, ...others] = template.split(
+      "Type: AWS::CloudFront::ResponseHeadersPolicy",
+    );
+    expect(others).toEqual([]);
 
     const names = [...headers.keys()]
       .map((name) => name.toLowerCase())
@@ -33,13 +32,11 @@ describe("pages", () => {
           !/^(content-type|content-length|vary|cache-control)$/.test(name),
       );
     expect(names).toContain("content-security-policy");
-    for (const policy of policies) {
-      for (const name of names) {
-        const value = headers.get(name) ?? "";
-        const line = onAws[name];
-        if (line) expect(line).toContain(expected(name, value));
-        expect(policy).toContain(line ?? value);
-      }
+    for (const name of names) {
+      const value = headers.get(name) ?? "";
+      const line = onAws[name];
+      if (line) expect(line).toContain(expected(name, value));
+      expect(policy).toContain(line ?? value);
     }
   });
 

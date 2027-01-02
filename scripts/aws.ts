@@ -1,16 +1,12 @@
 /**
  * Everything the project does on AWS. The workflows in .github/workflows run most of it.
  *
- *   pnpm aws setup              create or change the shared parts and production (a person)
- *   pnpm aws settings           give production its values from Parameter Store (a person)
- *   pnpm aws github             connect the GitHub repository (a person)
- *   pnpm aws releases           list what production can go back to
- *   pnpm aws rollback [release] put an earlier release back, by default the previous one
- *   pnpm aws production         deploy what `pnpm build:aws` made
+ *   pnpm aws setup              create or change what the previews share (a person)
+ *   pnpm aws github             connect the previews to the GitHub repository (a person)
  *   pnpm aws preview <pr>       deploy to the environment of a pull request
  *   pnpm aws pool               delete what closed PRs used, and keep a spare ready
  *
- * Stages from the container image, see docs/agents/aws.md:
+ * Stages from the container image, such as staging and production, see docs/agents/aws.md:
  *
  *   pnpm aws push                    build the image, put it in the registry, print its digest
  *   pnpm aws push <file>             the same with an image that `docker save` wrote
@@ -26,14 +22,9 @@
  *   pnpm aws down <stage>            delete a stage with its data
  */
 import { GetCallerIdentityCommand, STSClient } from "@aws-sdk/client-sts";
-import {
-  deployPreview,
-  deployProduction,
-  listReleases,
-  rollBack,
-} from "./aws/deploy";
+import { deployPreview } from "./aws/deploy";
 import { tidyPool } from "./aws/pool";
-import { applySettings, connectGitHub, setUp } from "./aws/setup";
+import { connectGitHub, setUp } from "./aws/setup";
 import { region } from "./aws/shared";
 
 const [command = "", argument = "", ...more] = process.argv.slice(2);
@@ -44,15 +35,11 @@ const yes = flags.includes("--yes");
 
 const commands: Record<string, (account: string) => Promise<unknown>> = {
   setup: setUp,
-  settings: applySettings,
-  // Also with an empty name, such as a variable without a value: that must not reach production
+  // Also with an empty name, such as a variable without a value: that must not reach the previews
   github: async (account) =>
     process.argv.length > 3
       ? (await import("./aws/stage-github")).connectStage(account, argument)
       : connectGitHub(account),
-  releases: listReleases,
-  rollback: () => rollBack(argument),
-  production: deployProduction,
   preview: () => deployPreview(argument),
   pool: tidyPool,
   // Loaded only when asked for, so they can't break the commands above
