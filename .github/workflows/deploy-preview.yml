@@ -39,7 +39,7 @@ jobs:
               /^infra\//,
               /^scripts\/aws\.ts$/,
               /^scripts\/aws\//,
-              /^\.github\/workflows\/(deploy-preview|deploy-production|rollback-production|preview-pool)\.yml$/,
+              /^\.github\/workflows\/(deploy-preview|preview-pool)\.yml$/,
               /^\.github\/workflows\/(aws-sign-in|setup)\//,
               // Code that runs only on AWS, so the checks can't try it
               /^src\/server\/(lambda|lambda-settings|db\/dsql)\.ts$/,

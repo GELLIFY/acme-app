@@ -88,8 +88,6 @@ describe("preview needed", () => {
     "scripts/aws.ts",
     "scripts/aws/pool.ts",
     ".github/workflows/deploy-preview.yml",
-    ".github/workflows/deploy-production.yml",
-    ".github/workflows/rollback-production.yml",
     ".github/workflows/preview-pool.yml",
     ".github/workflows/aws-sign-in/action.yml",
     ".github/workflows/setup/action.yml",

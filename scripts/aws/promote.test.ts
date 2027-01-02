@@ -128,7 +128,7 @@ describe("whether there is a stage production", () => {
     expect(said).toStartWith("::error::");
   });
 
-  it("doesn't look at the environment production, which today's production has too", () => {
+  it("doesn't look at the environment production, which can be there without the stage", () => {
     expect(ready.environment).toBeUndefined();
     expect(ready.permissions).toEqual({ actions: "read" });
     expect(ready.steps?.[0]?.env?.PRODUCTION_STAGE).toBe(

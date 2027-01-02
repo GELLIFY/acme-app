@@ -29,8 +29,8 @@ concurrency:
   queue: max
 
 jobs:
-  # Has no `environment`. That `production` exists says nothing, because the production of
-  # infra/template.yaml has it too. `pnpm aws github production` sets the variable as its last step
+  # Has no `environment`. That `production` exists says nothing, because GitHub creates the environment
+  # that a job names, and a person can too. `pnpm aws github production` sets the variable as its last step
   ready:
     name: Production exists
     runs-on: ubuntu-latest

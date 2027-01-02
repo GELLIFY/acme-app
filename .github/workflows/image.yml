@@ -2,8 +2,8 @@ name: Image
 
 # Builds the container image and uses it: migrations, start, health, stop.
 #
-# Not a job of ci.yml, because deploy-production.yml runs that whole file before a release, and
-# production doesn't use the image. Not a required check yet, see docs/agents/landing.md
+# Not a job of ci.yml, whose jobs are all required checks. This one isn't yet, see
+# docs/agents/landing.md
 on:
   pull_request:
   merge_group:
