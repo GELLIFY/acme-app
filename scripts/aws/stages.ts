@@ -41,7 +41,8 @@ export async function up(
     yes,
     github,
     cloudFront,
-  }: { yes: boolean; github: boolean; cloudFront: boolean },
+    boundary,
+  }: { yes: boolean; github: boolean; cloudFront: boolean; boundary?: string },
 ) {
   // First, because a wrong name must stop it before anything changes
   const trusted = github ? gitHubJob(stage) : undefined;
@@ -65,6 +66,8 @@ export async function up(
       Protected: String(isProtected(stage) && existing !== undefined),
       ...(trusted && { GitHubSubject: trusted, Registry: registryName() }),
       ...(originSecret && { OriginSecret: originSecret }),
+      // Only a trial has one, see trial-aws.ts
+      ...(boundary && { Boundary: boundary }),
     }),
   );
   const missing = Object.entries(created);

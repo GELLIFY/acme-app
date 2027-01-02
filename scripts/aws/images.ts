@@ -15,7 +15,7 @@ import { region, setOutput, step } from "./shared";
 import { confirm, planStack } from "./stack";
 import { registryHost, registryName, tagsFor } from "./stage-names";
 
-const ecr = new ECRClient({ region });
+export const ecr = new ECRClient({ region });
 
 /** The kind of processor of the function in infra/stage.yaml. */
 export const platform = "linux/arm64";
@@ -122,7 +122,8 @@ export async function newestImage() {
   return newest;
 }
 
-async function createRegistry(yes: boolean) {
+/** Creates or changes the registry, and returns whether it is there as it should be. */
+export async function createRegistry(yes: boolean) {
   const plan = await planStack({
     template: "infra/registry.yaml",
     tags: tagsFor(),
@@ -196,8 +197,15 @@ export function loadedImage(output: string) {
  * Puts in the registry an image that `docker save` wrote to a file. For GitHub, where the job that
  * builds has no AWS rights. It doesn't create the registry, because the role for GitHub can't.
  */
-export async function pushFile(account: string, file: string) {
-  const image = loadedImage(docker(["load", "--input", file], { read: true }));
+export const pushFile = (account: string, file: string) =>
+  pushImage(account, loadImage(file));
+
+/** Gives Docker the image in a file, and returns its name. */
+export const loadImage = (file: string) =>
+  loadedImage(docker(["load", "--input", file], { read: true }));
+
+/** Puts in the registry an image that Docker has on this machine, and returns its digest there. */
+export async function pushImage(account: string, image: string) {
   await signInDocker(account);
   const tag = newReleaseId();
   const target = `${registryHost(account)}/${registryName()}:${tag}`;
@@ -209,4 +217,5 @@ export async function pushFile(account: string, file: string) {
   const digest = await checkImage(tag);
   console.log(`Pushed ${tag}. Its digest:\n${digest}`);
   setOutput("digest", digest);
+  return digest;
 }
