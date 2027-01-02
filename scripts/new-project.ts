@@ -218,11 +218,11 @@ async function main() {
       );
     }
   }
-  if (!spawnSync("git", ["config", "user.email"]).stdout.toString().trim()) {
-    stop(
-      'Tell git who you are: git config --global user.email "you@example.com"',
-    );
-  }
+  const identity = ["user.name", "user.email"].map((key) => {
+    const value = spawnSync("git", ["config", key]).stdout.toString().trim();
+    if (!value) stop(`Tell git who you are: git config --global ${key} "…"`);
+    return [key, value] as const;
+  });
 
   const here = JSON.parse(
     read(
@@ -244,14 +244,21 @@ async function main() {
 
   const look = (): Found | undefined => {
     const found = find(() =>
-      get<{ full_name: string; template_repository?: { full_name: string } }>(
-        `repos/${repo}`,
-      ),
+      get<{
+        full_name: string;
+        private: boolean;
+        template_repository?: { full_name: string };
+      }>(`repos/${repo}`),
     );
     if (!found) return undefined;
     // After a rename GitHub answers with the repository under its new name
     if (found.full_name.toLowerCase() !== repo.toLowerCase()) {
       stop(`${repo} is now ${found.full_name}. Use that name.`);
+    }
+    if (request.isPublic && found.private) {
+      stop(
+        `${repo} is there and private, and this command doesn't change that. Leave out --public, or make it public on GitHub first.`,
+      );
     }
     const json = find(() => readMain("package.json"));
     return {
@@ -569,7 +576,9 @@ async function main() {
     guideThere: isIn("docs/new-project.md", files),
     staging: !staging
       ? "none"
-      : get<unknown[]>(`repos/${repo}/deployments?environment=staging`).length
+      : // GitHub keeps the releases of a stage that was deleted, and this one is new
+        (!aws || aws.isStageThere) &&
+          get<unknown[]>(`repos/${repo}/deployments?environment=staging`).length
         ? "released"
         : "empty",
     emailKeyThere: staging && aws !== undefined && (await aws.hasEmailKey()),
@@ -605,6 +614,11 @@ What is left to you:
     const path = mkdtempSync(join(dirname(folder), `${name}-in-progress-`));
     temporary.push(path);
     gh("repo", "clone", repo, path, "--", "--quiet");
+    for (const [key, value] of identity) {
+      // The settings can depend on the folder. Without any here, those of the first check
+      const here = spawnSync("git", ["config", key], { cwd: path });
+      if (here.status !== 0) read("git", ["config", key, value], path);
+    }
     work = path;
     return path;
   }
@@ -665,7 +679,12 @@ What is left to you:
   function protectMain() {
     const title = "Rules for main";
     const path = `repos/${repo}/rulesets`;
-    const file = JSON.parse(readMain(".github/rulesets/main.json")) as Ruleset;
+    const json = find(() => readMain(".github/rulesets/main.json"));
+    if (!json) {
+      report(title, "skipped", "main has no .github/rulesets/main.json");
+      return;
+    }
+    const file = JSON.parse(json) as Ruleset;
     const previews = hasPreviews(readWorkflows());
     const without = previews ? "" : ", without the previews' checks";
     const wanted = adaptRules(file, { previews, queue: true });

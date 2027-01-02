@@ -63,6 +63,7 @@ const fresh = () => ({
   registry: undefined as undefined | { tag?: string; stack: boolean },
   hasImage: false,
   hasEmailKey: false,
+  releases: "[]",
   answerToPlan: "yes",
 });
 let world = fresh();
@@ -172,7 +173,10 @@ function gh(words: string[], input: string): Answer {
     });
   }
   const file = /^\/contents\/(.*)\?ref=main$/.exec(rest)?.[1];
-  if (file) return onMain(file);
+  if (file) {
+    const there = git(github, "ls-tree", "-r", "--name-only", "main");
+    return there.split("\n").includes(file) ? onMain(file) : notFound;
+  }
   if (rest.startsWith("/actions/workflows?")) {
     return JSON.stringify({
       workflows: workflows.map((name) => ({
@@ -208,7 +212,7 @@ function gh(words: string[], input: string): Answer {
       ? '{"secrets":[{"name":"AWS_ACCOUNT_ID"}]}'
       : '{"branch_policies":[{"name":"main","type":"branch"}]}';
   }
-  if (rest.startsWith("/deployments")) return "[]";
+  if (rest.startsWith("/deployments")) return world.releases;
   return { code: 1, error: `unknown: gh ${line}` };
 }
 
@@ -366,7 +370,8 @@ async function run(
   {
     answer = "",
     env = {},
-  }: { answer?: string; env?: Record<string, string> } = {},
+    cwd,
+  }: { answer?: string; env?: Record<string, string>; cwd?: string } = {},
 ) {
   const {
     TEMPLATE_BRANCH: _,
@@ -380,6 +385,7 @@ async function run(
     process.execPath,
     ["--no-env-file", command, ...words, "--folder", folder],
     {
+      cwd,
       env: {
         ...inherited,
         ...gitSettings,
@@ -523,6 +529,42 @@ it("says what main has otherwise, and doesn't push it again", async () => {
   expect(git(github, "rev-parse", "main")).toBe(before);
 });
 
+it("doesn't ignore --public for a repository that is private", async () => {
+  createOnGitHub();
+  const { text, code } = await run([...args, "--yes", "--public"]);
+  expect(text).toContain("is there and private");
+  expect(code).toBe(1);
+  expect(changes()).toEqual([]);
+});
+
+it("goes on without the file of the rules", async () => {
+  createOnGitHub(named("my-shop", "@org/team", "Sells things."));
+  const other = join(dirname(github), "other");
+  git(top, "clone", "--quiet", github, other);
+  git(other, "rm", "--quiet", ".github/rulesets/main.json");
+  git(other, "commit", "--quiet", "--message", "no rules");
+  git(other, "push", "--quiet", "origin", "main");
+  const { text, code } = await run([...args, "--yes"]);
+  expect(text).toContain("skipped      Rules for main");
+  expect(code).toBe(0);
+});
+
+it("commits as the person, also when git knows them only in the template", async () => {
+  const config = join(top, "elsewhere");
+  writeFileSync(config, "[init]\n\tdefaultBranch = main\n");
+  const place = join(top, "knows");
+  git(top, "init", "--quiet", place);
+  git(place, "config", "user.name", "Only Here");
+  git(place, "config", "user.email", "here@example.com");
+  await run([...args, "--yes"], {
+    env: { GIT_CONFIG_GLOBAL: config },
+    cwd: place,
+  });
+  expect(git(github, "log", "-1", "--format=%an %ae", "main")).toBe(
+    "Only Here here@example.com",
+  );
+});
+
 it("never pushes over what somebody else pushed", async () => {
   createOnGitHub();
   let theirs = "";
@@ -652,9 +694,11 @@ it("goes on with a registry and a stage that are this repository's", async () =>
   const withKey = await run([...args, "--yes", "--aws"]);
   expect(withKey.text).not.toContain("need a key of Resend");
 
-  // GitHub still has the environment of a stage that was deleted
+  // GitHub still has the releases and the environment of a stage that was deleted
   world.stage = undefined;
-  await run([...args, "--yes", "--aws"]);
+  world.releases = '[{"id":1}]';
+  const again = await run([...args, "--yes", "--aws"]);
+  expect(again.text).toContain("deploy-staging.yml");
   expect(awsCommands()).toEqual(all.slice(1));
 });
 
