@@ -26,8 +26,13 @@ gh run download <run id> --name measures
 - Start it by hand with `gh workflow run measures.yml`, and add `-f from=2027-01-04 -f to=2027-01-10` for
   other days.
 - It can only read the repository.
-- **Red** means that the command failed, and the error names the call to GitHub. A week with nothing to
-  count is green.
+- **Red** means that a step failed, and its error says why. In `Count` it is a call to GitHub, which the
+  error names, or a `from` or `to` that isn't a day. In the last step the telemetry backend didn't take the
+  numbers: they are still on the page of the run and in the file. Before those it is the install. A week
+  with nothing to count is green.
+- **Not proven yet:** what the workflow's own token can read. If GitHub gives it an empty answer instead of
+  an error for the merge queue, `staging` or the checks, that line says "not known" with a wrong reason.
+  Compare it once with `pnpm measures` on your computer.
 - It sends the numbers to the telemetry backend when the repository has the variable
   `OTEL_EXPORTER_OTLP_ENDPOINT`, and the secret `OTEL_EXPORTER_OTLP_HEADERS` if the backend needs a key.
   Both are in **Settings → Secrets and variables → Actions**. Days that you chose are not sent.

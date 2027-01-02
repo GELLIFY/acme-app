@@ -14,6 +14,8 @@ import { YAML } from "bun";
 type Step = {
   name?: string;
   if?: string;
+  uses?: string;
+  with?: Record<string, unknown>;
   run?: string;
   env?: Record<string, string>;
 };
@@ -53,12 +55,45 @@ describe("the weekly measures", () => {
   it("run every Monday and by hand, and can only read", () => {
     expect(workflow.on.schedule).toEqual([{ cron: "30 5 * * 1" }]);
     expect(workflow.on).toHaveProperty("workflow_dispatch");
-    expect(new Set(Object.values(workflow.permissions))).toEqual(
-      new Set(["read"]),
-    );
+    expect(workflow.permissions).toEqual({
+      actions: "read",
+      checks: "read",
+      contents: "read",
+      deployments: "read",
+      "pull-requests": "read",
+      statuses: "read",
+    });
     for (const job of Object.values(workflow.jobs)) {
       expect(job.permissions).toBeUndefined();
     }
+  });
+
+  it("are red when a step fails", () => {
+    for (const part of [...Object.values(workflow.jobs), ...steps]) {
+      expect(part).not.toHaveProperty("continue-on-error");
+    }
+  });
+
+  it("keep the file that was counted", () => {
+    const keep = step("Keep the file");
+    expect(keep.uses).toStartWith("actions/upload-artifact@");
+    expect(keep.if).toBeUndefined();
+    expect(keep.with).toMatchObject({
+      path: "measures.json",
+      "if-no-files-found": "error",
+    });
+  });
+
+  it("give the token only to the count, and the key only to the sending", () => {
+    const having = (text: string) =>
+      steps
+        .filter((one) => JSON.stringify(one).includes(text))
+        .map(({ name }) => name);
+    expect(having("github.token")).toEqual(["Count"]);
+    expect(having("secrets.")).toEqual(["Send them to the telemetry backend"]);
+    // Nor to all of them at once
+    expect(workflow).not.toHaveProperty("env");
+    expect(workflow.jobs.measures).not.toHaveProperty("env");
   });
 
   it("count the last seven days, or the days that someone gave", () => {
