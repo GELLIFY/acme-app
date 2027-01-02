@@ -149,6 +149,9 @@ Landing releases to `staging`, if the project has it. Production is released by 
 - **Only your session:** a security hole that is already on `main`. Claude doesn't publish it. Report
   it in private, as [`SECURITY.md`](../../SECURITY.md) says.
 
+How it goes over time, such as reverts, refusals, rounds and how long each step takes, is in
+[Measures](measures.md).
+
 ## When it stops
 
 | It says                             | What to do                                                            |
