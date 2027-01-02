@@ -472,7 +472,8 @@ pnpm aws remove-registry
 
 It shows how many images go with it, and asks for the name of the registry. It refuses:
 
-- **while a stage uses it**: one that was created from it, runs an image from it or can go back to one.
+- **while a stage uses it**: one that was created from it, whatever project it is of. Of this project's stages
+  also one that runs an image from it, or can go back to one. It can't see that of another project's stage.
 - **a registry of another repository**, by its tag `repository`. Without that tag it says that it can't
   tell whose the registry is, and asks even with `--yes`.
 
@@ -540,8 +541,9 @@ touch `staging` or `production`. Don't give that prefix to a stage you want to k
 
 Each check wants the page and `/api/health` through CloudFront, a 403 from the function's own address, a
 sign-in, and the digest that was released. The first one signs up, so the later ones also show that the
-data is still there. Whatever fails, step 6 still happens, and then the command fails. It ends with a
-table of how long everything took.
+data is still there. When a step fails, step 6 still happens, and then the command fails. It ends with a
+table of how long everything took. When the command itself is stopped, with Ctrl-C for example, nothing is
+removed: run it again with the same name.
 
 Two trials at once need two names: the second would take the first for a stopped one and remove it. It
 stops, and removes nothing, if the stage or the registry isn't from a trial of this repository.
@@ -580,16 +582,21 @@ the stage takes about 5 of them, and removing it 10 to 13, because CloudFront an
 go. Runs wait for each other, and a trial that hangs is stopped after 110 minutes.
 
 **On a red night**, read the table in the run's summary: it names the step, and the reason is below it.
+Without a table the trial didn't start, or GitHub stopped it: the reason is in the log of the red job.
 
 - **The failed step is one of the trial**: `main` has a problem, or AWS had one. Start the workflow again.
   If it is red again, run `pnpm aws trial night-<name>` on your machine at that commit.
 - **"Remove …" or "Look for anything left" failed, or the run was stopped**: something is still on AWS, and
-  costs money. The next run removes it first. Or do it now, when no trial runs:
+  costs money. The next run first removes the stage, its settings and the registry. Or do it now, when no
+  trial runs:
 
   ```sh
   pnpm aws down night-main
   STAGE_REGISTRY=acme-app-stage-night-main-images pnpm aws remove-registry
   ```
+
+  Neither removes anything else that is there without its stack, such as a log group. The run names it and
+  stays red until you delete it by hand.
 
 - **"no trial made it" or "belongs to another repository"**: something else has the name. Nothing was
   touched. Look at whose it is before you delete it.
@@ -601,6 +608,8 @@ with the same [two locks](#what-keeps-other-branches-out). It can create, change
 registries, databases, functions, logs, settings and roles whose name starts with
 `acme-app-stage-night-`. Nothing else on AWS lets it in: not `staging`, `production`, the previews, or itself.
 
+- **No role with a path**, such as `role/acme-app-stage-night-x/anything`. Its name is only the last part, so a
+  rule refuses all of them.
 - **It can't get more rights.** It can create a role only with the boundary `acme-app-nightly-boundary`,
   which allows what a stage's function has today, on trials alone: write its logs, and connect to its
   database as `app`. It can't change that boundary, and can give a role only to a function.
