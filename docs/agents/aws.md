@@ -1,17 +1,21 @@
 # AWS
 
-CloudFront serves the pages from S3 and sends `/api` to a Lambda function, which uses an Aurora DSQL
-database. Every environment has its own four, in Frankfurt. Why: `docs/adr/0003-aws.md`.
+Everything runs in Frankfurt, in one AWS account, in two ways:
 
-| Event                                                           | Workflow                  | What happens                                                                   |
-| --------------------------------------------------------------- | ------------------------- | ------------------------------------------------------------------------------ |
-| Push or label                                                   | `deploy-preview.yml`      | Updates the PR's environment, if the PR needs a preview                        |
-| Merge to `main`                                                 | `deploy-staging.yml`      | Releases to the stage `staging`, if the project has it                         |
-| Started by hand, or by `deploy-staging.yml` with `AUTO_PROMOTE` | `promote.yml`             | Releases to the stage `production`, if the project has it, what `staging` runs |
-| Started by hand                                                 | `deploy-production.yml`   | Checks, then goes live. Goes back by itself if it fails                        |
-| Started by hand                                                 | `rollback-production.yml` | Puts an earlier release back                                                   |
-| PR closed, daily                                                | `preview-pool.yml`        | Deletes old environments and keeps one ready                                   |
-| Every night                                                     | `nightly.yml`             | Tries the stages on one of its own, if the project has the role for it         |
+- **`staging` and `production` are [stages](#stages-from-the-container-image)**: the app from its container
+  image on Lambda, with an Aurora PostgreSQL database.
+- **Previews** are lighter and last as long as their PR: CloudFront serves the pages from S3 and sends
+  `/api` to a Lambda function, which uses an Aurora DSQL database. Each has its own four.
+
+Why: `docs/adr/0003-aws.md` and `docs/adr/0004-production-is-a-stage.md`.
+
+| Event                                                           | Workflow             | What happens                                                                   |
+| --------------------------------------------------------------- | -------------------- | ------------------------------------------------------------------------------ |
+| Push or label                                                   | `deploy-preview.yml` | Updates the PR's environment, if the PR needs a preview                        |
+| PR closed, daily                                                | `preview-pool.yml`   | Deletes old environments and keeps one ready                                   |
+| Merge to `main`                                                 | `deploy-staging.yml` | Releases to the stage `staging`, if the project has it                         |
+| Started by hand, or by `deploy-staging.yml` with `AUTO_PROMOTE` | `promote.yml`        | Releases to the stage `production`, if the project has it, what `staging` runs |
+| Every night                                                     | `nightly.yml`        | Tries the stages on one of its own, if the project has the role for it         |
 
 ## Previews
 
@@ -33,30 +37,32 @@ deploy and keeps it, and the pool makes the next one. If two PRs need one togeth
 Sign in with `dev@example.com` and `password`. Anyone with the address can open a preview, and code
 in a PR can read everything previews have. Use only test data and test keys there.
 
-## Release
+## Production
 
-A merge to `main` doesn't release production. To release, run **Deploy production** in GitHub on `main`, or:
+Production is the stage `production`, and it gets the image that `staging` runs. A merge to `main`
+releases to `staging` and not to production. To release, [promote](#promoting-to-production):
 
 ```sh
-gh workflow run deploy-production.yml --ref main
+gh workflow run promote.yml --ref main
 ```
 
-It releases everything merged until then, new migrations included.
+It releases everything that `staging` has, new migrations included. To go back, from a laptop with AWS
+access: `pnpm aws back production`. Read [how](#promoting-to-production) first. The database stays as it
+is. Then revert the change on `main`, or the next promotion brings it back.
 
 ### What keeps other branches out
 
-Two locks. Each one alone refuses a release from a branch, and `Roll back production` too:
+Two locks. Each one alone refuses a release from a branch:
 
-|                     | GitHub: the `production` environment | AWS: the role `github-production`     |
-| ------------------- | ------------------------------------ | ------------------------------------- |
-| Accepts only `main` | With a deployment branch rule        | With a condition on the token's `ref` |
-| Written by          | `pnpm aws github`                    | `pnpm aws setup`                      |
-| Works for           | Public repos, private on a paid plan | Every plan                            |
-| Private on Free     | Seen working, but not promised       | The one to rely on                    |
-| Who could remove it | An admin of the repo                 | An admin of the AWS account           |
+|                     | GitHub: the `production` environment | AWS: the role `stage-production-github` |
+| ------------------- | ------------------------------------ | --------------------------------------- |
+| Accepts only `main` | With a deployment branch rule        | With a condition on the token's `ref`   |
+| Written by          | `pnpm aws github production`         | `pnpm aws up production --github`       |
+| Works for           | Public repos, private on a paid plan | Every plan                              |
+| Private on Free     | Seen working, but not promised       | The one to rely on                      |
+| Who could remove it | An admin of the repo                 | An admin of the AWS account             |
 
-The preview pool has the same two. The workflow also stops at once on another branch, but only to
-save time, because a branch can change its own copy of the file.
+`staging` and the preview pool have the same two.
 
 **GitHub's lock** is promised for public repos, and for private ones on GitHub Pro, Team or Enterprise
 ([GitHub's documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#deployment-branches-and-tags)).
@@ -70,7 +76,8 @@ as [below](#getting-awss-lock-in-an-older-project).
 
 Two things look like a lock and are not. GitHub creates an environment, without rules, when the first
 run names it. And an environment limited to "selected branches" with an empty list lets every branch
-in. So `pnpm aws github` writes the rules on every plan, reads them back, and stops if one is missing.
+in. So `pnpm aws github`, with a stage or without, writes the rules on every plan, reads them back, and
+stops if one is missing.
 
 **AWS's lock** reads the branch from the token GitHub signs. The token's `sub` can't show it: for a
 job with an environment it [names only the environment](https://docs.github.com/en/actions/reference/security/oidc#filtering-for-a-specific-environment).
@@ -88,10 +95,10 @@ branch, because it runs the code of pull requests and whoever can push a branch 
 
 #### When GitHub refuses its lock
 
-`pnpm aws github` tries all three environments and names each one that GitHub doesn't limit. Then it
-stops before it saves the account number, and without that number the template's workflows can't sign
-in. That protects nothing: a branch can write the number in its own copy. Only the condition on `ref`
-does. A number saved earlier stays.
+`pnpm aws github` tries both environments of the previews and names each one that GitHub doesn't limit.
+Then it stops before it saves the account number, and without that number the workflows of the previews
+can't sign in. That protects nothing: a branch can write the number in its own copy. Only the condition
+on `ref` does. A number saved earlier stays.
 
 First read the message: you need admin rights on the repo. If the plan is the reason, AWS's lock is
 the only one. If that is enough for you, run `pnpm aws setup`, read the condition as in step 1
@@ -105,59 +112,44 @@ Run `pnpm aws github` again after a move to a paid plan, and after a change betw
 
 #### Getting AWS's lock in an older project
 
-Take the new `infra/template.yaml` and `scripts/aws/setup.ts`, then run `pnpm aws setup`. Before the
-question it shows the name of the repo that the roles trust, and the changes. For this update they
-are exactly two, `Modify` for `GitHubPool` and for `GitHubProduction`. Answer no if you see:
+The role of a stage always has it. For the previews, copy the condition on `ref` of `GitHubPool` from this
+`infra/template.yaml` into your project's own, and nothing else, then run `pnpm aws setup`. Before the
+question it shows the changes, and the name of the repo that the roles trust. There must be exactly one,
+`Modify` for `GitHubPool`. Answer no if you see:
 
 - **`GitHubPreview`**: the name of the repo changed, and with a wrong one AWS refuses every workflow.
   It is expected only after you renamed or transferred the repo, or chose GitHub's new format with ids.
 - **`REPLACED` or `MAY BE REPLACED`**: AWS would, or might, delete that part and make a new one.
 - **Anything else**: the template has other changes that nobody applied yet. Look at those first.
 
-To check that the lock is in force, from the safest:
+To check that the lock is in force:
 
 1. Read the condition. It must show `token.actions.githubusercontent.com:ref` with `refs/heads/main`:
 
    ```sh
-   aws iam get-role --role-name acme-app-github-production \
+   aws iam get-role --role-name acme-app-github-preview-pool \
      --query 'Role.AssumeRolePolicyDocument.Statement[].Condition'
    ```
 
-2. Start **Preview pool** by hand on `main`. "Sign in to AWS" must pass. The condition has the same
-   form as production's, and production isn't touched. The next run that starts by itself must pass too.
-3. To see production's role sign in without a release, start **Roll back production** on `main` with
-   the release `none`. "Sign in to AWS" must pass, and then the run must fail with "There is no release
-   none". It changes nothing, because no release can have that name.
+   The role of a stage has the same condition. Its name is `acme-app-stage-<stage>-github`.
 
-## Rollback
-
-Run **Roll back production** in GitHub. Empty means the release before the current one. Then revert
-the change on `main`, or the next release brings it back. The database stays as it is.
-
-In an emergency, from a laptop with AWS access:
-
-```sh
-pnpm aws releases
-pnpm rollback            # or: pnpm rollback <commit or id>
-```
-
-A commit means its newest release. If it was released twice, use the id from the list.
+2. Start **Preview pool** by hand on `main`. "Sign in to AWS" must pass. The next run that starts by
+   itself must pass too.
 
 ## Settings and secrets
 
-They live in AWS Parameter Store, as `/acme-app/production/<NAME>` and `/acme-app/preview/<NAME>`.
-Add a value before you release the code that needs it:
+They live in AWS Parameter Store, as `/acme-app-stage-<stage>/<NAME>` for a stage and
+`/acme-app/preview/<NAME>` for the previews. Add a value before you release the code that needs it:
 
 ```sh
 aws ssm put-parameter --region eu-central-1 --type SecureString --overwrite \
-  --name /acme-app/production/RESEND_API_KEY --value <value>
-pnpm aws settings        # production. Previews get theirs from the pool
+  --name /acme-app-stage-production/RESEND_API_KEY --value <value>
 ```
 
-The next deploy uses it. A release keeps the values it was deployed with, also after a rollback.
+The next release to the stage uses it. Previews get theirs from the pool, and their next deploy uses them.
 
-`RELEASE`, `APP_ENV`, `BETTER_AUTH_URL` and the database are not there: the deploy puts them in the
-release, see `src/server/lambda-settings.ts`.
+`RELEASE`, `APP_ENV`, `BETTER_AUTH_URL` and the database are not there: the release or the deploy adds
+them.
 
 ## Logs, traces and metrics
 
@@ -167,17 +159,18 @@ Parameter Store, for each stage on its own. Until then OpenTelemetry is off.
 
 - All three carry `deployment.environment.name`, such as `production` or `pr-42`, and the release in
   `service.version`.
-- Log lines also go to stdout, which AWS keeps in CloudWatch, in `/acme-app/production` (90 days)
+- Log lines also go to stdout, which AWS keeps in CloudWatch, in `/acme-app-stage-<stage>` (30 days)
   and `/acme-app/preview/<slot>` (14 days, deleted with the environment). Filter with
   `{ $.['deployment.environment.name'] = "pr-42" }`.
-- Visitors don't wait for it. Lambda streams the response, and the app sends the rest after its end,
-  for at most a second. Until then that instance takes no other request.
+- In a preview visitors don't wait for it. Lambda streams the response, and the app sends the rest after
+  its end, for at most a second. Until then that instance takes no other request. For a stage, see
+  [what is missing](#what-is-missing).
 
 ## Stages from the container image
 
 A stage is the app from its [container image](build.md#the-container-image) on Lambda, with its own
-Aurora PostgreSQL database. Stages will replace the production and the previews above. Today they
-stand next to them. Workflows release to [`staging`](#a-release-at-every-merge) and
+Aurora PostgreSQL database. `staging` and `production` are stages, and you can make others to try
+something. Workflows release to [`staging`](#a-release-at-every-merge) and
 [promote to `production`](#promoting-to-production), and for the rest a person runs the commands from a
 laptop with AWS access and Docker.
 
@@ -274,8 +267,8 @@ creates or changes it. It shows which repo and environment the role trusts, and 
 without `--github` keeps the role, and `down` deletes it with the stage. Run it again with `--github`
 after you rename or transfer the repo.
 
-The role accepts only this repo, only the environment with the stage's name, and only `main`: the same
-two locks as [production](#what-keeps-other-branches-out). With it GitHub can:
+The role accepts only this repo, only the environment with the stage's name, and only `main`: with
+[two locks](#what-keeps-other-branches-out). With it GitHub can:
 
 - push images to the one registry, and read them
 - change the code and the settings of the stage's function, make versions of it, call it, and choose
@@ -295,21 +288,19 @@ with it:
 
 **The second one limits the GitHub environment `staging` to `main`**, reads the rule back, and stops if
 it is missing. It changes no other environment. Then it saves the account number as a secret of that
-environment. It refuses a stage called `preview` or `preview-pool`, because those environments are in
-use already. Without the rule GitHub can't release to the stage: use `pnpm aws release` from a laptop.
+environment, where it wins over the one of the previews. It refuses a stage called `preview` or
+`preview-pool`, because those environments are in use already. Without the rule
+GitHub can't release to the stage: use `pnpm aws release` from a laptop.
 
-**A stage called `production`** uses the environment that [today's production](#release) uses. Both let
-in only `main`, and each has its own role. For this stage the second command differs:
+**For a stage called `production`** the second command also sets the variable `PRODUCTION_STAGE` of the
+repo to `true`. That tells the workflows that the stage is there, because the environment alone doesn't:
+GitHub creates one as soon as a job names it. Delete the variable when you delete the stage:
+`gh variable delete PRODUCTION_STAGE`.
 
-- It sets the variable `PRODUCTION_STAGE` of the repo to `true`. That tells the workflows that the stage
-  is there, because the environment alone doesn't. Delete it when you delete the stage:
-  `gh variable delete PRODUCTION_STAGE`.
-- If the repo already has an `AWS_ACCOUNT_ID`, it keeps that one, so both have to be in the same account.
-- If the environment has other rules, such as required reviewers, check afterwards that they are still
-  there.
+If the environment has other rules, such as required reviewers, check afterwards that they are still there.
 
-`down` doesn't touch GitHub. After it, delete the environment too, but never `production` while today's
-production uses it: `gh api -X DELETE 'repos/{owner}/{repo}/environments/staging'`.
+`down` doesn't touch GitHub. After it, delete the environment too:
+`gh api -X DELETE 'repos/{owner}/{repo}/environments/staging'`.
 
 ### A release at every merge
 
@@ -344,8 +335,7 @@ Run the last one only when you don't merge something right after: the next merge
 
 ### Promoting to production
 
-`promote.yml` releases to the stage `production` the digest that `staging` runs. It builds nothing. This
-is not the production of [Release](#release), which stays as it is until a project moves it.
+`promote.yml` releases to the stage `production` the digest that `staging` runs. It builds nothing.
 
 ```sh
 gh workflow run promote.yml --ref main
@@ -357,7 +347,7 @@ stage of another. The summary shows the digest, the two stages and the address.
 
 - **Until there is a stage `production`, the run is green** and one line says what to run. The workflow
   looks at the variable `PRODUCTION_STAGE`, which `pnpm aws github production` sets, and not at the
-  environment, because today's production has that too. It must be exactly `true`, in lowercase.
+  environment, which can be there without the stage. It must be exactly `true`, in lowercase.
 - **Only `main` can promote**, with the same [two locks](#what-keeps-other-branches-out) on each stage.
 - **Promotions wait for each other**, and none stops halfway. One started by hand reads `staging` when
   its turn comes. An automatic one brings the digest of its own run, and releases it also if someone
@@ -512,7 +502,7 @@ asks. The pushes of GitHub don't touch it.
 - **The app owns its database**, the table that lists the migrations included, because the migrations
   run as the same user. Someone who takes over the app can change or drop every table.
 - **`BETTER_AUTH_SECRET` and `ORIGIN_SECRET` are readable in the function's variables**, and in those of
-  every version, for whoever can read functions in the account. Production does the same today.
+  every version, for whoever can read functions in the account.
 - **The token for the migrations is visible in `docker inspect`** on your machine while they run. It
   opens only that database, and for 15 minutes.
 - No workflow puts the image from before back. A person does it with `pnpm aws back`.
@@ -574,8 +564,8 @@ behind CloudFront, its migrations run, a release and a way back work, visitors c
 gets around CloudFront, and removing it leaves nothing.
 
 **What it doesn't prove:** a change to a stage that already exists, a migration on a database with data,
-the role that releases to `staging`, [promotions](#promoting-to-production), the previews and today's
-production, emails, passkeys, or how the app behaves with many visitors.
+the role that releases to `staging`, [promotions](#promoting-to-production), the previews, emails, passkeys,
+or how the app behaves with many visitors.
 
 **What it costs in time:** about 20 minutes, or 30 when it first removes what an earlier one left. Creating
 the stage takes about 5 of them, and removing it 10 to 13, because CloudFront and the database are slow to
@@ -625,8 +615,19 @@ registries, databases, functions, logs, settings and roles whose name starts wit
 
 ## Changing the AWS setup
 
-`infra/template.yaml` holds what exists once: storage, production and the roles for GitHub. No
-workflow applies it. Change it in a PR, and after the merge run `pnpm aws setup`, which shows the
-changes and asks. All commands are in `scripts/aws.ts`.
+`infra/template.yaml` holds what the previews share, once for all of them: their storage, the parts of
+CloudFront, the role of the app and the two roles for GitHub. No workflow applies it. Change it in a PR,
+and after the merge run `pnpm aws setup`. It names the stack, shows the changes and asks. When something
+is deleted, you have to type the name of the stack, also with `--yes`. Read the list first:
 
-AWS allows 20 databases in the region: production, the spare and about 18 previews.
+- **`REPLACED`, `MAY BE REPLACED`**: AWS would, or might, delete that part and make a new one.
+- **`Remove`**: AWS deletes that part.
+- **`Remove … STAYS ON AWS`**: AWS only stops managing it. It can still cost, and a person deletes it.
+- **`Remove … GOES WITH ITS FUNCTION`**: a version of a function that AWS deletes together with the function.
+
+After a removal, look in CloudFormation at the events of the stack: AWS says there, and nowhere else, when
+it couldn't delete a part. Settings in Parameter Store are not in the stack: delete those that nothing
+reads any more yourself. A stage has a stack of its own, which only `pnpm aws up <stage>` changes. All
+commands are in `scripts/aws.ts`.
+
+AWS allows 20 DSQL databases in the region: the spare and about 19 previews.

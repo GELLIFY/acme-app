@@ -63,14 +63,15 @@ a stage that failed or that AWS is still changing, and says what to do.
 
 It puts a first image in the registry, shows the plan of the stage `staging` and asks once more, because
 from there on it [costs](agents/aws.md#cost-and-the-pause). Then it lets GitHub release to it: the next merge
-is the first release. It doesn't touch production or the previews. Without `--aws` it makes no call to AWS.
+is the first release. It makes no [production](#production) and no previews. Without
+`--aws` it makes no call to AWS.
 
 ## 2. What it leaves to you
 
 At the end the command prints a list, each entry with its command or its page. It looks at the code owner,
 the packages, the plugin, `.env`, the sender, this file and staging, and leaves out what is in place. It
 can't see everything: without `--aws` it doesn't know if staging has its key for emails, so it lists the key
-anyway. It says nothing about production and the previews, see [Connect it to AWS](#3-connect-it-to-aws).
+anyway. It says nothing about production and the previews, see [the next section](#3-connect-it-to-aws).
 
 - **Write access for the code owner**, if it has none. GitHub ignores a code owner that can't write.
 - **The Claude plugin**, once per clone. In the cloud, add it to your account at
@@ -115,45 +116,62 @@ Good to know:
 
 ## 3. Connect it to AWS
 
-This is for production and the previews, and you can do it later. Until then leave the three workflows off.
-For a `staging` alone, see [above](#with-a-staging-on-aws).
-
-You need an AWS account where the GitHub sign-in provider (`token.actions.githubusercontent.com`)
-exists, a signed-in AWS CLI profile with admin rights, and admin rights on the GitHub repo.
+Staging, production and the previews are separate, and you can add each one later. You need an AWS account
+where the GitHub sign-in provider (`token.actions.githubusercontent.com`) exists, a signed-in AWS CLI
+profile with admin rights, and admin rights on the GitHub repo. Run the commands in the clone of your
+project, with this in your shell:
 
 ```sh
 export AWS_PROFILE=<profile>
 export AWS_ACCOUNT_ID=<account number>
-pnpm aws github
-pnpm aws setup    # shows what it will create, and asks
 ```
 
-The first command lets only `main` into production on GitHub, and checks that GitHub kept the rule.
-The second creates the AWS role, which also accepts only `main`. If the first one fails, stop and read
-"When GitHub refuses its lock" in `docs/agents/aws.md`.
+Every command that changes AWS shows what it will do, and asks.
 
-**On a private repo on the Free plan, rely on the AWS role.** GitHub's rules worked there on
-2027-01-01, but GitHub doesn't promise them. And nothing stops a direct push to `main`, which can then
-be released. If that isn't enough, get GitHub Team or Enterprise first. Nobody has released from such
-a repo yet: if the first release can't sign in, AWS is refusing `main` too, which is safe but releases
-nothing. Details: "What keeps other branches out" in `docs/agents/aws.md`.
+**On a private repo on the Free plan, rely on the AWS roles.** Only `main` can release: GitHub's rules
+say so, and the roles on AWS too. GitHub's rules worked there on 2027-01-01, but GitHub doesn't promise
+them. And nothing stops a direct push to `main`, which is then released to `staging`. If that isn't
+enough, get GitHub Team or Enterprise first. Details: "What keeps other branches out" in
+`docs/agents/aws.md`.
 
-The second command also asks GitHub how the repo names itself when it signs in. Run it again if you
-rename or transfer the repo, or AWS refuses the workflows. To set the name yourself, use
-`GITHUB_SUBJECT`.
+Run the commands again if you rename or transfer the repo, or AWS refuses the workflows.
 
-Then add the secrets, see `docs/agents/aws.md`. Production is released only by hand. Turn on the two
-workflows that run on `main`, and start the first release. When it ends, `Preview pool` prepares the
-first preview environment:
+### Staging
+
+Use [`--aws`](#with-a-staging-on-aws). Until the project has a `staging`, `Deploy staging` is green and does
+nothing. What it does then: "A release at every merge" in `docs/agents/aws.md`.
+
+### Production
+
+Production is a stage too, and runs the image that `staging` runs. Once `staging` has its first release:
 
 ```sh
-gh workflow enable deploy-production.yml
-gh workflow enable preview-pool.yml
-gh workflow run deploy-production.yml --ref main
+pnpm aws up production --github --cloudfront   # the stage, with its database and a role for GitHub
+pnpm aws github production                     # the environment, only for main
+gh workflow run promote.yml --ref main         # the first release
 ```
 
-Until the project has a `staging`, `Deploy staging` is green and does nothing. What it does then: "A release
-at every merge" in `docs/agents/aws.md`.
+Its secrets are its own: see "Settings and secrets" in `docs/agents/aws.md`. Later releases are the last
+command again. To go back: `pnpm aws back production`.
+
+### Previews
+
+```sh
+pnpm aws github
+pnpm aws setup
+```
+
+The first command limits the environments of the previews on GitHub, and checks that GitHub kept the rules.
+If it fails, stop and read "When GitHub refuses its lock" in `docs/agents/aws.md`. The second creates what
+the previews share. It asks GitHub how the repo names itself when it signs in. To set the name yourself,
+use `GITHUB_SUBJECT`.
+
+Then let the pool prepare the first preview environment, which takes some minutes:
+
+```sh
+gh workflow enable preview-pool.yml
+gh workflow run preview-pool.yml --ref main
+```
 
 When `Preview pool` is green, turn previews on with `gh workflow enable deploy-preview.yml`. If `main` has
 its rules, add `Preview needed` and `Deploy preview` to their required checks, see below.

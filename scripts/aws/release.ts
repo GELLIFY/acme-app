@@ -2,23 +2,21 @@ import { spawn, spawnSync } from "node:child_process";
 import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { extname, join } from "node:path";
 import {
-  GetAliasCommand,
-  paginateListVersionsByFunction,
   PublishVersionCommand,
   UpdateAliasCommand,
   UpdateFunctionCodeCommand,
   waitUntilFunctionUpdated,
 } from "@aws-sdk/client-lambda";
-import { paginateListObjectsV2, PutObjectCommand } from "@aws-sdk/client-s3";
+import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { lambda, readText, retryWhileBusy, s3, sleep, step } from "./shared";
 
-/** One environment to deploy to: a preview or production. */
+/** The environment to deploy to. */
 export type Target = {
   /** Shown in logs and traces, such as "pr-42" */
   name: string;
   functionName: string;
   bucket: string;
-  /** Folder in the bucket, empty for production */
+  /** Folder in the bucket */
   folder: string;
   site: string;
   databaseHost: string;
@@ -76,7 +74,7 @@ export function putFile(
       Key: folder + file,
       Body: body,
       ContentType: types[extname(file)] ?? "application/octet-stream",
-      // Assets have a hash in the name. Older ones stay, so open tabs and rollbacks keep working
+      // Assets have a hash in the name. Older ones stay, so open tabs keep working
       CacheControl: file.startsWith("assets/")
         ? "public, max-age=31536000, immutable"
         : "no-cache",
@@ -85,12 +83,6 @@ export function putFile(
 }
 
 const keptPage = (release: string) => `releases/${release}/index.html`;
-// Releases from before responses were streamed have the mark "worked". They can't run any more
-const workedMark = (release: string) => `releases/${release}/worked-streaming`;
-
-/** Notes that a release passed its check, so a rollback may choose it. */
-export const markAsWorking = (target: Target, { id }: Release) =>
-  putFile(target, workedMark(id), "yes");
 
 /** Everything but the start page, which decides what visitors get and so goes last. */
 async function uploadPages(target: Target, release: string) {
@@ -204,52 +196,8 @@ async function check({ site }: Target, release: string) {
   throw new Error(`${release} doesn't answer as it should: ${last}`);
 }
 
-/** Makes a release live, and puts the previous one back if it doesn't work. */
-export async function switchTo(
-  target: Target,
-  release: Release,
-  previous?: Release,
-) {
-  try {
-    await step(`Switch to ${release.id}`, () => point(target, release));
-    await step("Check it", () => check(target, release.id));
-  } catch (error) {
-    if (previous) {
-      await step(`Put ${previous.id} back`, () => point(target, previous));
-    }
-    throw error;
-  }
-}
-
-/** Every release that worked, newest first, and the one that is live. */
-export async function readReleases({ functionName, bucket, folder }: Target) {
-  const files = new Set<string>();
-  for await (const page of paginateListObjectsV2(
-    { client: s3 },
-    { Bucket: bucket, Prefix: `${folder}releases/` },
-  )) {
-    for (const { Key } of page.Contents ?? []) if (Key) files.add(Key);
-  }
-
-  const releases: Release[] = [];
-  for await (const page of paginateListVersionsByFunction(
-    { client: lambda },
-    { FunctionName: functionName },
-  )) {
-    for (const { Version, Description } of page.Versions ?? []) {
-      // The setup's first version is empty and has no description
-      if (Version && Version !== "$LATEST" && Description) {
-        releases.push({ id: Description, version: Version });
-      }
-    }
-  }
-  releases.sort((a, b) => Number(b.version) - Number(a.version));
-
-  const alias = await lambda.send(
-    new GetAliasCommand({ FunctionName: functionName, Name: live }),
-  );
-  return {
-    releases: releases.filter(({ id }) => files.has(folder + workedMark(id))),
-    current: releases.find((r) => r.version === alias.FunctionVersion),
-  };
+/** Makes a release live, and checks that it works. */
+export async function switchTo(target: Target, release: Release) {
+  await step(`Switch to ${release.id}`, () => point(target, release));
+  await step("Check it", () => check(target, release.id));
 }

@@ -139,7 +139,9 @@ export async function planStack(change: {
   }
   const { Changes = [] } = await cfn.send(new DescribeChangeSetCommand(set));
   return {
-    lines: Changes.map(({ ResourceChange }) => describeChange(ResourceChange)),
+    lines: Changes.map(({ ResourceChange }) =>
+      describeChange(ResourceChange, Changes),
+    ),
     discard,
     apply: async () => {
       await cfn.send(new ExecuteChangeSetCommand(set));

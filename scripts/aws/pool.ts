@@ -109,7 +109,7 @@ async function createDatabase(slot: string) {
     { identifier },
   );
   const host = `${identifier}.dsql.${region}.on.aws`;
-  await runMigrations(host, "preview");
+  await runMigrations(host);
   await addTestData(host);
   return host;
 }
@@ -218,7 +218,7 @@ async function createApi(
   return new URL(FunctionUrl).hostname;
 }
 
-/** The public address. The same as Distribution in infra/template.yaml, for one preview. */
+/** The public address. It uses the parts of infra/template.yaml. */
 async function createAddress(
   slot: string,
   setup: Setup,
@@ -327,7 +327,7 @@ async function createSlot(setup: Setup) {
   const variables = {
     // Made up here, so a preview's sessions and address are worth nothing elsewhere
     BETTER_AUTH_SECRET: randomBytes(32).toString("hex"),
-    ...(await readSettings("preview")),
+    ...(await readSettings()),
     ORIGIN_SECRET: originSecret,
   };
   const [databaseHost, site] = await Promise.all([
@@ -511,7 +511,7 @@ async function updateSettings(slot: string, settings: Record<string, string>) {
 async function updateSpare(bucket: string, { name, databaseHost }: Slot) {
   if (!(await hasNewMigrations(databaseHost))) return;
   if (!(await claim(bucket, name, "pool"))) return;
-  await runMigrations(databaseHost, "preview");
+  await runMigrations(databaseHost);
   await releaseClaim(bucket, name);
 }
 
@@ -534,7 +534,7 @@ export async function tidyPool() {
   });
   await removeOthers(bucket, new Set(keep.map(({ name }) => name)));
 
-  const settings = await readSettings("preview");
+  const settings = await readSettings();
   for (const { name } of keep) await updateSettings(name, settings);
 
   const free = keep.filter(({ name }) => !claims.has(name));

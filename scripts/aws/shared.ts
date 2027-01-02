@@ -20,10 +20,9 @@ export const lambda = new LambdaClient({ region });
 export const s3 = new S3Client({ region });
 export const ssm = new SSMClient({ region });
 
-export const productionFunction = `${project}-production`;
 export const previewFunction = (slot: string) => `${project}-preview-${slot}`;
 
-/** The addresses and names of the shared setup, see infra/template.yaml. */
+/** The addresses and names of what the previews share, see infra/template.yaml. */
 export async function readSetup() {
   const { Stacks } = await cfn.send(
     new DescribeStacksCommand({ StackName: project }),
@@ -43,21 +42,18 @@ export async function readSetup() {
     previewHeaders: get("PreviewHeaders"),
     filesAccess: get("FilesAccess"),
     edgeArn: get("EdgeArn"),
-    productionBucket: get("ProductionBucket"),
-    productionSite: get("ProductionSite"),
-    productionDatabase: get("ProductionDatabase"),
   };
 }
 
-/** The settings and secrets of a stage, from Parameter Store: /acme-app/<stage>/<NAME>. */
-export async function readSettings(stage: "preview" | "production") {
+/** The settings and secrets of the previews, from Parameter Store: /acme-app/preview/<NAME>. */
+export async function readSettings() {
   const settings: Record<string, string> = {};
   let NextToken: string | undefined;
   do {
     const page: { Parameters?: Parameter[]; NextToken?: string } =
       await ssm.send(
         new GetParametersByPathCommand({
-          Path: `/${project}/${stage}`,
+          Path: `/${project}/preview`,
           WithDecryption: true,
           NextToken,
         }),

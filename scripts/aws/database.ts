@@ -15,10 +15,8 @@ import { finishForDsql } from "./dsql-sql";
 
 const migrationsFolder = "dist/dsql-migrations";
 
-type Stage = "preview" | "production";
-
 /** The app's migrations, rewritten for Aurora DSQL by AWS's own tool. */
-function prepareMigrations(stage: Stage) {
+function prepareMigrations() {
   rmSync(migrationsFolder, { recursive: true, force: true });
   cpSync("src/server/db/migrations", migrationsFolder, { recursive: true });
   for (const name of readdirSync(migrationsFolder)) {
@@ -31,11 +29,7 @@ function prepareMigrations(stage: Stage) {
     );
     // 3 means converted, with notes to read
     if (status !== 0 && status !== 3) throw new Error(`${name}: ${stderr}`);
-    const converted = readFileSync(file, "utf8");
-    writeFileSync(
-      file,
-      finishForDsql(converted, { repeatable: stage === "preview" }),
-    );
+    writeFileSync(file, finishForDsql(readFileSync(file, "utf8")));
   }
 }
 
@@ -55,8 +49,8 @@ export async function withDatabase<T>(
 }
 
 /** Runs the migrations this database doesn't have yet. */
-export async function runMigrations(host: string, stage: Stage) {
-  prepareMigrations(stage);
+export async function runMigrations(host: string) {
+  prepareMigrations();
   await withDatabase(host, async (db) => {
     const result = await migrate(db as never, { migrationsFolder });
     if (!result.success) {
@@ -69,7 +63,7 @@ export async function runMigrations(host: string, stage: Stage) {
 }
 
 export async function hasNewMigrations(host: string) {
-  prepareMigrations("preview");
+  prepareMigrations();
   return withDatabase(host, async (db) => {
     const status = await getMigrationStatus(db as never, { migrationsFolder });
     return status.pendingStatements > 0;

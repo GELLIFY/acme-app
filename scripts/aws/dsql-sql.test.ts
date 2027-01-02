@@ -9,7 +9,7 @@ describe("finishForDsql", () => {
     const sql =
       'ALTER TABLE "todo" ADD CONSTRAINT "todo_user_fk" FOREIGN KEY ("user_id") REFERENCES "user"("id") NOT VALID;';
 
-    expect(finishForDsql(sql, { repeatable: false })).toBe(
+    expect(finishForDsql(sql)).toBe(
       `${sql}${breakpoint}ALTER TABLE ASYNC "todo" VALIDATE CONSTRAINT "todo_user_fk";`,
     );
   });
@@ -22,12 +22,11 @@ describe("finishForDsql", () => {
       'ALTER TABLE "todo" ADD COLUMN "done" boolean;',
     ].join(breakpoint);
 
-    expect(finishForDsql(sql, { repeatable: true }).split(breakpoint)).toEqual([
+    expect(finishForDsql(sql).split(breakpoint)).toEqual([
       'CREATE TABLE IF NOT EXISTS "todo" ("id" uuid);',
       'CREATE INDEX ASYNC IF NOT EXISTS "todo_idx" ON "todo" ("id");',
       'CREATE UNIQUE INDEX ASYNC IF NOT EXISTS "todo_key" ON "todo" ("id");',
       'ALTER TABLE "todo" ADD COLUMN IF NOT EXISTS "done" boolean;',
     ]);
-    expect(finishForDsql(sql, { repeatable: false })).toBe(sql);
   });
 });

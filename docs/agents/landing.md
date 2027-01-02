@@ -19,7 +19,7 @@ moment". Nothing is wrong: wait a little and run it again.
 The queue puts the change on top of `main` and of the changes ahead of it, runs the checks again,
 and squashes it into `main` when they pass. Your branch doesn't have to be up to date. It tests up to
 three changes at a time. The first landing took about 80 seconds. A merge
-releases to `staging`, if the project has it. Production is released by hand, unless the project sets
+releases to `staging`, if the project has it. A person promotes it to production, unless the project sets
 `AUTO_PROMOTE`, see `docs/agents/aws.md`.
 
 After the merge, `CI` runs once more on `main`. With a queue that repeats what the group just passed:
