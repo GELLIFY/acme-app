@@ -1,5 +1,11 @@
 import { describe, expect, it } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runInNewContext } from "node:vm";
@@ -74,8 +80,23 @@ const runs = ({ if: condition = "" }: Job, context: object) =>
   );
 
 describe("whether there is a stage production", () => {
-  const look = (PRODUCTION_STAGE: string) =>
-    runStep(ready.steps?.[0], { PRODUCTION_STAGE });
+  /** Like `gh`, when GitHub has these environments. */
+  const look = (PRODUCTION_STAGE: string, environments = "staging") => {
+    const folder = mkdtempSync(join(tmpdir(), "gh-"));
+    try {
+      const gh = join(folder, "gh");
+      const path = `repos/acme/app/environments/${environments}`;
+      writeFileSync(gh, `#!/bin/sh\n[ "$*" = "api --silent ${path}" ]\n`);
+      chmodSync(gh, 0o755);
+      return runStep(ready.steps?.[0], {
+        PRODUCTION_STAGE,
+        GITHUB_REPOSITORY: "acme/app",
+        PATH: `${folder}:${process.env.PATH}`,
+      });
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  };
 
   it("goes on when the variable says so", () => {
     expect(look("true")).toEqual({
@@ -97,12 +118,20 @@ describe("whether there is a stage production", () => {
     },
   );
 
-  it("doesn't look at the environment, which today's production has too", () => {
+  // Naming it in a job would create it without rules, and then every release to staging would stop
+  it("is red when there is no environment staging to read from", () => {
+    const { exitCode, said, output } = look("true", "other");
+    expect([exitCode, output]).toEqual([1, ""]);
+    expect(said).toStartWith("::error::");
+  });
+
+  it("doesn't look at the environment production, which today's production has too", () => {
     expect(ready.environment).toBeUndefined();
-    expect(ready.permissions).toEqual({});
-    expect(ready.steps?.[0]?.env).toEqual({
-      PRODUCTION_STAGE: "${{ vars.PRODUCTION_STAGE }}",
-    });
+    expect(ready.permissions).toEqual({ actions: "read" });
+    expect(ready.steps?.[0]?.env?.PRODUCTION_STAGE).toBe(
+      "${{ vars.PRODUCTION_STAGE }}",
+    );
+    expect(ready.steps?.[0]?.run).not.toContain("environments/production");
   });
 });
 
@@ -202,6 +231,7 @@ describe("promotions that meet", () => {
       READ_IN,
       GITHUB_RUN_ATTEMPT,
       GITHUB_REF_NAME: "main",
+      AGAIN: "promote.yml",
     });
 
   it("refuse a digest from an earlier attempt, and say what to run", () => {
@@ -211,8 +241,13 @@ describe("promotions that meet", () => {
     expect(exitCode).toBe(1);
     expect(said).toStartWith("::error::");
     expect(said).toContain("gh workflow run promote.yml --ref main");
-    for (const job of [ready, source]) {
-      expect(job.outputs?.attempt).toBe("${{ github.run_attempt }}");
+    // From the job that the digest comes from: another one can have run again without it
+    expect(release.steps?.[0]?.env?.READ_IN).toBe(
+      "${{ inputs.attempt || needs.source.outputs.attempt }}",
+    );
+    for (const job of [source, staging.jobs.release]) {
+      expect(job?.outputs?.digest).toBeTruthy();
+      expect(job?.outputs?.attempt).toBe("${{ github.run_attempt }}");
     }
   });
 });
@@ -236,10 +271,11 @@ describe("AUTO_PROMOTE", () => {
     expect(job.uses).toBe("./.github/workflows/promote.yml");
     expect(job.with).toEqual({
       digest: "${{ needs.release.outputs.digest }}",
+      attempt: "${{ needs.release.outputs.attempt }}",
     });
-    expect(staging.jobs.release?.outputs).toEqual({
-      digest: "${{ steps.push.outputs.digest }}",
-    });
+    expect(staging.jobs.release?.outputs?.digest).toBe(
+      "${{ steps.push.outputs.digest }}",
+    );
     expect(promote.on.workflow_call?.inputs).toMatchObject({
       digest: { required: true },
     });
@@ -247,7 +283,11 @@ describe("AUTO_PROMOTE", () => {
 
   // GitHub refuses the whole run, staging included, when a called job asks for more than this
   it("gives the promotion the rights it asks for, and the secret of its environment", () => {
-    expect(job.permissions).toEqual(release.permissions!);
+    expect(job.permissions).toEqual({
+      ...ready.permissions,
+      ...source.permissions,
+      ...release.permissions,
+    });
     expect(job.secrets).toBe("inherit");
   });
 });

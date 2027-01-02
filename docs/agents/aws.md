@@ -357,8 +357,8 @@ stage of another. The summary shows the digest, the two stages and the address.
 - **Only `main` can promote**, with the same [two locks](#what-keeps-other-branches-out) on each stage.
 - **Promotions wait for each other**, and each reads `staging` when its turn comes. None stops halfway.
 - **If the migrations or the new version fail, the run is red** and visitors keep the image from before.
-- **Don't use "Re-run failed jobs".** It keeps the old digest, so it stops without releasing. Start a new
-  run.
+- **Don't use "Re-run failed jobs".** It keeps the old digest, so it stops without releasing, and says
+  which workflow to start instead.
 
 **To go back**, from a laptop: `pnpm aws back production`. No workflow does it. Then fix `main` before
 you promote again, and if promotions start by themselves, before the next merge.
@@ -371,7 +371,8 @@ gh variable set AUTO_PROMOTE --body true      # to stop: gh variable delete AUTO
 
 Then the run of `deploy-staging.yml` also promotes, and exactly the image that it has just released, also
 if `staging` runs a newer one by then. With any other value, or none, it doesn't. The next merge waits
-until the promotion is done.
+until the promotion is done. It doesn't wait for `CI` on `main`, so without a
+[merge queue](landing.md#without-the-merge-queue) leave it off.
 
 To create the stage in a project that has `staging`, in this order:
 

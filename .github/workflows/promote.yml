@@ -12,6 +12,10 @@ on:
         description: The image that staging has just got
         required: true
         type: string
+      attempt:
+        description: The attempt of the run that released it there
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -31,21 +35,27 @@ jobs:
     name: Production exists
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions: {}
+    permissions:
+      actions: read # to look at an environment of a private repo
     outputs:
       ready: ${{ steps.look.outputs.ready }}
-      attempt: ${{ github.run_attempt }}
     steps:
       - name: Look for the variable
         id: look
         env:
           PRODUCTION_STAGE: ${{ vars.PRODUCTION_STAGE }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [ "$PRODUCTION_STAGE" = "true" ]; then
+            # GitHub would create it for the next job, without rules
+            if ! gh api --silent "repos/$GITHUB_REPOSITORY/environments/staging"; then
+              echo "::error::Nothing was promoted, because GitHub doesn't show an environment staging. To create the stage, see docs/agents/aws.md"
+              exit 1
+            fi
             echo "ready=true" >> "$GITHUB_OUTPUT"
           else
             echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Nothing was promoted, because this project has no stage production yet. To create it, run: pnpm aws up production, pnpm aws up production --github, pnpm aws github production. See docs/agents/aws.md"
+            echo "::notice::Nothing was promoted, because this project has no stage production yet. To create it, run: pnpm aws up production --cloudfront, pnpm aws up production --github, pnpm aws github production. See docs/agents/aws.md"
           fi
 
   # With the role of staging, so that the role of production doesn't have to read another stage
@@ -105,10 +115,12 @@ jobs:
       # image since
       - name: Refuse a digest from an earlier attempt
         env:
-          READ_IN: ${{ needs.source.outputs.attempt || needs.ready.outputs.attempt }}
+          READ_IN: ${{ inputs.attempt || needs.source.outputs.attempt }}
+          # A re-run of deploy-staging.yml can also have cancelled the run that waited with a later merge
+          AGAIN: ${{ inputs.digest == '' && 'promote.yml' || 'deploy-staging.yml' }}
         run: |
           if [ "$READ_IN" != "$GITHUB_RUN_ATTEMPT" ]; then
-            echo "::error::Nothing was promoted, because this digest is from an earlier attempt. To promote what staging runs now, run: gh workflow run promote.yml --ref $GITHUB_REF_NAME"
+            echo "::error::Nothing was promoted, because this digest is from an earlier attempt. To start again, run: gh workflow run $AGAIN --ref $GITHUB_REF_NAME"
             exit 1
           fi
 
