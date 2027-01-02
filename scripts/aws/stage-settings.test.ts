@@ -140,6 +140,13 @@ describe("whether an earlier version fits the stage", () => {
     expect(fitsSite(other, behind, settings)).toBe(false);
   });
 
+  // It would refuse every sign-in
+  it("doesn't when it was released at another address", () => {
+    const address = "https://old.cloudfront.net";
+    const moved = appVariables(settings, { ...behind, address });
+    expect(fitsSite(moved, behind, settings)).toBe(false);
+  });
+
   it("always does without CloudFront, as before", () => {
     expect(fitsSite({}, known, {})).toBe(true);
   });

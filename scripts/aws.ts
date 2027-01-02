@@ -19,6 +19,7 @@
  *   pnpm aws up <stage> --cloudfront the same, with CloudFront in front of it
  *   pnpm aws github <stage>          let only main use the stage's environment on GitHub
  *   pnpm aws release <stage> <digest> run its migrations, then the image itself
+ *   pnpm aws running <stage>         print the digest of the image it runs
  *   pnpm aws promote <from> <to>     run on a stage the image that another one runs
  *   pnpm aws back <stage>            put the image from before back
  *   pnpm aws stages                  list the stages and what they run
@@ -69,6 +70,8 @@ const commands: Record<string, (account: string) => Promise<unknown>> = {
     }),
   release: async (account) =>
     (await import("./aws/stage-release")).release(account, argument, second),
+  running: async () =>
+    (await import("./aws/stage-release")).showRunning(argument),
   promote: async (account) =>
     (await import("./aws/stage-release")).promote(account, argument, second),
   back: async (account) =>

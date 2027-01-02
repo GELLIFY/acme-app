@@ -10,11 +10,13 @@ import { stackName } from "./stage-names";
 
 /**
  * How GitHub names a job that uses the environment of a stage, which has the stage's name. The
- * environments of infra/template.yaml are in use already, with rules and roles of their own.
+ * environments of the previews are in use already, with rules and roles of their own. `production` is
+ * too, but it lets in only main, as a stage's has to: there the stage's role stands next to the one of
+ * infra/template.yaml.
  */
 export function gitHubJob(stage: string, run = gh) {
   stackName(stage); // stops if it can't be a stage
-  if (Object.hasOwn(environments, stage)) {
+  if (stage !== "production" && Object.hasOwn(environments, stage)) {
     throw new Error(
       `GitHub can't release to a stage called ${stage}: its environment ${stage} belongs to infra/template.yaml`,
     );
@@ -32,7 +34,8 @@ async function trustedJob(stage: string) {
 
 /**
  * Lets GitHub release to a stage: only main can use its environment. It touches no other environment,
- * and it is the last step, because from then on every merge releases.
+ * and it is the last step, because from then on every merge releases to `staging`, and "Promote"
+ * releases to `production`.
  */
 export async function connectStage(
   account: string,
@@ -58,11 +61,30 @@ So GitHub won't release to it. AWS has a lock too, the condition on \`ref\` in t
     );
   }
   console.log(`${stage}: only main`);
-  // In the environment, so the number that production and the previews use stays as it is. Not a real
-  // secret, but the logs of a public repository are public
-  const place = ["--repo", repo, "--env", stage];
-  run(["secret", "set", "AWS_ACCOUNT_ID", ...place, "--body", account]);
-  console.log(
-    `Saved the account number as AWS_ACCOUNT_ID of the environment ${stage}.`,
-  );
+  // Here the number would win over the one that the production of infra/template.yaml signs in with
+  const names = ["--json", "name", "--jq", ".[].name"];
+  const inUse =
+    stage === "production" &&
+    run(["secret", "list", "--repo", repo, ...names])
+      .split("\n")
+      .includes("AWS_ACCOUNT_ID");
+  if (inUse) {
+    console.log("Kept the AWS_ACCOUNT_ID of the repository.");
+  } else {
+    // In the environment, so the number that the others use stays as it is. Not a real secret, but
+    // the logs of a public repository are public
+    const place = ["--repo", repo, "--env", stage];
+    run(["secret", "set", "AWS_ACCOUNT_ID", ...place, "--body", account]);
+    console.log(
+      `Saved the account number as AWS_ACCOUNT_ID of the environment ${stage}.`,
+    );
+  }
+  // The environment says nothing here: the production of infra/template.yaml has the same one
+  if (stage === "production") {
+    const sign = ["PRODUCTION_STAGE", "--repo", repo, "--body", "true"];
+    run(["variable", "set", ...sign]);
+    console.log(
+      "Set the variable PRODUCTION_STAGE, so Promote releases to this stage.",
+    );
+  }
 }
