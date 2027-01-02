@@ -182,6 +182,7 @@ person runs the commands from a laptop with AWS access and Docker.
 pnpm aws push                         # build the image, put it in the registry, print its digest
 pnpm aws up staging                   # create the stage, or change it. Shows the changes and asks
 pnpm aws up staging --github          # the same, with a role that lets GitHub release to it
+pnpm aws up staging --cloudfront      # the same, with CloudFront in front of it
 pnpm aws github staging               # let only main use the stage's environment on GitHub
 pnpm aws release staging sha256:…     # the migrations of that image, then the image
 pnpm aws promote staging production   # run there the image that staging runs
@@ -206,15 +207,17 @@ else. So don't change these tags by hand.
 | Function, address, role, logs (30 days) and database                | `up`, from `infra/stage.yaml`       |
 | Database user `app` and its database `main`                         | `up`, because AWS can't create them |
 | Role `acme-app-stage-<stage>-github`                                | `up`, only with `--github`          |
+| CloudFront, its function and its cache policy                       | `up`, only with `--cloudfront`      |
 | Secret `BETTER_AUTH_SECRET`, in Parameter Store                     | `up`, if it is missing              |
+| Secret `ORIGIN_SECRET`, in Parameter Store                          | `up`, with CloudFront, if missing   |
 | The function's variables and versions, and where its address points | `release`, `promote` and `back`     |
 | The registry `acme-app-images`, one for all the stages              | `push`, from `infra/registry.yaml`  |
 
 - **Settings** are in Parameter Store, as `/acme-app-stage-<stage>/<NAME>`. Add them as
   [above](#settings-and-secrets). The next release uses them, also one of the same image. `APP_ENV`,
   `RELEASE`, `BETTER_AUTH_URL` and the database come from the release.
-- **The visitor's address** is the one that called the function, because the release sets `TRUST_PROXY` for
-  a stage without a proxy. A setting with that name wins: see
+- **The visitor's address** is the one that called the function, or with CloudFront the one that called
+  CloudFront, because the release sets `TRUST_PROXY` for it. A setting with that name wins: see
   [what stands in front of the image](build.md#what-stands-in-front-of-the-image).
 - **The database has no password and no VPC.** Its address is public, and it lets in only AWS
   identities with `rds-db:connect`. The function's role has it for the user `app` only. An
@@ -232,6 +235,8 @@ else. So don't change these tags by hand.
    fails and they never notice.
 3. Points the address at it and asks again there, for 30 seconds. If it isn't healthy, the version from
    before comes back and the command fails.
+
+With CloudFront, step 2 sends the secret of the version it asks, and step 3 asks CloudFront's address.
 
 `back` skips the migrations: the database stays as it is. It always leads to another image, and
 running it twice goes back twice. To go forward again, release the digest.
@@ -312,12 +317,62 @@ gh workflow run deploy-staging.yml --ref main
 
 Run the last one only when you don't merge something right after: the next merge releases too.
 
+### CloudFront in front of a stage
+
+Without it the stage's address is the function's own, and anyone can call it. With it, the app answers
+only to what comes through CloudFront. For a stage that exists:
+
+```sh
+pnpm aws up staging --cloudfront        # about four minutes. Shows the changes and asks
+pnpm aws release staging sha256:…       # closes it. `up` prints this line with the digest it runs now
+```
+
+For a new stage, add `--cloudfront` to its first `up`. A later `up` without it keeps CloudFront, and `down`
+deletes it with the stage. No command takes it away from a stage that stays.
+
+**It is closed only after the next release.** Until then CloudFront's address opens the pages but refuses
+sign-ins, the old address works as before, and `pnpm aws stages` says `pending`. The release can also be
+the one of the next merge.
+
+After that release the address is a new one, `https://….cloudfront.net`, and the old one answers 403 to
+everything. It doesn't send visitors to the new one. They sign in again there, and have to register
+their passkeys again, because both belong to an address.
+
+- **The secret** is `ORIGIN_SECRET` in the stage's Parameter Store. CloudFront adds it to every request, and
+  the release gives it to the app. Who can read the stage's settings, its function or its distribution
+  in AWS can read it, the stage's role for GitHub included. It is not in the outputs of the stack.
+- **CloudFront keeps only `/assets/*`**, whose names have a hash of the content, for as long as the app
+  says. It asks the app for everything else each time, pages included. So a release or a `back` shows
+  at the next request, and nothing has to be invalidated.
+- **`back` to a version from before CloudFront** would open the stage again. So its image gets a new
+  version with today's settings, which takes about 15 seconds more.
+- **An account has room for 20 such stages**, because each has a cache policy of its own. AWS can raise it.
+- **The function's address still exists.** A caller who knows it gets 403 from the app before it touches
+  the database, but each call still starts the function and costs as one.
+
+**To change the secret**, for example because someone saw it, write a new one and give it to both sides.
+Visitors get 403 from somewhere in the second command until the third one is done, about a minute:
+
+```sh
+aws ssm put-parameter --region eu-central-1 --type SecureString --overwrite \
+  --name /acme-app-stage-staging/ORIGIN_SECRET --value "$(openssl rand -hex 32)"
+pnpm aws up staging                     # CloudFront sends the new one
+pnpm aws release staging sha256:…       # the app asks for the new one
+```
+
+Let no other release run before the second command is done. It would fail and go back, and visitors
+would get 403 for the 30 seconds in between.
+
 ### Cost and the pause
 
 Without requests the database pauses. Then a stage costs only its storage, $0.119 per GB and month.
 Awake, the database costs $0.14 per capacity unit and hour, between 0.5 and 2 units,
 plus $0.22 per million requests to its storage.
-The registry costs $0.10 per GB and month. Prices of January 2027 in Frankfurt.
+The registry costs $0.10 per GB and month.
+CloudFront costs nothing without visitors. Each month the account has 1 TB, 10 million requests and 2
+million calls of CloudFront functions for free, all its distributions together. After that, in Europe,
+it is $0.085 per GB, $0.012 per 10,000 requests and $0.10 per million calls.
+Prices of January 2027 in Frankfurt.
 
 The pause comes about 12 minutes after the last request. AWS counts five minutes from the last open
 connection, and an idle function keeps its own open for a while. The next request waits for the
@@ -327,8 +382,9 @@ database: 17 seconds when we measured it, and AWS says 30 or more after a day. T
 ### Taking everything down
 
 `pnpm aws down <stage>` deletes the database with its backups, the function, the logs, the role for
-GitHub and the settings. It asks for the name of the stage, and takes about nine minutes. `staging` and `production` are protected: AWS refuses to
-delete their database, and `down` refuses too unless you add `--even-staging` or `--even-production`.
+GitHub, CloudFront and the settings. It asks for the name of the stage, and takes about nine minutes, or
+up to twelve with CloudFront. `staging` and `production` are protected: AWS refuses to delete their
+database, and `down` refuses too unless you add `--even-staging` or `--even-production`.
 
 The images stay, because other stages may use them. Nothing in the registry expires, so delete old
 ones yourself, but never one that `pnpm aws stages` lists. Once no stage is left, delete the registry:
@@ -340,8 +396,10 @@ aws cloudformation delete-stack --region eu-central-1 --stack-name acme-app-imag
 
 ### What is missing
 
-- **Nothing stands in front of the address.** It is public, has no CloudFront and no origin secret, so
-  anyone can call the function directly. Use only test data until that changes.
+- **Without `--cloudfront` nothing stands in front of the address.** Anyone can call the function directly.
+  Use only test data on such a stage.
+- **With CloudFront the address is still public.** Anyone who has it can open the app, sign up and wake the
+  database. There is no firewall (WAF), and no domain of our own.
 - **The limit on sign-in attempts counts in the memory of each running copy of the function.** It counts per
   visitor, and a caller can't choose the address it counts by. But when Lambda runs several copies, each one
   starts from zero, and so does a new one.
@@ -349,8 +407,8 @@ aws cloudformation delete-stack --region eu-central-1 --stack-name acme-app-imag
   logs, traces and metrics later. The log lines in CloudWatch are not affected.
 - **The app owns its database**, the table that lists the migrations included, because the migrations
   run as the same user. Someone who takes over the app can change or drop every table.
-- **`BETTER_AUTH_SECRET` is readable in the function's variables**, and in those of every version, for
-  whoever can read functions in the account. Production does the same today.
+- **`BETTER_AUTH_SECRET` and `ORIGIN_SECRET` are readable in the function's variables**, and in those of
+  every version, for whoever can read functions in the account. Production does the same today.
 - **The token for the migrations is visible in `docker inspect`** on your machine while they run. It
   opens only that database, and for 15 minutes.
 - No workflow promotes an image from `staging` to another stage. A person does it with

@@ -14,26 +14,42 @@ import {
   stageParameters,
   tagsFor,
 } from "./stage-names";
-import { addresses, digestOf, readLive, readStage } from "./stage-release";
+import {
+  addresses,
+  hasCloudFront,
+  readLive,
+  readStage,
+  readVersion,
+} from "./stage-release";
 import {
   createSecret,
   deleteSettings,
-  missingSecrets,
+  fitsSite,
+  planSecrets,
   readStageSettings,
 } from "./stage-settings";
 
 /**
  * Creates or updates a stage, after showing what would change. It releases nothing. With `github` the
- * stage also gets a role for GitHub. Without, it keeps the one it has.
+ * stage also gets a role for GitHub, and with `cloudFront` it gets CloudFront in front. Without, it
+ * keeps what it has.
  */
 export async function up(
   account: string,
   stage: string,
-  { yes, github }: { yes: boolean; github: boolean },
+  {
+    yes,
+    github,
+    cloudFront,
+  }: { yes: boolean; github: boolean; cloudFront: boolean },
 ) {
   // First, because a wrong name must stop it before anything changes
   const trusted = github ? gitHubJob(stage) : undefined;
   const existing = await findStack(stage);
+  const settings = await readStageSettings(stage);
+  const { created, originSecret } = planSecrets(settings, {
+    cloudFront: cloudFront || hasCloudFront(existing),
+  });
   const change = async (values: Record<string, string>) => ({
     stage,
     template: "infra/stage.yaml",
@@ -48,14 +64,15 @@ export async function up(
       // Not while creating it, or AWS couldn't undo a creation that fails
       Protected: String(isProtected(stage) && existing !== undefined),
       ...(trusted && { GitHubSubject: trusted, Registry: registryName() }),
+      ...(originSecret && { OriginSecret: originSecret }),
     }),
   );
-  const missing = missingSecrets(await readStageSettings(stage));
+  const missing = Object.entries(created);
 
   if (plan || missing.length > 0) {
     console.log(`The stage ${stage} would change:`);
     for (const line of plan?.lines ?? []) console.log(line);
-    for (const secret of missing) console.log(`Add     ${secret}  secret`);
+    for (const [name] of missing) console.log(`Add     ${name}  secret`);
     if (trusted) {
       console.log(`The role for GitHub trusts ${trusted}, only on main`);
     }
@@ -69,11 +86,13 @@ export async function up(
       const lock = await planStack(await change({ Protected: "true" }));
       if (lock) await step("Protect the database", lock.apply);
     }
-    for (const secret of missing) await createSecret(stage, secret);
+    // After the stack: a release that runs meanwhile must not ask for a secret that CloudFront
+    // doesn't send yet
+    for (const [name, value] of missing) await createSecret(stage, name, value);
   }
 
   // Also when nothing else changed: an earlier run may have stopped before it
-  const { address, host } = await readStage(stage);
+  const { host, ...site } = await readStage(stage);
   const prepared = await step("Look at the database", () =>
     prepareDatabase(host),
   );
@@ -81,12 +100,18 @@ export async function up(
   if (!plan && missing.length === 0 && !prepared) {
     console.log(`The stage ${stage} is up to date: no changes.`);
   }
-  const { history } = await readLive(stage);
-  console.log(
-    history
-      ? `It is at ${address}`
-      : `Its address will be ${address}\nIt answers after: pnpm aws release ${stage} <digest>`,
-  );
+  const { history, digest, variables } = await readLive(stage);
+  if (!history) {
+    console.log(
+      `Its address will be ${site.address}\nIt answers after: pnpm aws release ${stage} <digest>`,
+    );
+  } else if (fitsSite(variables, site, await readStageSettings(stage))) {
+    console.log(`It is at ${site.address}`);
+  } else {
+    console.log(
+      `Its address will be ${site.address}\nThe app doesn't have CloudFront's settings yet. To finish: pnpm aws release ${stage} ${digest}`,
+    );
+  }
 }
 
 /** Prints every stage with the image it runs and those it can go back to. */
@@ -99,11 +124,24 @@ export async function listStages() {
       found = true;
       console.log(`${stage}  ${stack.StackStatus}`);
       if (!/^(CREATE|UPDATE.*)_COMPLETE$/.test(stack.StackStatus!)) continue;
-      const { history, digest } = await readLive(stage);
-      console.log(`  address  ${addresses(stack).address}`);
+      const { history, digest, variables } = await readLive(stage);
+      const site = addresses(stack);
+      console.log(`  address  ${site.address}`);
+      if (
+        history &&
+        // Before the secrets, so that they are read only when they are needed
+        site.cloudFront &&
+        !fitsSite(variables, site, await readStageSettings(stage))
+      ) {
+        // First `up`: only that one can tell whether CloudFront has the secret of today
+        console.log(
+          `  pending  The app doesn't have CloudFront's settings. Run "pnpm aws up ${stage}", then the release it prints`,
+        );
+      }
       console.log(`  runs     ${history ? digest : "nothing yet"}`);
       for (const version of history ?? []) {
-        console.log(`  before   ${await digestOf(stackName(stage), version)}`);
+        const before = await readVersion(stackName(stage), version);
+        console.log(`  before   ${before.digest}`);
       }
     }
   }
@@ -121,6 +159,7 @@ export async function down(stage: string, flags: string[]) {
   console.log(`This deletes the stage ${stage} forever:
   the database with all its data and its backups
   the function, its address and its logs
+  CloudFront, if it has it
   the role for GitHub, if it has one
   the settings and secrets: ${settings.sort().join(", ") || "none"}`);
   if (!isSure(stage, flags) && !(await confirm("Delete all of it?", stage))) {

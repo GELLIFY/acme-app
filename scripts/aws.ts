@@ -16,6 +16,7 @@
  *   pnpm aws push <file>             the same with an image that `docker save` wrote
  *   pnpm aws up <stage>              create or change a stage, after showing what would change
  *   pnpm aws up <stage> --github     the same, with a role that lets GitHub release to it
+ *   pnpm aws up <stage> --cloudfront the same, with CloudFront in front of it
  *   pnpm aws github <stage>          let only main use the stage's environment on GitHub
  *   pnpm aws release <stage> <digest> run its migrations, then the image itself
  *   pnpm aws promote <from> <to>     run on a stage the image that another one runs
@@ -64,12 +65,14 @@ const commands: Record<string, (account: string) => Promise<unknown>> = {
     (await import("./aws/stages")).up(account, argument, {
       yes,
       github: flags.includes("--github"),
+      cloudFront: flags.includes("--cloudfront"),
     }),
   release: async (account) =>
     (await import("./aws/stage-release")).release(account, argument, second),
   promote: async (account) =>
     (await import("./aws/stage-release")).promote(account, argument, second),
-  back: async () => (await import("./aws/stage-release")).back(argument),
+  back: async (account) =>
+    (await import("./aws/stage-release")).back(account, argument),
   stages: async () => (await import("./aws/stages")).listStages(),
   down: async () => (await import("./aws/stages")).down(argument, flags),
 };
