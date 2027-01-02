@@ -1,77 +1,98 @@
 # Starting a project from this template
 
-Delete this file when you are done.
+One command makes the repository, gives it your product's name and sets up GitHub. Delete this file from
+the new project when you are done.
 
-**Private repo on GitHub's Free plan?** That is the usual case, and GitHub has less there: no rules
-for `main`, no merge queue, no auto-merge, no reviews asked from code owners, and no
-`Dependency review` without GitHub Code Security. Follow sections 1, 2, 3 and 5, and skip 4.
+## 1. Run it
 
-## 1. Name it
-
-Create the repo with **Use this template** on GitHub and clone it. AWS isn't connected yet, so before
-your first push turn off the three workflows that need it:
+You need [Node, pnpm and bun](../README.md#getting-started), and [gh](https://cli.github.com) signed in
+with `gh auth login`. Run it in an up-to-date clone of the template, not in the new project:
 
 ```sh
-gh workflow disable deploy-preview.yml
-gh workflow disable deploy-production.yml
-gh workflow disable preview-pool.yml
+git clone https://github.com/GELLIFY/acme-app.git && cd acme-app
+pnpm new:project GELLIFY/my-product "My Product" @GELLIFY/my-team "What it does and who uses it."
 ```
 
-GitHub keeps a workflow off even when its file changes. Section 3 turns them on again.
+The four arguments are the repository to create, the product's name, its code owner and one sentence about
+it. The code owner, a person or a team, must already exist. The repository is private unless you add
+`--public`, and its clone goes next to the template's unless you add `--folder <path>`.
 
-The code owner, a person or a team, must already exist and have write access to the repo. Then run
-this with your product's name, its code owner and one sentence about it:
+It shows what it will do and asks before the first change. Then, in a few minutes, it:
+
+1. creates the repository and clones it;
+2. turns off the three workflows that need AWS: `deploy-preview.yml`, `deploy-production.yml` and
+   `preview-pool.yml`;
+3. renames the project, runs `pnpm check`, pushes to `main` and waits for `CI`;
+4. creates the labels `preview` and `ready-for-dev`;
+5. on a public repository, lets `Gate guard` run and turns on private vulnerability reporting;
+6. puts the rules of `.github/rulesets/main.json` on `main`, without what the repository can't have.
+
+At the end each step is `done`, `already done`, `skipped` or `refused`, with the reason, and a list says
+what is left to you.
+
+**If it stops, fix what it says and run the same command again.** It goes on from there, and changes nothing
+that is already in place. It refuses a repository that it didn't start.
+
+### With a staging on AWS
+
+Add `--aws`, now or later with the same command. You need Docker, the
+[sign-in provider of GitHub](#3-connect-it-to-aws) in the account, and this in your shell:
 
 ```sh
-pnpm install
-pnpm init:project "My Product" @GELLIFY/my-team "What it does and who uses it."
+export AWS_PROFILE=<profile>
+export AWS_ACCOUNT_ID=<account number>
 ```
 
-- `pnpm install` may end with "Packages awaiting approval". Nothing is missing: some packages offer
-  skills for coding agents, and the project works without them. Don't approve them now, because
-  that would change `pnpm-workspace.yaml`.
-- `pnpm init:project` changes the name, then removes itself. If it warns about the code owner, fix
-  that on GitHub, or correct `.github/CODEOWNERS`.
+It puts a first image in the registry, shows the plan of the stage `staging` and asks once more, because
+from there on it [costs](agents/aws.md#cost-and-the-pause). Then it lets GitHub release to it: the next merge
+is the first release. It doesn't touch production or the previews. Without `--aws` it makes no call to AWS.
 
-Look at the diff, run `pnpm check`, then commit and push it **directly to `main`, before anything
-else**. A new repo has no rules yet, so GitHub accepts it. In one pull request it would fail
-`Gate guard`, which refuses checks and product together, and this touches both. If `main` already has
-rules, make two pull requests: one with `.github/`, `.claude/`, `AGENTS.md` and what else
-`Gate guard` lists as checks, one with the rest.
+## 2. What it leaves to you
 
-The push starts `CI` on `main`. It must be green before you go on.
+The command lists only what your project still needs, each with its command or its page:
 
-It leaves two things to you: emails need a sender address verified in Resend, and database
-tables keep the `acme_` prefix.
+- **Write access for the code owner**, if it has none. GitHub ignores a code owner that can't write.
+- **The Claude plugin**, once per clone. In the cloud, add it to your account at
+  [claude.ai/customize/plugins](https://claude.ai/customize/plugins): installing it on your computer
+  doesn't carry over.
+- **The secrets** in your `.env`, and the key for emails of each environment on AWS.
+- **The sender of the emails**, whose domain has to be verified in Resend.
+- **A first small pull request**, for example the one that deletes this file. Every check must be green or
+  skipped. Add what matters most in your product to `REVIEW.md` too: `/code-review` follows it.
 
-## 2. Open a first pull request
+Good to know:
 
-**On a public repo, first allow `Gate guard`.** GitHub blocks `pull_request_target` in public repos by
-default, and `gate-guard.yml` needs it. In **Settings → Actions → Policies**, add a policy for
-`.github/workflows/gate-guard.yml` only, with the events `pull_request_target` and `merge_group`. It
-lists everything that is allowed, so without `merge_group` the check doesn't answer in the merge
-queue. Why GitHub blocks the first one, and what makes it safe: [Securely using pull_request_target](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target).
+- Database tables keep the `acme_` prefix.
+- `pnpm install` may end with "Packages awaiting approval". Nothing is missing: some packages offer skills
+  for coding agents. Don't approve them now, because that would change `pnpm-workspace.yaml`.
+- If Renovate is installed in your organization, it opens an issue, "Dependency Dashboard". Leave it open.
+  Renovate can merge by itself the updates with `automerge` in `renovate.json`, once the checks pass. In a
+  private repo without Code Security `Dependency review` is skipped, so nobody looks for known
+  vulnerabilities in those first: if you don't want that, set `automerge` to `false` there.
+- Every Monday `Audit`, in the workflow `Security`, fails if a package has a known serious vulnerability,
+  also one that came with the template. It blocks no pull request. Update the package.
 
-Then open a small pull request, for example one that changes only a file in `docs/`. Every check must
-be green or skipped. In a private repo without Code Security, `Dependency review` is skipped.
+### When GitHub refuses a step
 
-If Renovate is installed in your organization, it opens issue 1, "Dependency Dashboard", so your first
-pull request may be number 2. Leave the issue open: Renovate lists its updates there. It can also merge
-by itself the updates with `automerge` in `renovate.json`, once the checks pass. Without
-`Dependency review` nobody looks for known vulnerabilities in those first: if you don't want that, set
-`automerge` to `false` there.
-
-Every Monday `Audit`, in the workflow `Security`, fails if a package has a known serious
-vulnerability, also one that came with the template. It blocks no pull request. Update the package.
-
-On a private repo on the Free plan nothing stops a merge without checks, and `pnpm land` only says
-that the queue is off. Agree in the team that a person merges each pull request on GitHub, only when
-every check is green or skipped, and then looks at `CI` on `main`: "Without the merge queue" in
-`docs/agents/landing.md`.
+- **The rules for `main`, on a private repo on the Free plan.** GitHub has no rules, no merge queue, no
+  auto-merge and no reviews from code owners there. Nothing stops a merge without checks, and `pnpm land` only
+  says that the queue is off. Agree in the team that a person merges each pull request on GitHub, only when
+  every check is green or skipped, and then looks at `CI` on `main`:
+  [Without the merge queue](agents/landing.md#without-the-merge-queue). After a move to a paid plan, run the
+  command again.
+- **The merge queue.** A private repo needs Enterprise Cloud for it, and a repo of a person can't have it.
+  The other rules are on: GitHub waits for the required checks, and a person merges.
+- **The policy for `Gate guard`, on a public repo.** GitHub blocks `pull_request_target` in public repos by
+  default, and `gate-guard.yml` needs it. In **Settings → Actions → Policies**, add a policy for
+  `.github/workflows/gate-guard.yml` only, with the events `pull_request_target` and `merge_group`. It lists
+  everything that is allowed, so without `merge_group` the check doesn't answer in the merge queue. Until
+  then no pull request can pass the rules. Why GitHub blocks the first event, and what makes it safe:
+  [Securely using pull_request_target](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target).
 
 ## 3. Connect it to AWS
 
-You can do this later. Until then leave the three workflows off.
+This is for production and the previews, and you can do it later. Until then leave the three workflows off.
+For a `staging` alone, see [above](#with-a-staging-on-aws).
 
 You need an AWS account where the GitHub sign-in provider (`token.actions.githubusercontent.com`)
 exists, a signed-in AWS CLI profile with admin rights, and admin rights on the GitHub repo.
@@ -107,57 +128,22 @@ gh workflow enable preview-pool.yml
 gh workflow run deploy-production.yml --ref main
 ```
 
-To release every merge to a `staging` of its own, see "A release at every merge" in
-`docs/agents/aws.md`. Until then `Deploy staging` is green and does nothing.
+Until the project has a `staging`, `Deploy staging` is green and does nothing. What it does then: "A release
+at every merge" in `docs/agents/aws.md`.
 
-When `Preview pool` is green, create the label that asks for a preview, because a new repo doesn't
-have it, and turn previews on:
-
-```sh
-gh label create preview --description "Deploy a preview of this pull request on AWS"
-gh workflow enable deploy-preview.yml
-```
+When `Preview pool` is green, turn previews on with `gh workflow enable deploy-preview.yml`. If `main` has
+its rules, add `Preview needed` and `Deploy preview` to their required checks, see below.
 
 ## 4. Protect `main`
 
-**Skip this on a private repo on GitHub's Free plan**: GitHub refuses the ruleset there. A private repo
-on a paid plan can have it, but the merge queue needs Enterprise Cloud. Without that, delete the rule
-with `"type": "merge_queue"` from the file before you apply it. GitHub then still waits for the
-required checks, but `pnpm land` says that the queue is off and a person merges on GitHub.
+`.github/rulesets/main.json` holds the rules for `main`: a pull request without approvals, the merge queue,
+the required checks, no force push and no deletion. Nobody can bypass them. The command creates them once and
+never changes them afterwards:
 
-`.github/rulesets/main.json` holds the rules for `main`: a pull request without approvals, the
-merge queue, the required checks, no force push and no deletion. Nobody can bypass them, so get
-these ready first:
-
-1. **The first pull request** of section 2, with every check green or skipped. On a public repo
-   that includes the policy for `Gate guard`.
-2. **`deploy-preview.yml`.** A workflow that is off never reports, and a required check that never
-   reports blocks every pull request. Without AWS, choose one:
-   - Turn it on again with `gh workflow enable deploy-preview.yml`. Pull requests that need no
-     preview pass. One that needs it, such as a migration, fails until AWS is connected.
-   - Leave it off, and delete `Preview needed` and `Deploy preview` from the ruleset file. Put
-     them back when you connect AWS.
-
-Then create the ruleset, as an admin of the repo:
-
-```sh
-gh api --method POST 'repos/{owner}/{repo}/rulesets' --input .github/rulesets/main.json
-```
-
-Or import the file in **Settings → Rules → Rulesets → New ruleset → Import a ruleset**. GitHub
-doesn't read it from the repo: after a change, update the ruleset too. If `main` also has an old
-rule in **Settings → Branches**, delete it once the ruleset is on, because GitHub applies both.
-
-## 5. Set up Claude
-
-- **On your computer:** run `claude plugin install mattpocock-skills@claude-plugins-official --scope project`
-  once per clone.
-- **In the cloud:** add the same plugin to your account at
-  [claude.ai/customize/plugins](https://claude.ai/customize/plugins). Installing it on your
-  computer doesn't carry over.
-- **To deliver issues with agents:** create the label `ready-for-dev`, see
-  `docs/agents/delivering.md`. On a public repo, also turn on private vulnerability reporting, because
-  that is where Claude sends you with a security hole:
-  `gh api --method PUT 'repos/{owner}/{repo}/private-vulnerability-reporting'`.
-- **After committing, before pushing:** run `/code-review` and fix what holds up. It follows
-  `REVIEW.md`, so add what matters most in your product there.
+- **A workflow that is off never reports**, and a required check that never reports blocks every pull
+  request. So while `deploy-preview.yml` is off, the rules don't ask for `Preview needed` and
+  `Deploy preview`. Add them in **Settings → Rules → Rulesets** when you turn it on.
+- **GitHub doesn't read the file from the repo.** After a change, update the ruleset too. The command says
+  where the two differ.
+- If `main` also has an old rule in **Settings → Branches**, delete it once the ruleset is on, because
+  GitHub applies both.

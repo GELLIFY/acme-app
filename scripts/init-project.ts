@@ -54,6 +54,8 @@ const files = git(
   ":!docs/new-project.md",
   ":!scripts/init-project.ts",
   ":!scripts/lib/init-project*",
+  ":!scripts/new-project.ts",
+  ":!scripts/lib/new-project*",
 ).split("\0");
 
 for (const file of files.filter(Boolean)) {
@@ -67,8 +69,12 @@ if (!oxfmt()) {
   fail("Formatting failed. Undo with `git restore .`, then try again.");
 }
 
-// Last, so a failure above leaves the script in place
+// Last, so a failure above leaves the script in place. `new:project` starts other projects from the
+// template, needs these files, and runs this script itself
 for (const file of [
+  "scripts/new-project.ts",
+  "scripts/lib/new-project.ts",
+  "scripts/lib/new-project.test.ts",
   "scripts/init-project.ts",
   "scripts/lib/init-project.ts",
   "scripts/lib/init-project.test.ts",
