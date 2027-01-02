@@ -9,6 +9,8 @@ The worst bug here is one that shows or changes another user's data. That is alw
 - Migrations keep existing data, and the last release still works with them. A release can carry
   several merges, so the last merge is not enough.
 - Secrets and personal data stay out of logs, error messages and the browser.
+- A new test fails for something that no other test catches. A test named `Rule: ` changes its
+  sentence or goes away only if the issue says so.
 
 ## How to report
 

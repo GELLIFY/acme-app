@@ -18,3 +18,18 @@ example because code under test calls `process.exit`.
 - Test what users of the code can observe, not how it works inside.
 
 To try a change in the running app, follow the `verify` skill.
+
+## Rules, properties and examples
+
+- A rule exists only if breaking it does real harm, for example to access, money or other people's
+  data. Everything else gets ordinary tests, or none.
+- A rule has one main test, whose name is `Rule: ` and the sentence.
+  `git grep "Rule: " -- "*.test.ts*"` lists them all.
+- Before adding a test, look for the one that already covers it, and extend or replace it.
+- The main test is a property when the code is ours, the inputs are many and a run is fast.
+  Otherwise it is an example. Never both for the same thing.
+- A property (`fast-check`) checks something that is true of the result, and doesn't repeat the
+  code. Its generator can produce the cases that break it, and someone has seen it fail.
+  `fc.assert` is awaited.
+- When a property fails, the code, the test or the rule can be wrong. A rule changes only if the
+  issue says so.

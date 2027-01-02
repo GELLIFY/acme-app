@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
+import * as fc from "fast-check";
 import { safeReturnPath } from "./safe-return-path";
 
 beforeEach(() => {
@@ -15,14 +16,19 @@ describe("safeReturnPath", () => {
     expect(safeReturnPath(returnTo)).toBe(path);
   });
 
-  test.each([
-    "/evil.example",
-    "\\evil.example",
-    "/\\evil.example",
-    "x/..//evil.example",
-    "\t/evil.example",
-  ])("%p does not leave the site", (returnTo) => {
-    const target = new URL(safeReturnPath(returnTo), window.location.origin);
-    expect(target.origin).toBe(window.location.origin);
+  test("Rule: After signing in you stay on our site, whatever the link.", async () => {
+    // The pieces that can turn a path into another site. Random text almost never does
+    const links = fc
+      .array(fc.constantFrom("/", "\\", ".", "..", "\t", "a"))
+      .map((pieces) => pieces.join(""));
+
+    await fc.assert(
+      fc.property(links, (link) => {
+        const target = URL.parse(safeReturnPath(link), window.location.origin);
+        expect(target?.origin).toBe(window.location.origin);
+      }),
+      // A fixed seed, so a pull request doesn't fail for a link it didn't break
+      { numRuns: 1000, seed: 286 },
+    );
   });
 });
