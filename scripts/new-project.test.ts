@@ -57,13 +57,19 @@ const fresh = () => ({
   rulesets: undefined as undefined | "refused" | "no queue" | "all",
   connected: false,
   checksPass: true,
+  ci: "success",
+  /** The command of pnpm that fails, from its first words. */
+  failing: "",
   /** What happens on GitHub while the checks run. */
   meanwhile: () => {},
   stage: undefined as string | undefined,
+  stageStatus: "CREATE_COMPLETE",
   registry: undefined as undefined | { tag?: string; stack: boolean },
   hasImage: false,
   hasEmailKey: false,
   releases: "[]",
+  canWrite: "true",
+  onPush: (_cwd: string) => {},
   answerToPlan: "yes",
 });
 let world = fresh();
@@ -109,6 +115,8 @@ function createOnGitHub(files: Record<string, string> = named("acme-app")) {
       ".github/rulesets/main.json",
       "utf8",
     ),
+    ".gitignore": "node_modules\n",
+    "docs/new-project.md": "The guide.",
     "scripts/aws/images.ts": `export async function newestImage() {
   const has = await fetch(process.env.STAND_IN + "/image").then((r) => r.text());
   if (has !== "yes") throw new Error("The registry has no image yet. Run \`pnpm aws push\` first");
@@ -159,10 +167,12 @@ function gh(words: string[], input: string): Answer {
   if (words[0] !== "api") return { code: 1, error: `unknown: gh ${line}` };
 
   if (path === "user") return "me";
+  if (path === "users/me") return '{"type":"User"}';
+  if (path.startsWith(`repos/${repo}/collaborators/me/`)) return world.canWrite;
   if (path === "users/org") return '{"type":"Organization"}';
   if (path.startsWith("user/memberships/") || path === "orgs/org/teams/team")
     return "{}";
-  if (path.startsWith("orgs/org/teams/team/repos/")) return "true";
+  if (path.startsWith("orgs/org/teams/team/repos/")) return world.canWrite;
   if (!path.startsWith(`repos/${repo}`) || !world.exists) return notFound;
   const rest = path.slice(`repos/${repo}`.length);
   if (rest === "") {
@@ -189,7 +199,7 @@ function gh(words: string[], input: string): Answer {
   }
   if (rest === "/commits/main") return git(github, "rev-parse", "main");
   if (rest.startsWith("/actions/workflows/ci.yml/runs")) {
-    return '{"workflow_runs":[{"status":"completed","conclusion":"success","html_url":""}]}';
+    return `{"workflow_runs":[{"status":"completed","conclusion":"${world.ci}","html_url":"the-run"}]}`;
   }
   if (rest.startsWith("/rulesets")) {
     if (!world.rulesets || world.rulesets === "refused") {
@@ -218,6 +228,12 @@ function gh(words: string[], input: string): Answer {
 
 function pnpm(words: string[], cwd: string): Answer {
   const [first, ...rest] = words;
+  if (world.failing && words.join(" ").startsWith(world.failing)) {
+    return { code: 1, error: "it failed" };
+  }
+  if (first === "install") {
+    write(cwd, { "node_modules/.pnpm-workspace-state-v1.json": "{}" });
+  }
   if (first === "init:project") {
     const [name = "", owner, sentence] = rest;
     write(cwd, named(name.toLowerCase().replaceAll(" ", "-"), owner, sentence));
@@ -226,7 +242,10 @@ function pnpm(words: string[], cwd: string): Answer {
     world.meanwhile();
     if (!world.checksPass) return { code: 1, error: "FAILED  lint" };
   }
-  if (rest[0] === "push") world.hasImage = true;
+  if (rest[0] === "push") {
+    world.onPush(cwd);
+    world.hasImage = true;
+  }
   if (rest[0] === "up") {
     return words.includes("--yes") || world.answerToPlan === "yes"
       ? "Its address will be …"
@@ -274,7 +293,7 @@ function aws(target: string, body: string): Reply {
       .join("");
   const stack = (inside: string) =>
     xml(
-      `<DescribeStacksResponse><DescribeStacksResult><Stacks><member><StackName>${name}</StackName><CreationTime>2027-01-01T00:00:00Z</CreationTime><StackStatus>CREATE_COMPLETE</StackStatus>${inside}</member></Stacks></DescribeStacksResult></DescribeStacksResponse>`,
+      `<DescribeStacksResponse><DescribeStacksResult><Stacks><member><StackName>${name}</StackName><CreationTime>2027-01-01T00:00:00Z</CreationTime><StackStatus>${name.endsWith("-images") ? "CREATE_COMPLETE" : world.stageStatus}</StackStatus>${inside}</member></Stacks></DescribeStacksResult></DescribeStacksResponse>`,
     );
   if (name === "my-shop-stage-staging" && world.stage !== undefined) {
     return stack(
@@ -728,4 +747,107 @@ it("stops when the project has another name on AWS than the one looked up", asyn
   const { text } = await run([...args, "--yes", "--aws"]);
   expect(text).toContain("is called bank on AWS");
   expect(awsCommands()).toEqual([]);
+});
+
+it("stops at a staging that isn't whole, before any change", async () => {
+  world.stage = `repo:${repo}:environment:staging`;
+  for (const [status, why] of [
+    ["ROLLBACK_COMPLETE", "pnpm aws down staging --even-staging"],
+    ["UPDATE_IN_PROGRESS", "Wait until AWS has finished"],
+  ] as const) {
+    world.stageStatus = status;
+    const { text, code } = await run([...args, "--yes", "--aws"]);
+    expect(text).toContain(status);
+    expect(text).toContain(why);
+    expect(code).toBe(1);
+  }
+  expect(changes()).toEqual([]);
+});
+
+it("stops at the command of AWS that fails, and doesn't call it done", async () => {
+  for (const [i, why] of [
+    "The image isn't in the registry",
+    "The stage isn't ready",
+    "GitHub can't release to the stage",
+  ].entries()) {
+    calls = [];
+    world.hasImage = false;
+    world.failing = all[i]!;
+    const { text, code } = await run([...args, "--yes", "--aws"]);
+    expect(text).toContain(`Stopped: ${why}`);
+    expect(text).not.toContain("done         Staging on AWS");
+    expect(code).toBe(1);
+    expect(awsCommands()).toEqual(all.slice(0, i + 1));
+  }
+});
+
+it("builds the image from main, and not from the clone of a person", async () => {
+  createOnGitHub(named("my-shop", "@org/team", "Sells things."));
+  git(top, "clone", "--quiet", github, folder);
+  write(folder, { "mine.txt": "not pushed" });
+  let built: string[] = [];
+  let head = "";
+  world.onPush = (cwd) => {
+    built = readdirSync(cwd);
+    head = git(cwd, "rev-parse", "HEAD");
+  };
+  await run([...args, "--yes", "--aws"]);
+  expect(head).toBe(git(github, "rev-parse", "main"));
+  expect(built).toContain("package.json");
+  expect(built).not.toContain("mine.txt");
+  for (const call of calls.filter((c) => c.args[0] === "aws")) {
+    expect(call.cwd).not.toBe(folder);
+  }
+});
+
+it("stops when CI is red on main, before the labels and AWS", async () => {
+  world.ci = "failure";
+  const { text, code } = await run([...args, "--yes", "--aws"]);
+  expect(text).toContain("CI ended in failure on main: the-run");
+  expect(code).toBe(1);
+  expect(world.labels).toEqual([]);
+  expect(awsCommands()).toEqual([]);
+});
+
+it("says that the packages are missing after an install that stopped", async () => {
+  createOnGitHub(named("my-shop", "@org/team", "Sells things."));
+  const left = "Install the packages in your clone";
+  world.failing = "install";
+  const stopped = await run([...args, "--yes"]);
+  expect(stopped.text).toContain("The packages can't be installed");
+  expect(stopped.code).toBe(1);
+
+  const again = await run([...args, "--yes"]);
+  expect(again.text).toContain(left);
+  write(folder, { "node_modules/.pnpm-workspace-state-v1.json": "{}" });
+  expect((await run([...args, "--yes"])).text).not.toContain(left);
+});
+
+it("makes the final list from main, and not from an old clone", async () => {
+  createOnGitHub(named("my-shop", "@org/team", "Sells things."));
+  git(top, "clone", "--quiet", github, folder);
+  const guide = "docs/remove-guide";
+  git(folder, "rm", "--quiet", "docs/new-project.md");
+  expect((await run([...args, "--yes"])).text).toContain(guide);
+
+  git(folder, "commit", "--quiet", "--message", "no guide");
+  git(folder, "push", "--quiet", "origin", "main");
+  git(folder, "reset", "--quiet", "--keep", "HEAD~1");
+  expect((await run([...args, "--yes"])).text).not.toContain(guide);
+});
+
+it("asks for access only for somebody who owns the code", async () => {
+  createOnGitHub(named("my-shop", "@org/team", "Sells things."));
+  world.canWrite = "false";
+  const access = "can't write to this repo";
+  expect((await run([...args, "--yes"])).text).toContain(access);
+  const other = await run([repo, "My Shop", "@me", "Sells things.", "--yes"]);
+  expect(other.text).toContain("but not the code owner @me");
+  expect(other.text).not.toContain(access);
+});
+
+it("shows the registry of STAGE_REGISTRY in the plan", async () => {
+  const env = { STAGE_REGISTRY: "try-images" };
+  const { text } = await run([...args, "--aws"], { env });
+  expect(text).toContain("in the registry try-images");
 });

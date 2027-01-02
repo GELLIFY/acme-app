@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 
 import {
   adaptRules,
+  brokenStaging,
   allowsGateGuard,
   ciState,
   command,
@@ -327,6 +328,36 @@ it("otherStaging keeps two projects with one product name apart", () => {
   expect(otherStaging(undefined, "org/shop")).toContain("--github");
 });
 
+it("brokenStaging says what to do, and never to delete data", () => {
+  const say = (status: string) => brokenStaging("shop-stage-staging", status);
+  for (const whole of [
+    "CREATE_COMPLETE",
+    "UPDATE_COMPLETE",
+    "UPDATE_ROLLBACK_COMPLETE",
+  ]) {
+    expect(say(whole)).toBeUndefined();
+  }
+  for (const busy of [
+    "CREATE_IN_PROGRESS",
+    "DELETE_IN_PROGRESS",
+    "UPDATE_COMPLETE_CLEANUP_IN_PROGRESS",
+  ]) {
+    expect(say(busy)).toContain("Wait until");
+  }
+  for (const lost of [
+    "CREATE_FAILED",
+    "ROLLBACK_COMPLETE",
+    "ROLLBACK_FAILED",
+    "DELETE_FAILED",
+  ]) {
+    expect(say(lost)).toContain("pnpm aws down staging --even-staging");
+  }
+  for (const status of ["UPDATE_FAILED", "UPDATE_ROLLBACK_FAILED"]) {
+    expect(say(status)).toContain("don't delete it");
+    expect(say(status)).not.toContain("pnpm aws");
+  }
+});
+
 it("otherRegistry wants the tag of this repository", () => {
   const tagged = (Value: string) => [{ Key: registryTag, Value }];
   const why = (tags?: { Key: string; Value: string }[], exists = true) =>
@@ -349,6 +380,7 @@ describe("whatIsLeft", () => {
     guideThere: false,
     staging: "released" as const,
     emailKeyThere: false,
+    packagesMissing: false,
   };
   const list = (facts: Partial<Parameters<typeof whatIsLeft>[1]>) =>
     whatIsLeft(request, { ...nothing, ...facts }).map(

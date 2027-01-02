@@ -37,7 +37,8 @@ what is left to you.
 
 **If it stops, fix what it says and run the same command again.** It goes on from there, and changes nothing
 that is already in place. If the clone is there already, it stays exactly as it is: nothing in it is pushed,
-and you get the new name with `git pull`.
+and you get the new name with `git pull`. If its packages aren't all there, for example because the run stopped
+while it installed them, the list at the end says so.
 
 A repository that is there already must come from this template, and its `package.json` must have either the
 template's name or the one you ask for. Otherwise the command stops. It can't tell who made the repository:
@@ -57,8 +58,8 @@ export AWS_ACCOUNT_ID=<account number>
 
 Before it asks, it looks for a stage and a registry with your product's name. If they belong to another
 repository, or a registry doesn't say whose it is, it stops and nothing is created. The command marks the
-registry it makes with the tag `repository`. A `pnpm aws push` by hand takes the tag off, which matters only
-until the stage exists: from then on the stage says whose it is.
+registry it makes with a tag, see [Whose the registry is](agents/aws.md#whose-the-registry-is). It also stops at
+a stage that failed or that AWS is still changing, and says what to do.
 
 It puts a first image in the registry, shows the plan of the stage `staging` and asks once more, because
 from there on it [costs](agents/aws.md#cost-and-the-pause). Then it lets GitHub release to it: the next merge
@@ -67,9 +68,9 @@ is the first release. It doesn't touch production or the previews. Without `--aw
 ## 2. What it leaves to you
 
 At the end the command prints a list, each entry with its command or its page. It looks at the code owner,
-the plugin, `.env`, the sender, this file and staging, and leaves out what is in place. It can't see
-everything: without `--aws` it doesn't know if staging has its key for emails, so it lists the key anyway. It
-says nothing about production and the previews, see [Connect it to AWS](#3-connect-it-to-aws).
+the packages, the plugin, `.env`, the sender, this file and staging, and leaves out what is in place. It
+can't see everything: without `--aws` it doesn't know if staging has its key for emails, so it lists the key
+anyway. It says nothing about production and the previews, see [Connect it to AWS](#3-connect-it-to-aws).
 
 - **Write access for the code owner**, if it has none. GitHub ignores a code owner that can't write.
 - **The Claude plugin**, once per clone. In the cloud, add it to your account at

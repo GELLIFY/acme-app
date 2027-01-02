@@ -114,6 +114,14 @@ export const isAddressOf = (address: string, repo: string) =>
     .slice(-2)
     .join("/") === repo.toLowerCase();
 
+/** Whether the text of a CODEOWNERS file gives something to this owner. */
+export const ownsCode = (codeOwners: string, owner: string) =>
+  codeOwners
+    .split("\n")
+    .filter((line) => !line.startsWith("#"))
+    .flatMap((line) => line.toLowerCase().split(/\s+/).slice(1))
+    .includes(owner.toLowerCase());
+
 /**
  * What main doesn't have of the request, when it already has the product's name. Nobody changes it here: a
  * person may have put something else there since.
@@ -122,12 +130,8 @@ export function differences(
   main: { codeOwners?: string; agents?: string },
   { owner, description }: Request,
 ) {
-  const owners = main.codeOwners
-    ?.split("\n")
-    .filter((line) => !line.startsWith("#"))
-    .flatMap((line) => line.toLowerCase().split(/\s+/).slice(1));
   return [
-    ...(owners && !owners.includes(owner.toLowerCase())
+    ...(main.codeOwners !== undefined && !ownsCode(main.codeOwners, owner)
       ? [`the code owner ${owner}`]
       : []),
     ...(main.agents !== undefined && !main.agents.includes(description)
@@ -298,6 +302,23 @@ export function otherStaging(trusted: string | undefined, repo: string) {
     : `AWS has a staging with this product's name that belongs to ${trusted}. Choose another product name.`;
 }
 
+/**
+ * Why nothing can go on with the stack of the staging, or undefined when it is whole. `pnpm aws up` refuses
+ * the same states.
+ */
+export function brokenStaging(stack: string, status: string) {
+  if (/^(CREATE|UPDATE.*)_COMPLETE$/.test(status)) return undefined;
+  const is = `The staging on AWS is ${status}.`;
+  if (status.endsWith("_IN_PROGRESS")) {
+    return `${is} Wait until AWS has finished, then run this again.`;
+  }
+  // It was never whole, or somebody was deleting it
+  if (/^(CREATE|ROLLBACK|DELETE)_/.test(status)) {
+    return `${is} It can only be deleted, with everything in it. In a clone of the project: pnpm aws down staging --even-staging. Then run this again.`;
+  }
+  return `${is} It may have data, so don't delete it. See why in CloudFormation, in the events of the stack ${stack}, and repair it there. Then run this again.`;
+}
+
 /** The tag that says which repository a registry is for. `pnpm aws` gives it none of its own. */
 export const registryTag = "repository";
 
@@ -338,6 +359,7 @@ export function whatIsLeft(
     ownerWarning?: string;
     gatePolicyMissing: boolean;
     pluginMissing: boolean;
+    packagesMissing: boolean;
     envMissing: boolean;
     senderUnchanged: boolean;
     guideThere: boolean;
@@ -356,6 +378,10 @@ export function whatIsLeft(
     facts.gatePolicyMissing && {
       what: "Allow `Gate guard`, or no pull request can pass it. Settings > Actions > Policies, see docs/new-project.md",
       how: `https://github.com/${repo}/settings/actions`,
+    },
+    facts.packagesMissing && {
+      what: "Install the packages in your clone. An install there didn't finish, or never ran",
+      how: `${inFolder} && pnpm install`,
     },
     facts.pluginMissing && {
       what: "Install the Claude plugin, once per clone",

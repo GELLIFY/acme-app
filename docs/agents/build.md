@@ -1,7 +1,7 @@
 # Running the app
 
-To start a new project from the template, see `docs/new-project.md`: one command does it. This page is about
-a project that exists.
+This page is about a project that exists. To start a new one, see `docs/new-project.md` in the template: one
+command does it.
 
 ```sh
 docker compose up -d --wait db

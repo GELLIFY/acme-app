@@ -14,6 +14,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -24,6 +25,7 @@ import { createInterface } from "node:readline/promises";
 import { ownerWarning } from "./lib/init-project";
 import {
   adaptRules,
+  brokenStaging,
   allowsGateGuard,
   ciState,
   differences,
@@ -39,6 +41,7 @@ import {
   nameRefusal,
   parseRequest,
   otherRegistry,
+  ownsCode,
   otherStaging,
   planRefusal,
   registryTag,
@@ -365,7 +368,7 @@ async function main() {
   Then     the labels, and the rules for main${
     request.aws
       ? `
-  AWS      with the profile ${process.env.AWS_PROFILE ?? "of your shell"}: put a first image in the registry ${slug}-images,
+  AWS      with the profile ${process.env.AWS_PROFILE ?? "of your shell"}: put a first image in the registry ${aws?.registry},
            then show the plan of the stage "staging" and ask again`
       : ""
   }
@@ -556,24 +559,29 @@ async function main() {
 
   // ---- What is left ----
 
-  const isIn = (path: string, where = folder) => existsSync(join(where, path));
-  // What main has. The clone of a person can be older
-  const files = work ?? folder;
+  // From main, because the clone of a person can be older
+  const onMain = (path: string) => find(() => readMain(path));
+  const modules = join(folder, "node_modules");
   const sender = "src/server/services/email-service.ts";
   const left = whatIsLeft(request, {
     folder,
     template: root,
     // {owner} and {repo} come from the folder
-    ownerWarning: ownerWarning(owner, (args) => read("gh", args, folder)),
+    // Somebody who doesn't own this code needs no access
+    ownerWarning: ownsCode(onMain(".github/CODEOWNERS") ?? "", owner)
+      ? ownerWarning(owner, (args) => read("gh", args, folder))
+      : undefined,
     gatePolicyMissing,
     pluginMissing: !hasClaudePlugin(),
-    envMissing: !isIn(".env"),
+    // pnpm writes this file last, so an install that stopped has none
+    packagesMissing: !(
+      existsSync(modules) &&
+      readdirSync(modules).some((f) => f.startsWith(".pnpm-workspace-state"))
+    ),
+    envMissing: !existsSync(join(folder, ".env")),
     senderUnchanged:
-      isIn(sender, files) &&
-      readFileSync(join(files, sender), "utf8").includes(
-        `noreply@${slug}.gellify.dev`,
-      ),
-    guideThere: isIn("docs/new-project.md", files),
+      onMain(sender)?.includes(`noreply@${slug}.gellify.dev`) ?? false,
+    guideThere: onMain("docs/new-project.md") !== undefined,
     staging: !staging
       ? "none"
       : // GitHub keeps the releases of a stage that was deleted, and this one is new
@@ -856,16 +864,19 @@ async function checkAws({ repo, slug }: Request) {
     return Stacks?.find((s) => s.StackStatus !== "REVIEW_IN_PROGRESS");
   };
 
-  const stage = await findStack(`${slug}-stage-staging`);
+  const stageName = `${slug}-stage-staging`;
+  const registry = process.env.STAGE_REGISTRY || `${slug}-images`;
+  const stage = await findStack(stageName);
   if (stage) {
     const trusted = stage.Parameters?.find(
       (p) => p.ParameterKey === "GitHubSubject",
     )?.ParameterValue;
     const other = otherStaging(trusted, repo);
     if (other) stop(other);
+    const broken = brokenStaging(stageName, stage.StackStatus ?? "");
+    if (broken) stop(broken);
   } else {
     // The registry of a stage that is ours is ours too
-    const registry = process.env.STAGE_REGISTRY || `${slug}-images`;
     const exists = await new ecr.ECRClient({ region })
       .send(
         new ecr.DescribeRepositoriesCommand({ repositoryNames: [registry] }),
@@ -884,13 +895,14 @@ async function checkAws({ repo, slug }: Request) {
   }
 
   return {
+    registry,
     isStageThere: stage !== undefined,
     /** Only for the list at the end, so a question that fails must not fail the run. */
     hasEmailKey: () =>
       new ssm.SSMClient({ region })
         .send(
           new ssm.GetParameterCommand({
-            Name: `/${slug}-stage-staging/RESEND_API_KEY`,
+            Name: `/${stageName}/RESEND_API_KEY`,
           }),
         )
         .then(

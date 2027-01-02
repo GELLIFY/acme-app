@@ -469,6 +469,26 @@ aws ecr delete-repository --region eu-central-1 --repository-name acme-app-image
 aws cloudformation delete-stack --region eu-central-1 --stack-name acme-app-images
 ```
 
+### Whose the registry is
+
+A stage says which repository it is for, and a registry doesn't. So the command that starts a project from the
+template gives the registry it makes the tag `repository`, with `<owner>/<repo>`. While there is no `staging`,
+`--aws` stops at a registry with another repository in the tag, or without the tag: it could belong to another
+project with the same name, and its newest image would become the first one of the stage.
+
+`pnpm aws push` by hand doesn't know the tag. It shows a change of the registry, which takes the tag off, and
+asks. The pushes of GitHub don't touch it.
+
+- **With a `staging`**, nothing needs the tag any more: say yes.
+- **Without one**, say no, and keep the tag by giving it again:
+
+  ```sh
+  STAGE_TAGS=repository=<owner>/<repo> pnpm aws push
+  ```
+
+  The same command puts it back on a registry of yours that has lost it. Then run the one that starts a
+  project again.
+
 ### What is missing
 
 - **Without `--cloudfront` nothing stands in front of the address.** Anyone can call the function directly.
