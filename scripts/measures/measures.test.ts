@@ -126,10 +126,23 @@ describe("reading GitHub", () => {
   });
 
   it("fails when GitHub doesn't list every run", () => {
-    const answers = recorded();
-    answers.runs = { total_count: 1200, workflow_runs: [] };
-    expect(() => readFacts(fakeGh(answers), period)).toThrow(
-      "0 of 1200 runs of CI",
+    const gh = fakeGh(recorded());
+    // It lists 1,000 at most. The page after them is empty, and says that there are none at all
+    const capped: Gh = (args) => {
+      if (kindOf(args) !== "runs") return gh(args);
+      const page = Number(/&page=(\d+)/.exec(args.join(" "))?.[1]);
+      const runs = Array.from({ length: 100 }, (_, index) => ({
+        id: page * 100 + index,
+        conclusion: "success",
+      }));
+      return JSON.stringify(
+        page > 10
+          ? { total_count: 0, workflow_runs: [] }
+          : { total_count: 1489, workflow_runs: runs },
+      );
+    };
+    expect(() => readFacts(capped, period)).toThrow(
+      "GitHub listed 1000 of 1489 runs of CI on main. Choose a shorter period.",
     );
   });
 });
@@ -294,6 +307,8 @@ describe("the command", () => {
       expect(calls[0]?.body).toContain("delivery.rounds.reached_three");
       expect(calls[0]?.body).toContain("sample-app-delivery");
       expect(calls[0]?.body).not.toContain("the-app");
+      // Nor the machine, or who is signed in there
+      expect(calls[0]?.body).not.toMatch(/host\.|process\.|os\./);
       expect(calls[0]?.body).not.toContain("time_to_staging");
 
       // 200, and in protobuf: partial_success { rejected_data_points: 5 }

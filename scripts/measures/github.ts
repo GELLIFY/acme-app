@@ -301,16 +301,19 @@ export function readFacts(run: Gh, { from, end }: Period): Facts {
       per_page: "100",
     });
     const runs: Run[] = [];
+    // From the first page. GitHub lists 1,000 runs at most, and the page after them says there are none
+    let total: number | undefined;
     for (let page = 1; ; page++) {
       const answer = ask(`the runs of CI on ${branch}, page ${page}`, [
         "api",
         `repos/{owner}/{repo}/actions/workflows/ci.yml/runs?${query}&page=${page}`,
       ]) as { total_count: number; workflow_runs: Run[] };
       runs.push(...answer.workflow_runs);
-      if (runs.length >= answer.total_count) return runs;
+      total ??= answer.total_count;
+      if (runs.length >= total) return runs;
       if (answer.workflow_runs.length === 0) {
         throw new Error(
-          `GitHub listed ${runs.length} of ${answer.total_count} runs of CI on ${branch}. Choose a shorter period.`,
+          `GitHub listed ${runs.length} of ${total} runs of CI on ${branch}. Choose a shorter period.`,
         );
       }
     }
