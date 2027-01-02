@@ -143,11 +143,12 @@ export function differences(
 export type Workflow = { path: string; state: string };
 
 const previews = "deploy-preview.yml";
-const needAws = [previews, "deploy-production.yml", "preview-pool.yml"];
+/** They start by themselves. One that only a person starts does nothing until then. */
+const needAws = [previews, "preview-pool.yml"];
 const fileOf = ({ path }: Workflow) => path.split("/").at(-1)!;
 
 /**
- * The workflows to turn off, because they need AWS. None once the project has its name: this command
+ * The workflows to turn off, because they need AWS and start by themselves. None once the project has its name: this command
  * turned them off before that, so a person turned on again what is on now.
  */
 export const workflowsToTurnOff = (
