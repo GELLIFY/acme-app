@@ -126,6 +126,40 @@ describe("repairs", () => {
   });
 });
 
+describe("the merges", () => {
+  it("are only the ones into the main branch", () => {
+    const { time_to_merge: time, closed_unmerged: closed } = measure(
+      (answers) => {
+        pullRequest(answers, 252).baseRefName = "feat/something";
+      },
+    );
+    expect(time).toMatchObject({ cases: 4 });
+    // It was still merged, and not refused
+    expect(closed).toMatchObject({ cases: 7, values: { count: 2 } });
+  });
+
+  it("count from the first second of the period until the last one", () => {
+    const end = (answers: Answers, number: number, date: string) =>
+      Object.assign(pullRequest(answers, number), {
+        mergedAt: date,
+        closedAt: date,
+      });
+    const { time_to_merge: time } = measure(
+      (answers) => {
+        end(answers, 224, "2026-12-31T23:59:59Z");
+        end(answers, 244, "2027-01-01T00:00:00Z");
+        end(answers, 252, "2027-01-01T23:59:59Z");
+        end(answers, 260, "2027-01-02T00:00:00Z");
+      },
+      { days: choosePeriod(now, "2027-01-01", "2027-01-01") },
+    );
+    expect(time).toMatchObject({
+      cases: 2,
+      each: { "#252": expect.any(Number), "#244": expect.any(Number) },
+    });
+  });
+});
+
 describe("refusals", () => {
   it("are the recorded ones, and a merge that leaves the queue is none", () => {
     const counted = measure();
@@ -176,7 +210,10 @@ describe("refusals", () => {
         removed("2027-01-02T02:34:59Z", "something else"),
       ];
     });
-    expect(counted.taken_out_of_queue).toMatchObject({ each: { "#217": 1 } });
+    expect(counted.taken_out_of_queue).toMatchObject({
+      values: { count: 1 },
+      each: { "#217": 1 },
+    });
   });
 
   it("count the runs of CI that failed, without cancelled and unfinished ones", () => {
