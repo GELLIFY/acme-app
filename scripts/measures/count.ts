@@ -93,7 +93,7 @@ export function secondsOfChecks(
       completedAt &&
       mergedAt &&
       at(startedAt) < at(mergedAt)
-        ? [[at(startedAt), at(completedAt)] as const]
+        ? [[at(startedAt), Math.min(at(completedAt), at(mergedAt))] as const]
         : [],
     )
     .sort(([a], [b]) => a - b);
@@ -185,20 +185,19 @@ export function count(
       }),
     );
 
-  // Repairs. The queue once put a pull request on main as two commits, and GitHub knew only one of
-  // them as its merge: the other has its number in the title
-  const mergedNumbers = new Set(
-    pullRequests.filter((pr) => pr.mergedAt).map(({ number }) => number),
+  // Repairs. The queue once put a pull request on main as two commits with the same title, and GitHub
+  // knew only one of them as its merge
+  const firstLine = (message: string) => message.split("\n")[0];
+  const mergeTitles = new Set(
+    pullRequests.flatMap(({ mergeCommit }) =>
+      mergeCommit ? [firstLine(mergeCommit.message)] : [],
+    ),
   );
-  const isPushed = ({ message, associatedPullRequests }: Commit) => {
-    const [, number] = /^.*\(#(\d+)\)(?:\n|$)/.exec(message) ?? [];
-    return (
-      !mergedNumbers.has(Number(number)) &&
-      !associatedPullRequests.nodes.some(
-        (pr) => pr.merged && pr.baseRefName === branch,
-      )
+  const isPushed = ({ message, associatedPullRequests }: Commit) =>
+    !mergeTitles.has(firstLine(message)) &&
+    !associatedPullRequests.nodes.some(
+      (pr) => pr.merged && pr.baseRefName === branch,
     );
-  };
   const pushes = facts.commits.filter(
     (commit) => isIn(commit.committedDate) && isPushed(commit),
   );

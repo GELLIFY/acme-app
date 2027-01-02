@@ -57,6 +57,10 @@ happened, and a pull request in the one in which it was merged or closed.
   doesn't count.
 - A merge also takes a change out of the queue. GitHub gives that the reason `merged`, and every other
   reason counts as taken out.
+- The release of a merge is the first good one that started from it or from a later merge. `Deploy staging`
+  builds `main` as it is when the build starts, and GitHub doesn't say which commit that was. So for
+  merges a few minutes apart the time can come out too long, and a merge can count as not released when an
+  earlier run already took it along.
 - The required checks are the ones in `.github/rulesets/main.json`, today's list also for an older period.
   GitHub has no rules to ask on a private repo on the Free plan.
 - It makes about ten calls for a week: one for every 25 pull requests, and for every 100 commits, runs or

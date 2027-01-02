@@ -258,6 +258,7 @@ describe("the command", () => {
 
   it("sends the numbers and the key, and fails when they aren't taken", async () => {
     let status = 200;
+    let answer = Buffer.alloc(0);
     const calls: { path?: string; key: unknown; body: string }[] = [];
     // Not Bun.serve: the tests replace the global Response with a browser's
     const collector = createServer((request, response) => {
@@ -269,7 +270,7 @@ describe("the command", () => {
           key: request.headers["x-key"],
           body: Buffer.concat(parts).toString(),
         });
-        response.writeHead(status).end();
+        response.writeHead(status).end(answer);
       });
     });
     await new Promise<void>((done) => collector.listen(0, done));
@@ -277,6 +278,9 @@ describe("the command", () => {
     const env = {
       OTEL_EXPORTER_OTLP_ENDPOINT: `http://localhost:${port}`,
       OTEL_EXPORTER_OTLP_HEADERS: "x-key=secret",
+      // The app's, which must not change where these numbers go
+      OTEL_SERVICE_NAME: "the-app",
+      OTEL_SDK_DISABLED: "true",
     };
     try {
       const sent = await run(["--send", join(folder, "report.json")], env);
@@ -289,8 +293,16 @@ describe("the command", () => {
       // Protobuf, where texts are readable
       expect(calls[0]?.body).toContain("delivery.rounds.reached_three");
       expect(calls[0]?.body).toContain("sample-app-delivery");
+      expect(calls[0]?.body).not.toContain("the-app");
       expect(calls[0]?.body).not.toContain("time_to_staging");
 
+      // 200, and in protobuf: partial_success { rejected_data_points: 5 }
+      answer = Buffer.from([0x0a, 0x02, 0x08, 0x05]);
+      const dropped = await run(["--send", join(folder, "report.json")], env);
+      expect(dropped.status).toBe(1);
+      expect(dropped.output).toContain("rejectedDataPoints");
+
+      answer = Buffer.alloc(0);
       status = 401;
       const refused = await run(["--send", join(folder, "report.json")], env);
       expect(refused.status).toBe(1);
