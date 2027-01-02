@@ -64,6 +64,9 @@ by itself the updates with `automerge` in `renovate.json`, once the checks pass.
 Every Monday `Audit`, in the workflow `Security`, fails if a package has a known serious
 vulnerability, also one that came with the template. It blocks no pull request. Update the package.
 
+A new project has the weekly numbers on its delivery from the start, with nothing to set up: every Monday
+the workflow `Measures` puts them on the page of its run. See `docs/agents/measures.md`.
+
 On a private repo on the Free plan nothing stops a merge without checks, and `pnpm land` only says
 that the queue is off. Agree in the team that a person merges each pull request on GitHub, only when
 every check is green or skipped, and then looks at `CI` on `main`: "Without the merge queue" in

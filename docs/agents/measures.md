@@ -13,6 +13,26 @@ with the same workflows, put `GH_REPO=<owner>/<repo>` in front.
 A number that can't be known says "not known" and why, such as no merge queue or nothing merged in the
 period. So a zero is always a real one: there was something to count, and none of it was that.
 
+## Every Monday
+
+The workflow `Measures` runs it every Monday at 05:30 UTC for the last seven days. The numbers are on the
+page of the run, and in the file `measures`, which GitHub keeps for 90 days:
+
+```sh
+gh run list --workflow measures.yml
+gh run download <run id> --name measures
+```
+
+- Start it by hand with `gh workflow run measures.yml`, and add `-f from=2027-01-04 -f to=2027-01-10` for
+  other days.
+- It can only read the repository.
+- **Red** means that the command failed, and the error names the call to GitHub. A week with nothing to
+  count is green.
+- It sends the numbers to the telemetry backend when the repository has the variable
+  `OTEL_EXPORTER_OTLP_ENDPOINT`, and the secret `OTEL_EXPORTER_OTLP_HEADERS` if the backend needs a key.
+  Both are in **Settings → Secrets and variables → Actions**. Days that you chose are not sent.
+- In a public repo GitHub turns the schedule off after 60 days without activity.
+
 ## What each number means
 
 "Merge" is a pull request merged into the main branch. Each thing counts in the period in which it
