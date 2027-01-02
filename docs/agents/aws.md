@@ -3,13 +3,14 @@
 CloudFront serves the pages from S3 and sends `/api` to a Lambda function, which uses an Aurora DSQL
 database. Every environment has its own four, in Frankfurt. Why: `docs/adr/0003-aws.md`.
 
-| Event            | Workflow                  | What happens                                            |
-| ---------------- | ------------------------- | ------------------------------------------------------- |
-| Push or label    | `deploy-preview.yml`      | Updates the PR's environment, if the PR needs a preview |
-| Merge to `main`  | `deploy-staging.yml`      | Releases to the stage `staging`, if the project has it  |
-| Started by hand  | `deploy-production.yml`   | Checks, then goes live. Goes back by itself if it fails |
-| Started by hand  | `rollback-production.yml` | Puts an earlier release back                            |
-| PR closed, daily | `preview-pool.yml`        | Deletes old environments and keeps one ready            |
+| Event                                                           | Workflow                  | What happens                                                                   |
+| --------------------------------------------------------------- | ------------------------- | ------------------------------------------------------------------------------ |
+| Push or label                                                   | `deploy-preview.yml`      | Updates the PR's environment, if the PR needs a preview                        |
+| Merge to `main`                                                 | `deploy-staging.yml`      | Releases to the stage `staging`, if the project has it                         |
+| Started by hand, or by `deploy-staging.yml` with `AUTO_PROMOTE` | `promote.yml`             | Releases to the stage `production`, if the project has it, what `staging` runs |
+| Started by hand                                                 | `deploy-production.yml`   | Checks, then goes live. Goes back by itself if it fails                        |
+| Started by hand                                                 | `rollback-production.yml` | Puts an earlier release back                                                   |
+| PR closed, daily                                                | `preview-pool.yml`        | Deletes old environments and keeps one ready                                   |
 
 ## Previews
 
@@ -175,8 +176,9 @@ Parameter Store, for each stage on its own. Until then OpenTelemetry is off.
 
 A stage is the app from its [container image](build.md#the-container-image) on Lambda, with its own
 Aurora PostgreSQL database. Stages will replace the production and the previews above. Today they
-stand next to them. A workflow releases to [`staging`](#a-release-at-every-merge), and for the rest a
-person runs the commands from a laptop with AWS access and Docker.
+stand next to them. Workflows release to [`staging`](#a-release-at-every-merge) and
+[promote to `production`](#promoting-to-production), and for the rest a person runs the commands from a
+laptop with AWS access and Docker.
 
 ```sh
 pnpm aws push                         # build the image, put it in the registry, print its digest
@@ -242,9 +244,11 @@ Step 2 then asks once more without the secret, and the version has to answer 403
 know `ORIGIN_SECRET`, such as one built before the app had it, would answer to everyone: the command fails
 and visitors never get it.
 
-`promote` is a release of the image that another stage runs. `back` skips step 1: the database stays as
-it is. It always leads to another image, and running it twice goes back twice. To go forward again,
-release the digest.
+`promote` is a release of the image that another stage runs. `back` skips step 1: the database stays
+as it is. It always leads to another image, and running it twice goes back twice. To go forward again,
+release the digest. With CloudFront, `back` is refused when the image before this one fails the check
+without the secret. Then it can't reach the older ones either: run one of them with
+`pnpm aws release <stage> <digest>`. `pnpm aws stages` lists their digests.
 
 When two releases meet on one stage, one of them stops with "Another release is running": visitors
 get the image of the other one. Rarely both stop, and visitors keep what they had. Run the one you
@@ -309,7 +313,7 @@ production uses it: `gh api -X DELETE 'repos/{owner}/{repo}/environments/staging
 
 `deploy-staging.yml` runs at every push to `main`, and by hand on `main`. One job builds the image
 without AWS rights, and another puts it in the registry and releases it. The digest and the address are
-in the run's summary: give that digest to `pnpm aws release` to run the same image on another stage. Each
+in the run's summary. [Promote](#promoting-to-production) runs the same image on the stage `production`. Each
 run builds again, so the same commit can get another digest.
 
 - **Until `staging` exists, the run is green and skips both jobs.** One line says what to run. The
@@ -335,6 +339,55 @@ gh workflow run deploy-staging.yml --ref main
 ```
 
 Run the last one only when you don't merge something right after: the next merge releases too.
+
+### Promoting to production
+
+`promote.yml` releases to the stage `production` the digest that `staging` runs. It builds nothing. This
+is not the production of [Release](#release), which stays as it is until a project moves it.
+
+```sh
+gh workflow run promote.yml --ref main
+```
+
+One job reads the digest with the role of `staging`, and the next one [releases it](#what-a-release-does)
+with the role of `production`: its migrations, then the image, with all the checks. So no role reads the
+stage of another. The summary shows the digest, the two stages and the address.
+
+- **Until there is a stage `production`, the run is green** and one line says what to run. The workflow
+  looks at the variable `PRODUCTION_STAGE`, which `pnpm aws github production` sets, and not at the
+  environment, because today's production has that too. It must be exactly `true`, in lowercase.
+- **Only `main` can promote**, with the same [two locks](#what-keeps-other-branches-out) on each stage.
+- **Promotions wait for each other**, and none stops halfway. One started by hand reads `staging` when
+  its turn comes. An automatic one brings the digest of its own run, and releases it also if someone
+  ran `back` on `staging` or `production` meanwhile.
+- **If the migrations or the new version fail, the run is red** and visitors keep the image from before.
+- **Don't use "Re-run failed jobs".** It keeps the old digest, so it stops without releasing, and says
+  which workflow to start instead.
+
+**To go back**, first cancel the runs of `promote.yml` and `deploy-staging.yml` that still wait to
+promote, or they would release over it. Let a release to `production` that has started finish. Then,
+from a laptop: `pnpm aws back production`. No workflow does it. Then fix `main` before you promote
+again, and if promotions start by themselves, before the next merge.
+
+**To promote by itself** after every good release to `staging`, set this variable:
+
+```sh
+gh variable set AUTO_PROMOTE --body true      # to stop: gh variable delete AUTO_PROMOTE
+```
+
+Then the run of `deploy-staging.yml` also promotes, and exactly the image that it has just released,
+also if `staging` runs a newer one by then. `true` counts in any letter case, such as `TRUE`. With any
+other value, or none, it doesn't promote. The next merge waits until the promotion is done. No promotion
+waits for `CI` on `main`, so without a [merge queue](landing.md#without-the-merge-queue) leave it off.
+
+To create the stage in a project that has `staging`, in this order:
+
+```sh
+pnpm aws up production --cloudfront   # the stage
+pnpm aws up production --github       # its role for GitHub
+pnpm aws github production            # the environment, only for main, and the variable
+gh workflow run promote.yml --ref main
+```
 
 ### CloudFront in front of a stage
 
@@ -433,8 +486,7 @@ aws cloudformation delete-stack --region eu-central-1 --stack-name acme-app-imag
   every version, for whoever can read functions in the account. Production does the same today.
 - **The token for the migrations is visible in `docker inspect`** on your machine while they run. It
   opens only that database, and for 15 minutes.
-- No workflow promotes an image from `staging` to another stage. A person does it with
-  `pnpm aws promote`.
+- No workflow puts the image from before back. A person does it with `pnpm aws back`.
 - The database keeps backups for one day, the default, and there is no alarm.
 
 ### Trying a change to the stages
