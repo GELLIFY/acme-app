@@ -1,21 +1,10 @@
 name: Promote
 
 # Releases to the stage `production` the image that the stage `staging` runs: the same digest, with
-# nothing built here. Until the project has a stage `production`, nothing happens.
+# nothing built here. Only a person starts it. Until the project has a stage `production`, nothing happens.
 # See "Promoting to production" in docs/agents/aws.md. Its test is scripts/aws/promote.test.ts
 on:
   workflow_dispatch:
-  # By deploy-staging.yml, where AUTO_PROMOTE is on
-  workflow_call:
-    inputs:
-      digest:
-        description: The image that staging has just got
-        required: true
-        type: string
-      attempt:
-        description: The attempt of the run that released it there
-        required: true
-        type: string
 
 permissions:
   contents: read
@@ -62,7 +51,7 @@ jobs:
   source:
     name: What staging runs
     needs: ready
-    if: ${{ needs.ready.outputs.ready == 'true' && inputs.digest == '' }}
+    if: ${{ needs.ready.outputs.ready == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
@@ -95,9 +84,8 @@ jobs:
 
   release:
     name: Release to production
-    needs: [ready, source]
-    # `source` is skipped when the digest is given
-    if: ${{ !cancelled() && needs.ready.outputs.ready == 'true' && (needs.source.result == 'success' || inputs.digest != '') }}
+    # Skipped with it, when there is no stage production
+    needs: source
     # Like the function: for arm64, because the migrations run here from the image
     runs-on: ubuntu-24.04-arm
     # As in deploy-staging.yml
@@ -109,18 +97,16 @@ jobs:
       contents: read
       id-token: write
     env:
-      DIGEST: ${{ inputs.digest || needs.source.outputs.digest }}
+      DIGEST: ${{ needs.source.outputs.digest }}
     steps:
       # "Re-run failed jobs" keeps the digest of the first attempt, and production may have got a newer
       # image since
       - name: Refuse a digest from an earlier attempt
         env:
-          READ_IN: ${{ inputs.attempt || needs.source.outputs.attempt }}
-          # A re-run of deploy-staging.yml can also have cancelled the run that waited with a later merge
-          AGAIN: ${{ inputs.digest == '' && 'promote.yml' || 'deploy-staging.yml' }}
+          READ_IN: ${{ needs.source.outputs.attempt }}
         run: |
           if [ "$READ_IN" != "$GITHUB_RUN_ATTEMPT" ]; then
-            echo "::error::Nothing was promoted, because this digest is from an earlier attempt. To start again, run: gh workflow run $AGAIN --ref $GITHUB_REF_NAME"
+            echo "::error::Nothing was promoted, because this digest is from an earlier attempt. To start again, run: gh workflow run promote.yml --ref $GITHUB_REF_NAME"
             exit 1
           fi
 

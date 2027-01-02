@@ -29,12 +29,10 @@ type Job = {
   outputs?: Record<string, string>;
   env?: Record<string, string>;
   uses?: string;
-  with?: Record<string, string>;
-  secrets?: string;
   steps?: Step[];
 };
 type Workflow = {
-  on: { workflow_dispatch: unknown; workflow_call?: { inputs: object } };
+  on: { workflow_dispatch: unknown };
   permissions: object;
   concurrency: object;
   jobs: Record<string, Job>;
@@ -76,10 +74,7 @@ function runStep(step: Step | undefined, env: Record<string, string>) {
  */
 const runs = ({ if: condition = "" }: Job, context: object) =>
   Boolean(
-    runInNewContext(condition.replace(/^\$\{\{(.*)\}\}$/, "$1"), {
-      cancelled: () => false,
-      ...context,
-    }),
+    runInNewContext(condition.replace(/^\$\{\{(.*)\}\}$/, "$1"), context),
   );
 
 describe("whether there is a stage production", () => {
@@ -139,32 +134,20 @@ describe("whether there is a stage production", () => {
 });
 
 describe("which jobs run", () => {
-  const digest = "sha256:a";
-  const after = (ready: string, result: string, digest: string) => ({
-    needs: { ready: { outputs: { ready } }, source: { result } },
-    inputs: { digest },
+  const after = (ready: string) => ({
+    needs: { ready: { outputs: { ready } } },
   });
 
   it("none that signs in to AWS without a stage production", () => {
-    for (const given of ["", digest]) {
-      expect(runs(source, after("false", "", given))).toBe(false);
-      expect(runs(release, after("false", "skipped", given))).toBe(false);
-    }
+    expect(runs(source, after("false"))).toBe(false);
+    expect(runs(source, after("true"))).toBe(true);
   });
 
-  it("reads staging when a person starts it, and releases only what it read", () => {
-    expect(runs(source, after("true", "", ""))).toBe(true);
-    expect(runs(release, after("true", "success", ""))).toBe(true);
-    for (const result of ["failure", "cancelled", "skipped"]) {
-      expect(runs(release, after("true", result, ""))).toBe(false);
-    }
-  });
-
-  it("doesn't read staging when the digest is given, because it may run a newer one", () => {
-    expect(runs(source, after("true", "", digest))).toBe(false);
-    expect(runs(release, after("true", "skipped", digest))).toBe(true);
+  it("releases only what it read from staging", () => {
+    // Without an `if`, GitHub skips it when `source` fails, is cancelled or is skipped
+    expect([release.needs, release.if]).toEqual(["source", undefined]);
     expect(release.env).toEqual({
-      DIGEST: "${{ inputs.digest || needs.source.outputs.digest }}",
+      DIGEST: "${{ needs.source.outputs.digest }}",
     });
     expect(release.steps?.at(-1)?.run).toBe(
       'pnpm aws release production "$DIGEST"',
@@ -172,6 +155,7 @@ describe("which jobs run", () => {
   });
 
   it("lets nobody who starts it by hand choose the image", () => {
+    // No inputs
     expect(promote.on.workflow_dispatch).toBeNull();
     expect(source.steps?.at(-1)?.run).toBe("pnpm aws running staging");
   });
@@ -234,7 +218,6 @@ describe("promotions that meet", () => {
       READ_IN,
       GITHUB_RUN_ATTEMPT,
       GITHUB_REF_NAME: "main",
-      AGAIN: "promote.yml",
     });
 
   it("refuse a digest from an earlier attempt, and say what to run", () => {
@@ -246,51 +229,38 @@ describe("promotions that meet", () => {
     expect(said).toContain("gh workflow run promote.yml --ref main");
     // From the job that the digest comes from: another one can have run again without it
     expect(release.steps?.[0]?.env?.READ_IN).toBe(
-      "${{ inputs.attempt || needs.source.outputs.attempt }}",
+      "${{ needs.source.outputs.attempt }}",
     );
-    for (const job of [source, staging.jobs.release]) {
-      expect(job?.outputs?.digest).toBeTruthy();
-      expect(job?.outputs?.attempt).toBe("${{ github.run_attempt }}");
-    }
+    expect(source.outputs).toEqual({
+      digest: "${{ steps.running.outputs.digest }}",
+      attempt: "${{ github.run_attempt }}",
+    });
   });
 });
 
-describe("AUTO_PROMOTE", () => {
-  const job = staging.jobs.promote!;
-  const allows = (AUTO_PROMOTE: string) =>
-    runs(job, { vars: { AUTO_PROMOTE } });
+describe("who starts a promotion", () => {
+  // Any other trigger, such as `workflow_run` or `workflow_call`, would let a merge do it
+  it("is a person, and nothing else", () => {
+    expect(promote.on).toEqual({ workflow_dispatch: null });
+  });
 
-  it("promotes only when it is true", () => {
-    expect(allows("true")).toBe(true);
-    for (const value of ["", "false", "1", "yes"]) {
-      expect(allows(value)).toBe(false);
+  it("is never deploy-staging.yml, which releases only to staging", () => {
+    const { jobs, permissions } = staging;
+    // Another job, or one that calls a workflow, has to be added here on purpose
+    expect(Object.keys(jobs)).toEqual(["ready", "build", "release"]);
+    expect(Object.values(jobs).flatMap(({ uses }) => uses ?? [])).toEqual([]);
+    // Parsed, so without the comments. Covers the workflow, the environment, the role and the commands
+    expect(JSON.stringify(staging)).not.toMatch(/promot|production/i);
+    // What GitHub asks for to start a workflow, also by its number
+    for (const given of [permissions, ...Object.values(jobs)]) {
+      expect(JSON.stringify(given)).not.toMatch(/"actions":"write"|write-all/);
     }
   });
 
-  it("promotes after a good release, and exactly its image", () => {
-    // Without a function such as always(), GitHub skips it when the release fails or is skipped
-    expect(job.needs).toBe("release");
-    expect(job.if).not.toContain("(");
-    expect(job.uses).toBe("./.github/workflows/promote.yml");
-    expect(job.with).toEqual({
-      digest: "${{ needs.release.outputs.digest }}",
-      attempt: "${{ needs.release.outputs.attempt }}",
-    });
-    expect(staging.jobs.release?.outputs?.digest).toBe(
-      "${{ steps.push.outputs.digest }}",
-    );
-    expect(promote.on.workflow_call?.inputs).toMatchObject({
-      digest: { required: true },
-    });
-  });
-
-  // GitHub refuses the whole run, staging included, when a called job asks for more than this
-  it("gives the promotion the rights it asks for, and the secret of its environment", () => {
-    expect(job.permissions).toEqual({
-      ...ready.permissions,
-      ...source.permissions,
-      ...release.permissions,
-    });
-    expect(job.secrets).toBe("inherit");
+  // A stored token could start any workflow, and a variable could turn that on
+  it("is never deploy-staging.yml, which reads only the number of the AWS account", () => {
+    // Also finds `secrets['X']`, `toJSON(secrets)` and `secrets: inherit`
+    const read = JSON.stringify(staging).match(/(secrets|vars)\b[^\s}]*/gi);
+    expect(read).toEqual(["secrets.AWS_ACCOUNT_ID"]);
   });
 });

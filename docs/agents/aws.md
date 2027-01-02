@@ -7,15 +7,16 @@ Everything runs in Frankfurt, in one AWS account, in two ways:
 - **Previews** are lighter and last as long as their PR: CloudFront serves the pages from S3 and sends
   `/api` to a Lambda function, which uses an Aurora DSQL database. Each has its own four.
 
-Why: `docs/adr/0003-aws.md` and `docs/adr/0004-production-is-a-stage.md`.
+Why: `docs/adr/0003-aws.md`, `docs/adr/0004-production-is-a-stage.md` and
+`docs/adr/0005-promotion-by-hand.md`.
 
-| Event                                                           | Workflow             | What happens                                                                   |
-| --------------------------------------------------------------- | -------------------- | ------------------------------------------------------------------------------ |
-| Push or label                                                   | `deploy-preview.yml` | Updates the PR's environment, if the PR needs a preview                        |
-| PR closed, daily                                                | `preview-pool.yml`   | Deletes old environments and keeps one ready                                   |
-| Merge to `main`                                                 | `deploy-staging.yml` | Releases to the stage `staging`, if the project has it                         |
-| Started by hand, or by `deploy-staging.yml` with `AUTO_PROMOTE` | `promote.yml`        | Releases to the stage `production`, if the project has it, what `staging` runs |
-| Every night                                                     | `nightly.yml`        | Tries the stages on one of its own, if the project has the role for it         |
+| Event                | Workflow             | What happens                                                                   |
+| -------------------- | -------------------- | ------------------------------------------------------------------------------ |
+| Push or label        | `deploy-preview.yml` | Updates the PR's environment, if the PR needs a preview                        |
+| PR closed, daily     | `preview-pool.yml`   | Deletes old environments and keeps one ready                                   |
+| Merge to `main`      | `deploy-staging.yml` | Releases to the stage `staging`, if the project has it                         |
+| Only started by hand | `promote.yml`        | Releases to the stage `production`, if the project has it, what `staging` runs |
+| Every night          | `nightly.yml`        | Tries the stages on one of its own, if the project has the role for it         |
 
 ## Previews
 
@@ -40,7 +41,7 @@ in a PR can read everything previews have. Use only test data and test keys ther
 ## Production
 
 Production is the stage `production`, and it gets the image that `staging` runs. A merge to `main`
-releases to `staging` and not to production. To release, [promote](#promoting-to-production):
+releases to `staging` and never to production. To release, a person [promotes](#promoting-to-production):
 
 ```sh
 gh workflow run promote.yml --ref main
@@ -335,7 +336,8 @@ Run the last one only when you don't merge something right after: the next merge
 
 ### Promoting to production
 
-`promote.yml` releases to the stage `production` the digest that `staging` runs. It builds nothing.
+`promote.yml` releases to the stage `production` the digest that `staging` runs. It builds nothing. Only a
+person starts it: no merge does, and no setting can make a merge do it.
 
 ```sh
 gh workflow run promote.yml --ref main
@@ -349,28 +351,16 @@ stage of another. The summary shows the digest, the two stages and the address.
   looks at the variable `PRODUCTION_STAGE`, which `pnpm aws github production` sets, and not at the
   environment, which can be there without the stage. It must be exactly `true`, in lowercase.
 - **Only `main` can promote**, with the same [two locks](#what-keeps-other-branches-out) on each stage.
-- **Promotions wait for each other**, and none stops halfway. One started by hand reads `staging` when
-  its turn comes. An automatic one brings the digest of its own run, and releases it also if someone
-  ran `back` on `staging` or `production` meanwhile.
+- **Promotions wait for each other**, and none stops halfway. Each reads `staging` when its turn comes.
 - **If the migrations or the new version fail, the run is red** and visitors keep the image from before.
-- **Don't use "Re-run failed jobs".** It keeps the old digest, so it stops without releasing, and says
-  which workflow to start instead.
+- **Don't re-run only the release**, with "Re-run failed jobs" or on its own. It keeps the old digest, so it
+  stops without releasing. Start `promote.yml` again instead.
+- **"Re-run all jobs" releases.** It reads `staging` again, and promotes what `staging` runs now, also from
+  the page of an old run.
 
-**To go back**, first cancel the runs of `promote.yml` and `deploy-staging.yml` that still wait to
-promote, or they would release over it. Let a release to `production` that has started finish. Then,
-from a laptop: `pnpm aws back production`. No workflow does it. Then fix `main` before you promote
-again, and if promotions start by themselves, before the next merge.
-
-**To promote by itself** after every good release to `staging`, set this variable:
-
-```sh
-gh variable set AUTO_PROMOTE --body true      # to stop: gh variable delete AUTO_PROMOTE
-```
-
-Then the run of `deploy-staging.yml` also promotes, and exactly the image that it has just released,
-also if `staging` runs a newer one by then. `true` counts in any letter case, such as `TRUE`. With any
-other value, or none, it doesn't promote. The next merge waits until the promotion is done. No promotion
-waits for `CI` on `main`, so without a [merge queue](landing.md#without-the-merge-queue) leave it off.
+**To go back**, first cancel the runs of `promote.yml` that still wait, or they would release over it.
+Let a release to `production` that has started finish. Then, from a laptop: `pnpm aws back production`.
+No workflow does it. Then fix `main` before you promote again.
 
 To create the stage in a project that has `staging`, in this order:
 
