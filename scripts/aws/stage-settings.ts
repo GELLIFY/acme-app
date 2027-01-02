@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import {
   DeleteParametersCommand,
+  ListTagsForResourceCommand,
   paginateGetParametersByPath,
   PutParameterCommand,
 } from "@aws-sdk/client-ssm";
@@ -54,6 +55,21 @@ export const createSecret = (stage: string, name: string, Value: string) =>
       Value,
       Type: "SecureString",
       Tags: tagsFor(stage),
+    }),
+  );
+
+/** The tags of each setting. One that a person added may have none. */
+export const readSettingTags = (stage: string, names: string[]) =>
+  Promise.all(
+    names.map(async (name) => {
+      const ResourceId = `${settingsPath(stage)}/${name}`;
+      const { TagList } = await ssm.send(
+        new ListTagsForResourceCommand({
+          ResourceType: "Parameter",
+          ResourceId,
+        }),
+      );
+      return TagList ?? [];
     }),
   );
 

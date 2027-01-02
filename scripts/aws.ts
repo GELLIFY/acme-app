@@ -24,6 +24,11 @@
  *   pnpm aws back <stage>            put the image from before back
  *   pnpm aws stages                  list the stages and what they run
  *   pnpm aws down <stage>            delete a stage with its data
+ *   pnpm aws remove-registry         delete the registry with its images, if no stage uses it
+ *   pnpm aws trial night-<name>      try all of this on a stage of its own, then remove everything
+ *   pnpm aws trial night-<name> <file>  the same with an image that `docker save` wrote
+ *   pnpm aws nightly                 let GitHub run that trial every night
+ *   pnpm aws nightly --off           take that away again
  */
 import { GetCallerIdentityCommand, STSClient } from "@aws-sdk/client-sts";
 import {
@@ -78,6 +83,14 @@ const commands: Record<string, (account: string) => Promise<unknown>> = {
     (await import("./aws/stage-release")).back(account, argument),
   stages: async () => (await import("./aws/stages")).listStages(),
   down: async () => (await import("./aws/stages")).down(argument, flags),
+  "remove-registry": async () =>
+    (await import("./aws/remove-registry")).removeRegistry(yes),
+  trial: async (account) =>
+    (await import("./aws/trial-aws")).trial(account, argument, second),
+  nightly: async (account) => {
+    const { turnOn, turnOff } = await import("./aws/nightly");
+    return flags.includes("--off") ? turnOff(yes) : turnOn(account, yes);
+  },
 };
 
 const run = commands[command];
