@@ -295,9 +295,14 @@ environment. It refuses a stage called `preview` or `preview-pool`, because thos
 use already. Without the rule GitHub can't release to the stage: use `pnpm aws release` from a laptop.
 
 **A stage called `production`** uses the environment that [today's production](#release) uses. Both let
-in only `main`, and each has its own role. For this stage the second command also sets the variable
-`PRODUCTION_STAGE` of the repo to `true`. It tells the workflows that the stage is there, because the
-environment alone doesn't. Delete it when you delete the stage: `gh variable delete PRODUCTION_STAGE`.
+in only `main`, and each has its own role. For this stage the second command differs:
+
+- It sets the variable `PRODUCTION_STAGE` of the repo to `true`. That tells the workflows that the stage
+  is there, because the environment alone doesn't. Delete it when you delete the stage:
+  `gh variable delete PRODUCTION_STAGE`.
+- If the repo already has an `AWS_ACCOUNT_ID`, it keeps that one, so both have to be in the same account.
+- If the environment has other rules, such as required reviewers, check afterwards that they are still
+  there.
 
 `down` doesn't touch GitHub. After it, delete the environment too, but never `production` while today's
 production uses it: `gh api -X DELETE 'repos/{owner}/{repo}/environments/staging'`.
