@@ -600,4 +600,34 @@ describe("describeChange", () => {
     expect(removed("Delete")).toBe(line);
     expect(removed("Retain")).toBe(`${line}  STAYS ON AWS, outside the stack`);
   });
+
+  it("says that a version goes with its function, only when that function goes", () => {
+    const version: ResourceChange = {
+      Action: "Remove",
+      LogicalResourceId: "FirstVersion",
+      PhysicalResourceId: "arn:aws:lambda:eu-central-1:123:function:app:1",
+      ResourceType: "AWS::Lambda::Version",
+      PolicyAction: "Retain",
+    };
+    const withFunction = (change: ResourceChange) =>
+      describeChange(version, [
+        { ResourceChange: version },
+        {
+          ResourceChange: {
+            Action: "Remove",
+            PhysicalResourceId: "app",
+            ResourceType: "AWS::Lambda::Function",
+            PolicyAction: "Delete",
+            ...change,
+          },
+        },
+      ]);
+    const line = "Remove  FirstVersion  AWS::Lambda::Version";
+    const stays = `${line}  STAYS ON AWS, outside the stack`;
+    expect(withFunction({})).toBe(`${line}  GOES WITH ITS FUNCTION`);
+    expect(withFunction({ Action: "Modify" })).toBe(stays);
+    expect(withFunction({ PolicyAction: "Retain" })).toBe(stays);
+    expect(withFunction({ PhysicalResourceId: "other" })).toBe(stays);
+    expect(describeChange(version)).toBe(stays);
+  });
 });

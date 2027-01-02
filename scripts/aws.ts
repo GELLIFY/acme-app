@@ -34,7 +34,7 @@ const second = more.find((word) => !word.startsWith("--")) ?? "";
 const yes = flags.includes("--yes");
 
 const commands: Record<string, (account: string) => Promise<unknown>> = {
-  setup: setUp,
+  setup: () => setUp(),
   // Also with an empty name, such as a variable without a value: that must not reach the previews
   github: async (account) =>
     process.argv.length > 3

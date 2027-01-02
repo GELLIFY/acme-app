@@ -1,6 +1,5 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { createInterface } from "node:readline/promises";
 import {
   type Change,
   CreateChangeSetCommand,
@@ -14,16 +13,7 @@ import {
   waitUntilStackUpdateComplete,
 } from "@aws-sdk/client-cloudformation";
 import { cfn, project, step } from "./shared";
-
-async function confirm(question: string, wanted = "yes") {
-  const prompt = createInterface({
-    input: process.stdin,
-    output: process.stdout,
-  });
-  const answer = await prompt.question(`${question} Type ${wanted}: `);
-  prompt.close();
-  return answer.trim() === wanted;
-}
+import { confirm } from "./stack";
 
 export function gh(args: string[], input?: unknown) {
   const { status, stdout, stderr } = spawnSync("gh", args, {
@@ -63,13 +53,28 @@ ${source}`,
   return subject;
 }
 
-/** One line of the list a person reads before saying yes. */
-export function describeChange(item: ResourceChange = {}) {
+/** AWS lets go of a version of a function, but deletes the function with all its versions. */
+const goesWithFunction = (item: ResourceChange, all: Change[]) =>
+  item.ResourceType === "AWS::Lambda::Version" &&
+  all.some(
+    ({ ResourceChange: other }) =>
+      other?.ResourceType === "AWS::Lambda::Function" &&
+      other.Action === "Remove" &&
+      other.PolicyAction !== "Retain" &&
+      item.PhysicalResourceId?.includes(
+        `:function:${other.PhysicalResourceId}:`,
+      ),
+  );
+
+/** One line of the list a person reads before saying yes. Some need the other changes of the plan. */
+export function describeChange(item: ResourceChange = {}, all: Change[] = []) {
   const { Action = "", LogicalResourceId, ResourceType, Replacement } = item;
   // Its DeletionPolicy says so. Nothing manages it from then on, and it can still cost
   const left =
     Action === "Remove" && item.PolicyAction === "Retain"
-      ? "  STAYS ON AWS, outside the stack"
+      ? goesWithFunction(item, all)
+        ? "  GOES WITH ITS FUNCTION"
+        : "  STAYS ON AWS, outside the stack"
       : "";
   // Only AWS knows the value behind "Conditional", and only once it makes the change
   const replaced =
@@ -96,9 +101,9 @@ export function answerFor(changes: Change[], name: string, yes: boolean) {
 }
 
 /** Creates or updates what the previews share, after showing what would change. */
-export async function setUp() {
+export async function setUp(run = gh) {
   // First, because a wrong one must stop the setup before it changes anything
-  const subject = gitHubSubject();
+  const subject = gitHubSubject(process.env.GITHUB_SUBJECT, run);
 
   const stack = { StackName: project };
   const exists = await cfn.send(new DescribeStacksCommand(stack)).then(
@@ -139,7 +144,7 @@ export async function setUp() {
     `The stack ${project} would ${exists ? "change" : "be created"}:`,
   );
   for (const { ResourceChange: item } of Changes) {
-    console.log(describeChange(item));
+    console.log(describeChange(item, Changes));
   }
   console.log(`The roles for GitHub trust ${subject}`);
   const wanted = answerFor(Changes, project, process.argv.includes("--yes"));

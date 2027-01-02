@@ -515,6 +515,7 @@ is deleted, you have to type the name of the stack, also with `--yes`. Read the 
 - **`REPLACED`, `MAY BE REPLACED`**: AWS would, or might, delete that part and make a new one.
 - **`Remove`**: AWS deletes that part.
 - **`Remove … STAYS ON AWS`**: AWS only stops managing it. It can still cost, and a person deletes it.
+- **`Remove … GOES WITH ITS FUNCTION`**: a version of a function that AWS deletes together with the function.
 
 After a removal, look in CloudFormation at the events of the stack: AWS says there, and nowhere else, when
 it couldn't delete a part. Settings in Parameter Store are not in the stack: delete those that nothing
