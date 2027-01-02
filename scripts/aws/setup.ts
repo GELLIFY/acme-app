@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import {
+  type Change,
   CreateChangeSetCommand,
   DeleteChangeSetCommand,
   DescribeChangeSetCommand,
@@ -14,15 +15,14 @@ import {
 } from "@aws-sdk/client-cloudformation";
 import { cfn, project, step } from "./shared";
 
-async function confirm(question: string) {
-  if (process.argv.includes("--yes")) return true;
+async function confirm(question: string, wanted = "yes") {
   const prompt = createInterface({
     input: process.stdin,
     output: process.stdout,
   });
-  const answer = await prompt.question(`${question} Type yes: `);
+  const answer = await prompt.question(`${question} Type ${wanted}: `);
   prompt.close();
-  return answer.trim() === "yes";
+  return answer.trim() === wanted;
 }
 
 export function gh(args: string[], input?: unknown) {
@@ -81,6 +81,20 @@ export function describeChange(item: ResourceChange = {}) {
   return `${Action.padEnd(8)}${LogicalResourceId}  ${ResourceType}${replaced}${left}`;
 }
 
+/**
+ * What a person has to type before a plan runs, or undefined when `--yes` has answered already. A plan
+ * that deletes something for good takes the name of the stack, and no `--yes`.
+ */
+export function answerFor(changes: Change[], name: string, yes: boolean) {
+  const deletes = changes.some(
+    ({ ResourceChange: item }) =>
+      item?.Action === "Remove" ||
+      (item?.Replacement && item.Replacement !== "False"),
+  );
+  if (deletes) return name;
+  return yes ? undefined : "yes";
+}
+
 /** Creates or updates what the previews share, after showing what would change. */
 export async function setUp() {
   // First, because a wrong one must stop the setup before it changes anything
@@ -128,7 +142,8 @@ export async function setUp() {
     console.log(describeChange(item));
   }
   console.log(`The roles for GitHub trust ${subject}`);
-  if (!(await confirm("Make these changes?"))) {
+  const wanted = answerFor(Changes, project, process.argv.includes("--yes"));
+  if (wanted && !(await confirm("Make these changes?", wanted))) {
     await cfn.send(new DeleteChangeSetCommand(change));
     console.log("Nothing changed.");
     return;

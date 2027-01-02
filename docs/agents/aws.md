@@ -111,10 +111,10 @@ Run `pnpm aws github` again after a move to a paid plan, and after a change betw
 
 #### Getting AWS's lock in an older project
 
-The role of a stage always has it. For the previews, take the new `infra/template.yaml` and
-`scripts/aws/setup.ts`, then run `pnpm aws setup`. Before the question it shows the changes, and the name
-of the repo that the roles trust. For this update there is exactly one, `Modify` for `GitHubPool`. Answer
-no if you see:
+The role of a stage always has it. For the previews, copy the condition on `ref` of `GitHubPool` from this
+`infra/template.yaml` into your project's own, and nothing else, then run `pnpm aws setup`. Before the
+question it shows the changes, and the name of the repo that the roles trust. There must be exactly one,
+`Modify` for `GitHubPool`. Answer no if you see:
 
 - **`GitHubPreview`**: the name of the repo changed, and with a wrong one AWS refuses every workflow.
   It is expected only after you renamed or transferred the repo, or chose GitHub's new format with ids.
@@ -509,14 +509,16 @@ can find what a trial made. Set both for every command, `down` included.
 
 `infra/template.yaml` holds what the previews share, once for all of them: their storage, the parts of
 CloudFront, the role of the app and the two roles for GitHub. No workflow applies it. Change it in a PR,
-and after the merge run `pnpm aws setup`. It names the stack, shows the changes and asks:
+and after the merge run `pnpm aws setup`. It names the stack, shows the changes and asks. When something
+is deleted, you have to type the name of the stack, also with `--yes`. Read the list first:
 
 - **`REPLACED`, `MAY BE REPLACED`**: AWS would, or might, delete that part and make a new one.
 - **`Remove`**: AWS deletes that part.
 - **`Remove … STAYS ON AWS`**: AWS only stops managing it. It can still cost, and a person deletes it.
 
 After a removal, look in CloudFormation at the events of the stack: AWS says there, and nowhere else, when
-it couldn't delete a part. A stage has a stack of its own, which only `pnpm aws up <stage>` changes. All
+it couldn't delete a part. Settings in Parameter Store are not in the stack: delete those that nothing
+reads any more yourself. A stage has a stack of its own, which only `pnpm aws up <stage>` changes. All
 commands are in `scripts/aws.ts`.
 
 AWS allows 20 DSQL databases in the region: the spare and about 19 previews.

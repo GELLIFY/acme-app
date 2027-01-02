@@ -1,7 +1,13 @@
 import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
+import type { ResourceChange } from "@aws-sdk/client-cloudformation";
 
-import { connectGitHub, describeChange, gitHubSubject } from "./setup";
+import {
+  answerFor,
+  connectGitHub,
+  describeChange,
+  gitHubSubject,
+} from "./setup";
 import { connectStage, gitHubJob } from "./stage-github";
 
 const issuer = "token.actions.githubusercontent.com";
@@ -535,6 +541,32 @@ describe("gitHubSubject", () => {
     expect(() => gitHubSubject(name, given("repo:acme/app"))).toThrow(
       "It comes from GITHUB_SUBJECT",
     );
+  });
+});
+
+describe("answerFor", () => {
+  const plan = (change: ResourceChange) => [
+    { ResourceChange: { Action: "Add" as const } },
+    { ResourceChange: change },
+  ];
+
+  it("takes --yes only when nothing is deleted", () => {
+    for (const harmless of [
+      { Action: "Add" },
+      { Action: "Modify", Replacement: "False" },
+    ] satisfies ResourceChange[]) {
+      expect(answerFor(plan(harmless), "app", true)).toBeUndefined();
+      expect(answerFor(plan(harmless), "app", false)).toBe("yes");
+    }
+    for (const deletes of [
+      { Action: "Remove", PolicyAction: "Delete" },
+      { Action: "Remove", PolicyAction: "Retain" },
+      { Action: "Modify", Replacement: "True" },
+      { Action: "Modify", Replacement: "Conditional" },
+    ] satisfies ResourceChange[]) {
+      expect(answerFor(plan(deletes), "app", true)).toBe("app");
+      expect(answerFor(plan(deletes), "app", false)).toBe("app");
+    }
   });
 });
 
