@@ -47,7 +47,7 @@ describe("waitUntilHealthy", () => {
 });
 
 describe("checkVersion", () => {
-  const quick = { pause: 0, seconds: 0 };
+  const quick = { pause: 0 };
   const behind = { cloudFront: true, originSecret: "s" };
   const refused: Answer = { status: 403, body: "Forbidden" };
   /** An app that gives this answer to who comes without the secret. */
@@ -72,7 +72,8 @@ describe("checkVersion", () => {
 
   it("refuses one that isn't healthy with the secret", async () => {
     const ask = async () => refused;
-    await expect(checkVersion(ask, behind, quick)).rejects.toThrow(
+    const soon = { pause: 0, seconds: 0.05 };
+    await expect(checkVersion(ask, behind, soon)).rejects.toThrow(
       "not healthy",
     );
   });
