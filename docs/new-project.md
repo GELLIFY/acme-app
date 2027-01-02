@@ -21,7 +21,7 @@ starts with a letter, and not with "AWS" or "SSM", because it also names everyth
 It shows what it will do and asks before the first change. Then, in a few minutes, it:
 
 1. creates the repository;
-2. turns off the three workflows that need AWS: `deploy-preview.yml`, `deploy-production.yml` and
+2. turns off the two workflows that need AWS and start by themselves: `deploy-preview.yml` and
    `preview-pool.yml`;
 3. renames the project in a fresh clone that it deletes afterwards, runs `pnpm check`, pushes to `main`,
    makes your clone and waits for `CI`;

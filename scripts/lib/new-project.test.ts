@@ -155,19 +155,14 @@ describe("workflows", () => {
   const fresh = [
     "ci.yml",
     "deploy-preview.yml",
-    "deploy-production.yml",
     "deploy-staging.yml",
     "preview-pool.yml",
   ].map((file) => workflow(file));
 
-  it("turns off the three that need AWS, once", () => {
+  it("turns off the two that need AWS, once", () => {
     const off = (list: Workflow[], named = false, connected = false) =>
       workflowsToTurnOff(list, { named, connected });
-    expect(off(fresh)).toEqual([
-      "deploy-preview.yml",
-      "deploy-production.yml",
-      "preview-pool.yml",
-    ]);
+    expect(off(fresh)).toEqual(["deploy-preview.yml", "preview-pool.yml"]);
     const half = [
       workflow("deploy-preview.yml", "disabled_manually"),
       workflow("preview-pool.yml"),
@@ -180,7 +175,7 @@ describe("workflows", () => {
 
   it("waits until GitHub lists them", () => {
     expect(knowsWorkflows(fresh)).toBe(true);
-    expect(knowsWorkflows(fresh.slice(0, 4))).toBe(false);
+    expect(knowsWorkflows(fresh.slice(0, 3))).toBe(false);
     expect(knowsWorkflows([])).toBe(false);
   });
 
