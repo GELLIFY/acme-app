@@ -83,6 +83,62 @@ export function checkTrialTags(
   }
 }
 
+/**
+ * What is there under the trial's names, once it is sure that a trial of this repository made it. The
+ * name alone doesn't say whose it is.
+ */
+async function findOwn({ stage, registry }: Place, repo: string) {
+  const check = (what: string, tags?: Tag[]) =>
+    checkTrialTags(what, tags, { stage, repo });
+  const stageStack = await findStack(stage);
+  const registryStack = await findStack();
+  const settings = Object.keys(await readStageSettings(stage));
+  const ofStage = `The stage ${stage}`;
+  const ofRegistry = `The registry ${registry}`;
+  if (stageStack) check(ofStage, stageStack.Tags);
+  if (registryStack) check(ofRegistry, registryStack.Tags);
+  // Somebody may still be at the question of `up` or `push`
+  for (const change of (await findWaitingChanges(stage)) ?? []) {
+    check(ofStage, change.Tags);
+  }
+  for (const change of (await findWaitingChanges()) ?? []) {
+    check(ofRegistry, change.Tags);
+  }
+  // With the stack, they are the stage's
+  if (!stageStack) {
+    for (const tags of await readSettingTags(stage, settings)) {
+      check(`A setting of the stage ${stage}`, tags);
+    }
+  }
+  return {
+    hasStage: stageStack !== undefined || settings.length > 0,
+    hasRegistry: registryStack !== undefined,
+  };
+}
+
+/** The steps that remove something, or say what will be. Each looks first at whose it is. */
+export const stepsOnOwn = (
+  place: Place,
+  repo: string,
+  find = findLeftovers,
+): Pick<Steps, "findEarlier" | "removeStage" | "removeRegistry"> => ({
+  findEarlier: async () => {
+    await findOwn(place, repo);
+    const { byName, byTag } = await find(place);
+    return [...byName, ...byTag];
+  },
+  removeStage: async () => {
+    const { hasStage } = await findOwn(place, repo);
+    if (hasStage) await down(place.stage, ["--yes"]);
+    await deleteEmptyStack(place.stage);
+  },
+  removeRegistry: async () => {
+    const { hasRegistry } = await findOwn(place, repo);
+    if (hasRegistry) await deleteRegistry();
+    await deleteEmptyStack();
+  },
+});
+
 /** Docker on this machine. The last two flags would make it a list of images, which Lambda refuses. */
 const build = (tag: string, from: string, input?: string) =>
   docker(
@@ -153,45 +209,8 @@ export async function trial(account: string, name: string, file?: string) {
   const visitor = newVisitor();
   let hasAccount = false;
 
-  /**
-   * What is there under the trial's names, once it is sure that a trial of this repository made it. Also
-   * before anything is removed, because the name alone doesn't say whose it is.
-   */
-  const findOwn = async () => {
-    const check = (what: string, tags?: Tag[]) =>
-      checkTrialTags(what, tags, { stage, repo });
-    const stageStack = await findStack(stage);
-    const registryStack = await findStack();
-    const settings = Object.keys(await readStageSettings(stage));
-    const ofStage = `The stage ${stage}`;
-    const ofRegistry = `The registry ${registry}`;
-    if (stageStack) check(ofStage, stageStack.Tags);
-    if (registryStack) check(ofRegistry, registryStack.Tags);
-    // Somebody may still be at the question of `up` or `push`
-    for (const change of (await findWaitingChanges(stage)) ?? []) {
-      check(ofStage, change.Tags);
-    }
-    for (const change of (await findWaitingChanges()) ?? []) {
-      check(ofRegistry, change.Tags);
-    }
-    // With the stack, they are the stage's
-    if (!stageStack) {
-      for (const tags of await readSettingTags(stage, settings)) {
-        check(`A setting of the stage ${stage}`, tags);
-      }
-    }
-    return {
-      hasStage: stageStack !== undefined || settings.length > 0,
-      hasRegistry: registryStack !== undefined,
-    };
-  };
-
   const steps: Steps = {
-    findEarlier: async () => {
-      await findOwn();
-      const { byName, byTag } = await findLeftovers(place);
-      return [...byName, ...byTag];
-    },
+    ...stepsOnOwn(place, repo),
     build: async () => {
       if (file) docker(["tag", loadImage(file), images.first]);
       else build(images.first, ".");
@@ -226,16 +245,6 @@ export async function trial(account: string, name: string, file?: string) {
       );
     },
     back: () => back(account, stage),
-    removeStage: async () => {
-      const { hasStage } = await findOwn();
-      if (hasStage) await down(stage, ["--yes"]);
-      await deleteEmptyStack(stage);
-    },
-    removeRegistry: async () => {
-      const { hasRegistry } = await findOwn();
-      if (hasRegistry) await deleteRegistry();
-      await deleteEmptyStack();
-    },
     checkNothingLeft: async () => {
       await checkNothingLeft(() => findLeftovers(place));
       console.log("Nothing is left, by name and by tag.");
