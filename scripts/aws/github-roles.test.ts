@@ -214,6 +214,7 @@ function fakeGitHub(prefix = "", answer?: (call: string) => string | void) {
     if (call.startsWith("repo view")) return "acme/app";
     if (call.includes("oidc/customization/sub --jq")) return prefix;
 
+    if (call.startsWith("secret list")) return "";
     if (/^(secret|variable) set/.test(call)) {
       changes.push(call);
       return "";
@@ -472,6 +473,18 @@ describe("connectStage", () => {
       "secret set AWS_ACCOUNT_ID --repo acme/app --env production --body 123",
       "variable set PRODUCTION_STAGE --repo acme/app --body true",
     ]);
+  });
+
+  it("keeps the account that today's production signs in with", async () => {
+    const { run, changes } = fakeGitHub("repo:acme/app", (call) =>
+      call.startsWith("secret list --repo acme/app")
+        ? "OTHER\nAWS_ACCOUNT_ID"
+        : undefined,
+    );
+    const options = { run, trusted: trusts(production) };
+    await connectStage("123", "production", options);
+    expect(changes.join("\n")).not.toContain("secret set");
+    expect(changes.at(-1)).toStartWith("variable set PRODUCTION_STAGE");
   });
 
   it("doesn't say that production is there when GitHub didn't keep the rule", async () => {
