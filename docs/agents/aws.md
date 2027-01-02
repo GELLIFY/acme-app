@@ -11,6 +11,7 @@ database. Every environment has its own four, in Frankfurt. Why: `docs/adr/0003-
 | Started by hand                                                 | `deploy-production.yml`   | Checks, then goes live. Goes back by itself if it fails                        |
 | Started by hand                                                 | `rollback-production.yml` | Puts an earlier release back                                                   |
 | PR closed, daily                                                | `preview-pool.yml`        | Deletes old environments and keeps one ready                                   |
+| Every night                                                     | `nightly.yml`             | Tries the stages on one of its own, if the project has the role for it         |
 
 ## Previews
 
@@ -192,6 +193,7 @@ pnpm aws promote staging production   # run there the image that staging runs
 pnpm aws back production              # the image from before
 pnpm aws stages                       # what each one runs, and what it can go back to
 pnpm aws down try-1                   # delete a stage and all its data
+pnpm aws remove-registry              # delete the registry, once no stage uses it
 ```
 
 `push` builds the folder as it is, for arm64. A digest names one image forever, so what you promote is
@@ -465,9 +467,14 @@ The images stay, because other stages may use them. Nothing in the registry expi
 ones yourself, but never one that `pnpm aws stages` lists. Once no stage is left, delete the registry:
 
 ```sh
-aws ecr delete-repository --region eu-central-1 --repository-name acme-app-images --force
-aws cloudformation delete-stack --region eu-central-1 --stack-name acme-app-images
+pnpm aws remove-registry
 ```
+
+It shows how many images go with it, and asks for the name of the registry. It refuses:
+
+- **while a stage uses it**: one that was created from it, runs an image from it or can go back to one.
+- **a registry of another repository**, by its tag `repository`. Without that tag it says that it can't
+  tell whose the registry is, and asks even with `--yes`.
 
 ### Whose the registry is
 
@@ -512,8 +519,100 @@ asks. The pushes of GitHub don't touch it.
 
 ### Trying a change to the stages
 
-`STAGE_REGISTRY=<name>-images` uses another registry, and `STAGE_TAGS=key=value` adds tags to everything, so you
-can find what a trial made. Set both for every command, `down` included.
+One command tries all of it on a stage of its own and removes everything afterwards, in about 20 minutes.
+It needs AWS access, Docker and no uncommitted changes:
+
+```sh
+pnpm aws trial night-<name>
+```
+
+The name must start with `night-`, because the command deletes the stage and its registry. So it can never
+touch `staging` or `production`. Don't give that prefix to a stage you want to keep. In order, it:
+
+1. looks for an earlier trial with the same name that stopped halfway, says what it finds and removes it
+2. builds the image from the commit and puts it in a registry of its own,
+   `acme-app-stage-night-<name>-images`
+3. creates the stage behind CloudFront, releases the image and checks it
+4. releases a second image, which is the same app with another digest, and checks it
+5. goes back to the first image and checks it again
+6. removes the stage and the registry, and looks for anything left by name and by tag, in Frankfurt and in
+   `us-east-1`, where CloudFront's parts are
+
+Each check wants the page and `/api/health` through CloudFront, a 403 from the function's own address, a
+sign-in, and the digest that was released. The first one signs up, so the later ones also show that the
+data is still there. Whatever fails, step 6 still happens, and then the command fails. It ends with a
+table of how long everything took.
+
+Two trials at once need two names: the second would take the first for a stopped one and remove it. It
+stops, and removes nothing, if the stage or the registry isn't from a trial of this repository.
+
+To try something by hand instead, `STAGE_REGISTRY=<name>-images` uses another registry, and
+`STAGE_TAGS=key=value` adds tags to everything, so you can find what you made. Set both for every command,
+`down` and `remove-registry` included.
+
+### The trial every night
+
+`nightly.yml` runs the same trial on `main` every night, with the stage `night-main`. A red night says that
+the template got worse before a project finds out. Until the project has the role for it, the run is green
+and one line says what to run.
+
+```sh
+pnpm aws nightly                            # create the role, and the environment that may use it
+gh workflow run nightly.yml --ref main      # don't wait for the night
+pnpm aws nightly --off                      # take both away again
+```
+
+The first one shows what it creates and asks. It needs GitHub's sign-in provider in the account, like
+[the role of a stage](#letting-github-release-to-a-stage), and admin rights on the repo. Run it again after
+a change to `infra/nightly.yaml`. In an account that never had an Aurora database, run a trial from a
+laptop first: AWS then creates a role of its own for RDS, and this one may not.
+
+**What a green night proves:** on a real account, the image of `main` builds, a stage is born from nothing
+behind CloudFront, its migrations run, a release and a way back work, visitors can sign up and in, nobody
+gets around CloudFront, and removing it leaves nothing.
+
+**What it doesn't prove:** a change to a stage that already exists, a migration on a database with data,
+the role that releases to `staging`, [promotions](#promoting-to-production), the previews and today's
+production, emails, passkeys, or how the app behaves with many visitors.
+
+**What it costs in time:** about 20 minutes, or 30 when it first removes what an earlier one left. Creating
+the stage takes about 5 of them, and removing it 10 to 13, because CloudFront and the database are slow to
+go. Runs wait for each other, and a trial that hangs is stopped after 110 minutes.
+
+**On a red night**, read the table in the run's summary: it names the step, and the reason is below it.
+
+- **The failed step is one of the trial**: `main` has a problem, or AWS had one. Start the workflow again.
+  If it is red again, run `pnpm aws trial night-<name>` on your machine at that commit.
+- **"Remove …" or "Look for anything left" failed, or the run was stopped**: something is still on AWS, and
+  costs money. The next run removes it first. Or do it now, when no trial runs:
+
+  ```sh
+  pnpm aws down night-main
+  STAGE_REGISTRY=acme-app-stage-night-main-images pnpm aws remove-registry
+  ```
+
+- **"no trial made it" or "belongs to another repository"**: something else has the name. Nothing was
+  touched. Look at whose it is before you delete it.
+
+#### What the role may do
+
+The role `acme-app-nightly-github` accepts only this repo, only the environment `nightly`, and only `main`,
+with the same [two locks](#what-keeps-other-branches-out). It can create, change and delete stacks,
+registries, databases, functions, logs, settings and roles whose name starts with
+`acme-app-stage-night-`. Nothing else on AWS lets it in: not `staging`, `production`, the previews, or itself.
+
+- **It can't get more rights.** It can create a role only with the boundary `acme-app-nightly-boundary`,
+  which allows what a stage's function has today, on trials alone: write its logs, and connect to its
+  database as `app`. It can't change that boundary, and can give a role only to a function.
+- **Databases and distributions** have an id where others have a name, so AWS looks at a tag. On a database
+  it is the name of the stack, which nobody can write by hand. CloudFront doesn't get that one, so there it
+  is the tags `project` and `trial`. The role can put tags only on what a trial's stack makes.
+- **Cache policies** have neither. The role can create and delete them only through CloudFormation, in a
+  stack with a trial's name, and it can't bring an existing one into such a stack.
+- **It can read a little of everything**, to look for what is left: the names and tags of what is in the
+  account, log groups, databases with their snapshots and backups, and cache policies. No secrets are in there.
+
+`pnpm aws nightly --off` refuses while a trial is there, because its function still uses the boundary.
 
 ## Changing the AWS setup
 
