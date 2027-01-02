@@ -8,6 +8,9 @@ inputs:
   role:
     description: Name of the role, without the project in front
     required: true
+  seconds:
+    description: How long the sign-in lasts. The role must allow it
+    default: "3600"
 
 runs:
   using: composite
@@ -29,4 +32,5 @@ runs:
       with:
         aws-region: eu-central-1
         role-to-assume: arn:aws:iam::${{ inputs.account }}:role/${{ steps.project.outputs.name }}-${{ inputs.role }}
+        role-duration-seconds: ${{ inputs.seconds }}
         mask-aws-account-id: true
