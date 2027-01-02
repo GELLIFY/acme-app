@@ -8,6 +8,7 @@ const issuer = "token.actions.githubusercontent.com";
 const subject = "repo:acme/app";
 
 type Template = {
+  Parameters: Record<string, unknown>;
   Resources: Record<
     string,
     {
@@ -173,6 +174,23 @@ describe("the role GitHub releases to a stage with", () => {
       ].sort(),
     );
   });
+
+  // A promotion gets the digest from a job with the source's own role. Reading the function of another
+  // stage would also show that stage's secrets
+  it("has nothing that names another stage, so a promotion needs no new right", () => {
+    expect(Object.keys(stageTemplate.Parameters).sort()).toEqual([
+      "GitHubSubject",
+      "Image",
+      "OriginSecret",
+      "Protected",
+      "Registry",
+    ]);
+    const { Statement } = role!.Properties.Policies[0]!.PolicyDocument;
+    const everywhere = Statement.filter(({ Resource }) => Resource === "*");
+    expect(everywhere.map(({ Action }) => Action)).toEqual([
+      "ecr:GetAuthorizationToken",
+    ]);
+  });
 });
 
 type Call = (args: string[], input?: unknown) => string;
@@ -196,7 +214,7 @@ function fakeGitHub(prefix = "", answer?: (call: string) => string | void) {
     if (call.startsWith("repo view")) return "acme/app";
     if (call.includes("oidc/customization/sub --jq")) return prefix;
 
-    if (call.startsWith("secret set")) {
+    if (/^(secret|variable) set/.test(call)) {
       changes.push(call);
       return "";
     }
@@ -409,6 +427,7 @@ describe("connectStage", () => {
     expect(rules.staging).toMatchObject([{ name: "main", type: "branch" }]);
     expect(rules.production).toEqual(before);
     expect(changes.filter((call) => others.test(call))).toEqual([]);
+    expect(changes.join("\n")).not.toContain("variable set");
     expect(changes.at(-1)).toBe(
       "secret set AWS_ACCOUNT_ID --repo acme/app --env staging --body 123",
     );
@@ -440,7 +459,33 @@ describe("connectStage", () => {
     expect(changes).toEqual([]);
   });
 
-  it.each(["production", "preview", "preview-pool"])(
+  const production = "repo:acme/app:environment:production";
+
+  it("lets a stage called production use the environment of that name, and says at the end that it is there", async () => {
+    const { run, changes, rules } = fakeGitHub("repo:acme/app");
+    expect(gitHubJob("production", run)).toBe(production);
+    const options = { run, trusted: trusts(production) };
+    await connectStage("123", "production", options);
+    expect(rules.production).toMatchObject([{ name: "main", type: "branch" }]);
+    expect(changes.join("\n")).not.toMatch(/environments\/preview/);
+    expect(changes.slice(-2)).toEqual([
+      "secret set AWS_ACCOUNT_ID --repo acme/app --env production --body 123",
+      "variable set PRODUCTION_STAGE --repo acme/app --body true",
+    ]);
+  });
+
+  it("doesn't say that production is there when GitHub didn't keep the rule", async () => {
+    const { run, changes } = fakeGitHub("repo:acme/app", (call) =>
+      call.startsWith("api -X POST") ? "" : undefined,
+    );
+    const options = { run, trusted: trusts(production) };
+    await expect(connectStage("123", "production", options)).rejects.toThrow(
+      "production: NOT limited to main",
+    );
+    expect(changes.join("\n")).not.toContain("variable set");
+  });
+
+  it.each(["preview", "preview-pool"])(
     "refuses %s, which has an environment already",
     async (stage) => {
       const { run, changes } = fakeGitHub("repo:acme/app");

@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 
 import {
   type Answer,
+  checkVersion,
   isHealthy,
   readStreamed,
   waitUntilHealthy,
@@ -42,6 +43,42 @@ describe("waitUntilHealthy", () => {
     await expect(
       waitUntilHealthy(ask, { seconds: 0.05, pause: 1 }),
     ).rejects.toThrow('500 {"status":"error"}');
+  });
+});
+
+describe("checkVersion", () => {
+  const quick = { pause: 0, seconds: 0 };
+  const behind = { cloudFront: true, originSecret: "s" };
+  const refused: Answer = { status: 403, body: "Forbidden" };
+  /** An app that gives this answer to who comes without the secret. */
+  const app = (without: Answer) => async (secret?: string) =>
+    secret === "s" ? good : without;
+
+  it("accepts a version that refuses who comes without the secret", async () => {
+    await checkVersion(app(refused), behind, quick);
+  });
+
+  it.each<[string, Answer]>([
+    ["is healthy", good],
+    ["shows a page", { status: 200, body: "<!doctype html>" }],
+    ["finds nothing", { status: 404, body: "" }],
+    ["has an error", bad],
+    ["doesn't answer", { problem: "timeout" }],
+  ])("refuses one that %s without the secret", async (_, without) => {
+    await expect(checkVersion(app(without), behind, quick)).rejects.toThrow(
+      "has to answer 403",
+    );
+  });
+
+  it("refuses one that isn't healthy with the secret", async () => {
+    const ask = async () => refused;
+    await expect(checkVersion(ask, behind, quick)).rejects.toThrow(
+      "not healthy",
+    );
+  });
+
+  it("asks only for health without CloudFront", async () => {
+    await checkVersion(async () => good, { cloudFront: false }, quick);
   });
 });
 

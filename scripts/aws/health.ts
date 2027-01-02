@@ -38,6 +38,26 @@ export async function waitUntilHealthy(
   }
 }
 
+/**
+ * What a version has to do before visitors get it. Behind CloudFront it also has to refuse who comes
+ * without the secret: an image that doesn't know ORIGIN_SECRET works, and would answer to everyone.
+ */
+export async function checkVersion(
+  ask: (originSecret?: string) => Promise<Answer>,
+  { cloudFront, originSecret }: { cloudFront: boolean; originSecret?: string },
+  options?: Parameters<typeof waitUntilHealthy>[1],
+) {
+  await waitUntilHealthy(() => ask(originSecret), options);
+  if (!cloudFront) return;
+  // Once, because it has just been healthy. Any other answer could mean that it is open
+  const answer = await ask();
+  if (!("status" in answer) || answer.status !== 403) {
+    throw new Error(
+      `Without CloudFront's secret it has to answer 403, or everyone could go around CloudFront. It answered: ${describe(answer)}`,
+    );
+  }
+}
+
 /** Asks the public address, like a visitor. */
 export async function askAddress(address: string): Promise<Answer> {
   try {

@@ -185,6 +185,7 @@ pnpm aws up staging --github          # the same, with a role that lets GitHub r
 pnpm aws up staging --cloudfront      # the same, with CloudFront in front of it
 pnpm aws github staging               # let only main use the stage's environment on GitHub
 pnpm aws release staging sha256:…     # the migrations of that image, then the image
+pnpm aws running staging              # print the digest of the image it runs
 pnpm aws promote staging production   # run there the image that staging runs
 pnpm aws back production              # the image from before
 pnpm aws stages                       # what each one runs, and what it can go back to
@@ -237,9 +238,13 @@ else. So don't change these tags by hand.
    before comes back and the command fails.
 
 With CloudFront, step 2 sends the secret of the version it asks, and step 3 asks CloudFront's address.
+Step 2 then asks once more without the secret, and the version has to answer 403. An image that doesn't
+know `ORIGIN_SECRET`, such as one built before the app had it, would answer to everyone: the command fails
+and visitors never get it.
 
-`back` skips the migrations: the database stays as it is. It always leads to another image, and
-running it twice goes back twice. To go forward again, release the digest.
+`promote` is a release of the image that another stage runs. `back` skips step 1: the database stays as
+it is. It always leads to another image, and running it twice goes back twice. To go forward again,
+release the digest.
 
 When two releases meet on one stage, one of them stops with "Another release is running": visitors
 get the image of the other one. Rarely both stop, and visitors keep what they had. Run the one you
@@ -273,18 +278,27 @@ two locks as [production](#what-keeps-other-branches-out). With it GitHub can:
 - connect to the stage's database as `app`, the user the migrations run as
 - read the stage's stack
 
-It can't change a stack or a permission, or touch another stage, production or the previews. So
-`pnpm aws push` doesn't work with it, because that also looks after the registry's stack. Use
-`pnpm aws push <file>`, which takes an image that `docker save` wrote.
+It can't change a stack or a permission, or touch another stage, production or the previews. Nor can it
+read them, because who can read the function of a stage sees its secrets. So two commands don't work
+with it:
+
+- **`pnpm aws push`** also looks after the registry's stack. Use `pnpm aws push <file>`, which takes an
+  image that `docker save` wrote.
+- **`pnpm aws promote`** reads another stage. Run `pnpm aws running <stage>` in a job with the role of the
+  first stage, and release the digest it gives in a job with the role of the second.
 
 **The second one limits the GitHub environment `staging` to `main`**, reads the rule back, and stops if
 it is missing. It changes no other environment. Then it saves the account number as a secret of that
-environment. It refuses a stage called `production`, `preview` or `preview-pool`, because those
-environments are in use already. Without the rule GitHub can't release to the stage: use
-`pnpm aws release` from a laptop.
+environment. It refuses a stage called `preview` or `preview-pool`, because those environments are in
+use already. Without the rule GitHub can't release to the stage: use `pnpm aws release` from a laptop.
 
-`down` doesn't touch GitHub. After it, delete the environment too:
-`gh api -X DELETE 'repos/{owner}/{repo}/environments/staging'`.
+**A stage called `production`** uses the environment that [today's production](#release) uses. Both let
+in only `main`, and each has its own role. For this stage the second command also sets the variable
+`PRODUCTION_STAGE` of the repo to `true`. It tells the workflows that the stage is there, because the
+environment alone doesn't. Delete it when you delete the stage: `gh variable delete PRODUCTION_STAGE`.
+
+`down` doesn't touch GitHub. After it, delete the environment too, but never `production` while today's
+production uses it: `gh api -X DELETE 'repos/{owner}/{repo}/environments/staging'`.
 
 ### A release at every merge
 
@@ -333,6 +347,9 @@ deletes it with the stage. No command takes it away from a stage that stays.
 **It is closed only after the next release.** Until then CloudFront's address opens the pages but refuses
 sign-ins, the old address works as before, and `pnpm aws stages` says `pending`. The release can also be
 the one of the next merge.
+
+**Update your checkout before you run a `pnpm aws` command on such a stage.** An older one doesn't know
+CloudFront: its `back` can put back a version from before it, which opens the stage to everyone.
 
 After that release the address is a new one, `https://….cloudfront.net`, and the old one answers 403 to
 everything. It doesn't send visitors to the new one. They sign in again there, and have to register

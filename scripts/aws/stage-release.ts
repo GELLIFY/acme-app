@@ -18,6 +18,7 @@ import {
 import {
   askAddress,
   type Answer,
+  checkVersion,
   healthEvent,
   readStreamed,
   waitUntilHealthy,
@@ -216,11 +217,14 @@ async function switchTo(
   next: { version: string; history: string[] },
 ) {
   const FunctionName = stackName(stage);
-  const { address } = await readStage(stage);
+  const { address, cloudFront } = await readStage(stage);
   // The version's own, because that is the one it asks for
   const { variables } = await readVersion(FunctionName, next.version);
   const check = () =>
-    askVersion(FunctionName, next.version, variables.ORIGIN_SECRET);
+    checkVersion((secret) => askVersion(FunctionName, next.version, secret), {
+      cloudFront,
+      originSecret: variables.ORIGIN_SECRET,
+    });
   // With the revision, AWS refuses when somebody else moved it since
   let revision = live.revision;
   const move = async (FunctionVersion: string, Description: string) => {
@@ -242,8 +246,7 @@ async function switchTo(
   const askVisitors = () =>
     waitUntilHealthy(() => askAddress(address), { seconds: 30, inARow: 6 });
   await switchVersion(live.version, next.version, {
-    checkVersion: () =>
-      step(`Check version ${next.version}`, () => waitUntilHealthy(check)),
+    checkVersion: () => step(`Check version ${next.version}`, check),
     move: () =>
       step(`Switch to version ${next.version}`, () =>
         move(next.version, writeHistory(next.history)),
@@ -282,19 +285,28 @@ export async function release(account: string, stage: string, wanted: string) {
     history: historyAfterRelease(live, live.history, next),
   });
   console.log(`${stage} runs ${digest}\n${address}`);
-  // A promotion can take the digest from here
   addSummary(`**${stage}** runs \`${digest}\`\n\n${address}`);
   setOutput("url", address);
+}
+
+/**
+ * Says which image a stage runs now. Also to the next job of a workflow, which releases it to another
+ * stage: so no role has to read the stage of another one, whose function shows its secrets.
+ */
+export async function showRunning(stage: string) {
+  await readStage(stage);
+  const { history, digest } = await readLive(stage);
+  if (!history) throw new Error(`${stage} runs nothing yet`);
+  console.log(`${stage} runs ${digest}`);
+  addSummary(`**${stage}** runs \`${digest}\``);
+  setOutput("digest", digest);
+  return digest;
 }
 
 /** Runs on one stage the image that another one runs now. */
 export async function promote(account: string, from: string, to: string) {
   if (from === to) throw new Error("Give two different stages");
-  await readStage(from);
-  const { history, digest } = await readLive(from);
-  if (!history) throw new Error(`${from} runs nothing yet`);
-  console.log(`${from} runs ${digest}`);
-  await release(account, to, digest);
+  await release(account, to, await showRunning(from));
 }
 
 /**
