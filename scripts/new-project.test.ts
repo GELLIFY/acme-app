@@ -168,7 +168,8 @@ function gh(words: string[], input: string): Answer {
 
   if (path === "user") return "me";
   if (path === "users/me") return '{"type":"User"}';
-  if (path.startsWith(`repos/${repo}/collaborators/me/`)) return world.canWrite;
+  if (path.startsWith("repos/{owner}/{repo}/collaborators/me/"))
+    return world.canWrite;
   if (path === "users/org") return '{"type":"Organization"}';
   if (path.startsWith("user/memberships/") || path === "orgs/org/teams/team")
     return "{}";
@@ -851,7 +852,7 @@ it("makes the final list from main, and not from an old clone", async () => {
 it("asks for access only for somebody who owns the code", async () => {
   createOnGitHub(named("my-shop", "@org/team", "Sells things."));
   world.canWrite = "false";
-  const access = "can't write to this repo";
+  const access = "/settings/access";
   expect((await run([...args, "--yes"])).text).toContain(access);
   const other = await run([repo, "My Shop", "@me", "Sells things.", "--yes"]);
   expect(other.text).toContain("but not the code owner @me");
