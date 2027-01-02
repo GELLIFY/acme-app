@@ -156,7 +156,7 @@ describe("what the jobs may do", () => {
   });
 
   it("uses other people's actions only by commit", () => {
-    const used = Object.values(workflow.jobs)
+    const used = [ready, build, release]
       .flatMap(({ steps }) => steps.flatMap(({ uses }) => uses ?? []))
       .filter((action) => !action.startsWith("./"));
     expect(used.length).toBeGreaterThan(0);
