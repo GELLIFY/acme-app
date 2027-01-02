@@ -682,6 +682,20 @@ What is left to you:
     );
   }
 
+  /** Asks with the code of the new project, which knows the name of its own registry. */
+  async function hasImage() {
+    const { newestImage } = (await import(
+      join(folder, "scripts/aws/images.ts")
+    )) as typeof import("./aws/images");
+    try {
+      await newestImage();
+      return true;
+    } catch (error) {
+      if (String(error).includes("Run `pnpm aws push` first")) return false;
+      throw error;
+    }
+  }
+
   /** Returns whether GitHub can release to the stage. */
   async function createStaging() {
     const title = "Staging on AWS";
@@ -712,19 +726,21 @@ What is left to you:
         "--cloudfront",
         ...(request.yes ? ["--yes"] : []),
       );
-    let stage = await up();
     // A stage can't be planned without an image. The question at the start was also about this one
-    if (!stage.ok && stage.text.includes("Run `pnpm aws push` first")) {
+    if (await hasImage()) {
+      report("Image on AWS", "already done", "the registry has one");
+    } else {
       console.log("\nThe stage needs an image first. This takes some minutes.");
       if (!(await aws("push", "--yes")).ok) {
         stop("The image isn't in the registry.");
       }
-      stage = await up();
+      report("Image on AWS", "done", "a first one is in the registry");
     }
+    const stage = await up();
     if (!stage.ok) stop("The stage isn't ready.");
     // `up` has asked, and this is what it says after a no
     if (saidNo(stage.text)) {
-      const why = "you didn't say yes. The registry with its image stays";
+      const why = "you didn't say yes. The registry and its image stay";
       report(title, "skipped", why);
       return false;
     }

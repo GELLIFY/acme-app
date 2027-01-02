@@ -27,6 +27,9 @@ It shows what it will do and asks before the first change. Then, in a few minute
 5. on a public repository, lets `Gate guard` run and turns on private vulnerability reporting;
 6. puts the rules of `.github/rulesets/main.json` on `main`, without what the repository can't have.
 
+On a private repo on the Free plan GitHub refuses the last one, and the command goes on: see
+[below](#when-github-refuses-a-step).
+
 At the end each step is `done`, `already done`, `skipped` or `refused`, with the reason, and a list says
 what is left to you.
 
