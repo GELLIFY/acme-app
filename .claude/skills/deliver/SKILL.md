@@ -114,7 +114,8 @@ After a third `problems`, land nothing. Leave the pull request open, open an iss
 
 ## 5. Land
 
-If the person asked to read the change first, stop here and give them the two commands below.
+If the person asked to read the change first, don't land it. Do the comparison below. If it says
+`Same`, give them `pnpm land <pr> --head <commit in the verdict>` and stop.
 
 Before every `pnpm land`, and before you give the person its command, check that the issue is still
 open, with its label and the same text:
