@@ -129,7 +129,7 @@ function createOnGitHub(files: Record<string, string> = named("acme-app")) {
 }
 
 const notFound = { code: 1, error: "gh: Not Found (HTTP 404)" };
-const workflows = ["ci", "deploy-preview", "deploy-production", "preview-pool"];
+const workflows = ["ci", "deploy-preview", "preview-pool"];
 
 /** What `gh` answers. Anything it doesn't know fails, so that a new call has to be written here. */
 function gh(words: string[], input: string): Answer {
@@ -424,7 +424,8 @@ async function run(
   child.stderr.on("data", (part) => (text += part));
   child.stdin.end(answer);
   const code = await new Promise((done) => child.on("close", done));
-  return { code, text };
+  // The command prints the folder of this checkout, which can have any name
+  return { code, text: text.replaceAll(dirname(import.meta.dir), "template") };
 }
 
 const lines = (program: string) =>
@@ -463,11 +464,7 @@ it("makes a private project from nothing, and a second run changes nothing", asy
   const [create] = changes();
   expect(create).toContain("--private");
   expect(create).not.toContain("--public");
-  expect(world.off).toEqual([
-    "deploy-preview.yml",
-    "deploy-production.yml",
-    "preview-pool.yml",
-  ]);
+  expect(world.off).toEqual(["deploy-preview.yml", "preview-pool.yml"]);
   expect(world.labels).toEqual(["preview", "ready-for-dev"]);
   expect(nameOnMain()).toBe("my-shop");
   expect(git(folder, "rev-parse", "HEAD")).toBe(
