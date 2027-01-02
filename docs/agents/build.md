@@ -1,5 +1,8 @@
 # Running the app
 
+This page is about a project that exists. To start a new one, see `docs/new-project.md` in the template: one
+command does it.
+
 ```sh
 docker compose up -d --wait db
 pnpm dev
