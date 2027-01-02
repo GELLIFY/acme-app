@@ -107,6 +107,17 @@ describe("rename", () => {
     for (const line of lines) expect(line).toMatch(/^\S+\s+@GELLIFY\/citta$/);
   });
 
+  it("takes both commands of the template out of the real package.json", () => {
+    const real = readFileSync("package.json", "utf8");
+    const scripts = (json: string) =>
+      Object.keys((JSON.parse(json) as { scripts: object }).scripts);
+    const both = ["new:project", "init:project"];
+    expect(scripts(real)).toEqual(expect.arrayContaining(both));
+    expect(scripts(rename("package.json", real, project))).toEqual(
+      scripts(real).filter((name) => !both.includes(name)),
+    );
+  });
+
   it("keeps sample text and table names", () => {
     const text = "Acme Inc. acme-inc acme_todo";
     expect(rename("en.ts", text, project)).toBe(text);

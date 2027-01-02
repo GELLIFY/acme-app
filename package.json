@@ -28,6 +28,7 @@
     "test": "bun test",
     "check": "bash scripts/check.sh",
     "land": "/bin/bash scripts/land.sh",
+    "new:project": "bun --no-env-file scripts/new-project.ts",
     "init:project": "bun scripts/init-project.ts",
     "start": "NODE_ENV=production node dist/server/index.js"
   },

@@ -88,7 +88,7 @@ export function rename(file: string, text: string, project: Project): string {
     );
   }
   if (file === "package.json") {
-    result = result.replace(/^.*"init:project".*\n/m, "");
+    result = result.replace(/^.*"(init|new):project".*\n/gm, "");
   }
   if (file === ".github/CODEOWNERS") {
     result = result

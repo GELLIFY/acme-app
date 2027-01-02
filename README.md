@@ -3,7 +3,7 @@
 GELLIFY's starting point for new products, built with Vite, TypeScript, React, Hono, Drizzle,
 Better Auth and shadcn/ui. More at [gellify.dev](https://gellify.dev).
 
-> Starting a product from this template? Follow [`docs/new-project.md`](docs/new-project.md).
+> Starting a product from this template? One command does it: [`docs/new-project.md`](docs/new-project.md).
 
 ## Getting started
 

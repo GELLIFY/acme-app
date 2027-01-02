@@ -69,11 +69,12 @@ merges by itself.
 - Install [Claude Code](https://code.claude.com/docs/en/setup) and sign in to GitHub with
   `gh auth login`. You need write access to the repo. The reviewer's verdicts and the
   follow-up issues are posted under your account.
-- `main` needs the merge queue. An admin turns it on with "Protect `main`" in `docs/new-project.md`, which is
-  in the template if your project deleted it. A private repo on GitHub's Free plan can't have it:
-  there `/deliver` stops with a reviewed pull request, and a person merges it. See
+- `main` needs the merge queue. The command that starts a project turns it on only where GitHub has one:
+  a public repo of an organization, or a private one on Enterprise Cloud. To add it later, see "Protect
+  `main`" in `docs/new-project.md`, which is in the template if your project deleted it. Without a queue
+  `/deliver` stops with a reviewed pull request, and a person merges it. See
   [Without the merge queue](landing.md#without-the-merge-queue).
-- A new repo doesn't have the label. Create it once:
+- The repo needs the label. The same command creates it. By hand:
 
   ```sh
   gh label create ready-for-dev --description "Read by a person: an agent can take it"
