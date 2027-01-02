@@ -193,13 +193,14 @@ describe("trialEnvironment", () => {
 });
 
 describe("checkTrialTags", () => {
-  const whose = { stage: "night-a", repo: "acme/app" };
+  // Not "Acme", which the command that names a new project replaces
+  const whose = { stage: "night-a", repo: "octo/repo" };
   const check = (STAGE_TAGS: string) =>
     checkTrialTags("The stage", tagsFor("night-a", { STAGE_TAGS }), whose);
 
   it("goes on with what a trial of this repository made", () => {
     expect(() =>
-      check("trial=night-a,repository=Acme/App,probe=1"),
+      check("trial=night-a,repository=Octo/Repo,probe=1"),
     ).not.toThrow();
   });
 
@@ -207,7 +208,7 @@ describe("checkTrialTags", () => {
     expect(() => check("trial=night-a,repository=acme/other")).toThrow(
       "belongs to another repository, acme/other",
     );
-    for (const tags of ["probe=1", "trial=night-a", "repository=acme/app"]) {
+    for (const tags of ["probe=1", "trial=night-a", "repository=octo/repo"]) {
       expect(() => check(tags)).toThrow("no trial made it");
     }
     expect(() => checkTrialTags("A", undefined, whose)).toThrow("no trial");

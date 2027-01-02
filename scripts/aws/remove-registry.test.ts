@@ -125,7 +125,7 @@ describe("whoUses", () => {
     const made = {
       StackName: stackName("a"),
       Tags,
-      Parameters: first("other-images"),
+      Parameters: first(`not-${registry}`),
     };
     const uses = (uris: (string | undefined)[]) =>
       whoUses(registry, list(made), async (name) =>
@@ -134,15 +134,18 @@ describe("whoUses", () => {
     expect(await uses([undefined, `${image(registry)}:tag`])).toEqual([
       stackName("a"),
     ]);
-    expect(await uses([undefined, `${image("other-images")}:t`])).toEqual([]);
+    expect(await uses([undefined, `${image(`not-${registry}`)}:t`])).toEqual(
+      [],
+    );
   });
 });
 
 describe("whose a registry is", () => {
   const tag = (Value: string) => [{ Key: "repository", Value }];
 
+  // Not "Acme", which the command that names a new project replaces
   it("compares without upper and lower case, as GitHub does", () => {
-    expect(checkOwner("It", tag("Acme/App"), "acme/app")).toBe(true);
+    expect(checkOwner("It", tag("Octo/Repo"), "octo/repo")).toBe(true);
     expect(checkOwner("It", [], "acme/app")).toBe(false);
     expect(() => checkOwner("It", tag("acme/app2"), "acme/app")).toThrow(
       "Nothing changed",
