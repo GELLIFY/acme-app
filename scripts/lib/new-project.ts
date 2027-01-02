@@ -57,6 +57,20 @@ export function parseRequest(args: string[]): Request | string {
   };
 }
 
+/**
+ * Why a product can't have this name, or undefined. Otherwise the checks or `pnpm aws` refuse it, when
+ * the repository is there already.
+ */
+export function nameRefusal(slug: string) {
+  if (!/^[a-z]/.test(slug)) {
+    return "The product name must start with a letter, because names on AWS do.";
+  }
+  if (/^(aws|ssm)/.test(slug)) {
+    return "The product name can't start with AWS or SSM: AWS keeps those names for itself.";
+  }
+  return undefined;
+}
+
 /** What GitHub has under the name of the repository. */
 export type Found = {
   /** The template it was created from. */
@@ -66,8 +80,9 @@ export type Found = {
 };
 
 /**
- * Whether the repository has to be created, is there without its name, or has it already. Anything
- * that this command didn't start belongs to somebody, so then it returns a sentence that says so.
+ * Whether the repository has to be created, is there without its name, or has it already. It can't tell
+ * who made it: a copy of this template that still has the template's name counts as unnamed, also one
+ * made by hand. Returns a sentence for a repository of another origin, or with another product's name.
  */
 export function repositoryState(
   found: Found | undefined,
@@ -77,7 +92,7 @@ export function repositoryState(
   if (!found) return "missing";
   if (found.template?.toLowerCase() !== template.repo.toLowerCase()) {
     return {
-      stop: `${repo} already exists, and this command didn't create it. Choose another name.`,
+      stop: `${repo} already exists and wasn't made from this template. Choose another name.`,
     };
   }
   if (found.packageName === slug) return "named";
@@ -100,21 +115,25 @@ export const isAddressOf = (address: string, repo: string) =>
     .join("/") === repo.toLowerCase();
 
 /**
- * Where to go on with the name in a clone whose main on GitHub doesn't have it yet:
- *
- * - `start`: nothing is changed here
- * - `redo`: a run stopped while it was changing the files. Put them aside first
- * - `check`: the files have the name, and the checks didn't pass yet
- * - `push`: everything is committed
+ * What main doesn't have of the request, when it already has the product's name. Nobody changes it here: a
+ * person may have put something else there since.
  */
-export function nameFrom(clone: {
-  committed: boolean;
-  initDone: boolean;
-  dirty: boolean;
-}): "start" | "redo" | "check" | "push" {
-  if (clone.committed) return clone.dirty ? "check" : "push";
-  if (!clone.dirty) return "start";
-  return clone.initDone ? "check" : "redo";
+export function differences(
+  main: { codeOwners?: string; agents?: string },
+  { owner, description }: Request,
+) {
+  const owners = main.codeOwners
+    ?.split("\n")
+    .filter((line) => !line.startsWith("#"))
+    .flatMap((line) => line.toLowerCase().split(/\s+/).slice(1));
+  return [
+    ...(owners && !owners.includes(owner.toLowerCase())
+      ? [`the code owner ${owner}`]
+      : []),
+    ...(main.agents !== undefined && !main.agents.includes(description)
+      ? ["this sentence about it"]
+      : []),
+  ];
 }
 
 export type Workflow = { path: string; state: string };
@@ -279,6 +298,29 @@ export function otherStaging(trusted: string | undefined, repo: string) {
     : `AWS has a staging with this product's name that belongs to ${trusted}. Choose another product name.`;
 }
 
+/** The tag that says which repository a registry is for. `pnpm aws` gives it none of its own. */
+export const registryTag = "repository";
+
+/**
+ * Why the registry that AWS has under this product's name may not be this repository's, or undefined when
+ * it is, or there is none. The newest image in it becomes the first one of the stage.
+ */
+export function otherRegistry(
+  there: {
+    /** The tags of its stack. Nothing without a stack. */
+    tags?: { Key?: string; Value?: string }[];
+    exists: boolean;
+  },
+  repo: string,
+) {
+  if (!there.exists) return undefined;
+  const owner = there.tags?.find(({ Key }) => Key === registryTag)?.Value;
+  if (owner?.toLowerCase() === repo.toLowerCase()) return undefined;
+  return owner
+    ? `AWS has a registry with this product's name that belongs to ${owner}. Choose another product name.`
+    : "AWS has a registry with this product's name that doesn't say whose it is. If it is yours, create the stage in the clone: `pnpm aws up staging --github --cloudfront`. If not, choose another product name.";
+}
+
 const quote = (word: string) =>
   /^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`;
 /** A command that a person can copy. */
@@ -291,6 +333,8 @@ export function whatIsLeft(
   request: Request,
   facts: {
     folder: string;
+    /** The clone of the template. */
+    template: string;
     ownerWarning?: string;
     gatePolicyMissing: boolean;
     pluginMissing: boolean;
@@ -298,6 +342,8 @@ export function whatIsLeft(
     senderUnchanged: boolean;
     guideThere: boolean;
     staging: "none" | "empty" | "released";
+    /** Only --aws can tell. */
+    emailKeyThere: boolean;
   },
 ): { what: string; how: string }[] {
   const { repo, slug } = request;
@@ -324,17 +370,18 @@ export function whatIsLeft(
       how: "https://resend.com/domains",
     },
     facts.staging === "none" && {
-      what: "For a staging on AWS, whenever you want it: the same command with --aws, from the clone of the template",
-      how: command(
+      what: "For a staging on AWS, whenever you want it: the same command with --aws",
+      how: `cd ${quote(facts.template)} && ${command(
         "pnpm",
         "new:project",
         repo,
         request.name,
         request.owner,
         request.description,
-        ...(request.folder ? ["--folder", request.folder] : []),
+        // Whole, because a short one depends on where the person is
+        ...(request.folder ? ["--folder", facts.folder] : []),
         "--aws",
-      ),
+      )}`,
     },
     facts.staging === "empty" && {
       what: "Staging has no release yet. The next merge makes one, or start it now",
@@ -349,13 +396,14 @@ export function whatIsLeft(
         "main",
       ),
     },
-    facts.staging !== "none" && {
-      what: "Emails from staging need a key of Resend, unless you gave it one",
-      how: `aws ssm put-parameter --region eu-central-1 --type SecureString --overwrite --name /${slug}-stage-staging/RESEND_API_KEY --value <key>`,
-    },
+    facts.staging !== "none" &&
+      !facts.emailKeyThere && {
+        what: "Emails from staging need a key of Resend, unless you gave it one",
+        how: `aws ssm put-parameter --region eu-central-1 --type SecureString --overwrite --name /${slug}-stage-staging/RESEND_API_KEY --value <key>`,
+      },
     facts.guideThere && {
       what: "Open a first small pull request, such as this one, for when you don't need the guide any more. Every check must be green or skipped",
-      how: `${inFolder} && git switch -c docs/remove-guide && git rm docs/new-project.md && git commit -m "docs: remove the guide of the template" && git push -u origin HEAD && gh pr create --fill`,
+      how: `${inFolder} && git switch --no-track -c docs/remove-guide origin/main && git rm docs/new-project.md && git commit -m "docs: remove the guide of the template" && git push -u origin HEAD && gh pr create --fill`,
     },
   ];
   return left.filter((item) => item !== false);

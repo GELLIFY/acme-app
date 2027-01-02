@@ -6,6 +6,7 @@ import {
   allowsGateGuard,
   ciState,
   command,
+  differences,
   gatePolicy,
   hasPlugin,
   hasPreviews,
@@ -14,13 +15,15 @@ import {
   knowsWorkflows,
   labelsToCreate,
   missingRules,
-  nameFrom,
+  nameRefusal,
   parseRequest,
+  otherRegistry,
   otherStaging,
   planRefusal,
   repositoryState,
   type Request,
   type Ruleset,
+  registryTag,
   saidNo,
   whatIsLeft,
   type Workflow,
@@ -76,6 +79,14 @@ describe("parseRequest", () => {
   });
 });
 
+it("nameRefusal knows the names that AWS can't take", () => {
+  expect(nameRefusal("3d-shop")).toContain("start with a letter");
+  for (const slug of ["aws-costs", "awsome", "ssm"]) {
+    expect(nameRefusal(slug)).toContain("AWS or SSM");
+  }
+  expect(nameRefusal("shop-3d")).toBeUndefined();
+});
+
 describe("repositoryState", () => {
   const template = { repo: "org/start", packageName: "start" };
   const state = (found: Parameters<typeof repositoryState>[0]) =>
@@ -120,15 +131,19 @@ it("isAddressOf tells the clone of this repository from any other", () => {
   }
 });
 
-it("nameFrom goes on where a run stopped", () => {
-  const from = (committed: boolean, initDone: boolean, dirty: boolean) =>
-    nameFrom({ committed, initDone, dirty });
-  expect(from(false, false, false)).toBe("start");
-  expect(from(false, false, true)).toBe("redo");
-  expect(from(false, true, true)).toBe("check");
-  expect(from(true, true, false)).toBe("push");
-  // Something changed after the commit, so the checks have to pass again
-  expect(from(true, true, true)).toBe("check");
+it("differences names what main has otherwise, and nothing that is gone", () => {
+  const main = {
+    codeOwners: "# for @org/team\n/src/  @Org/Team @b\n",
+    agents: "# AGENTS.md\n\nSells things.\n",
+  };
+  expect(differences(main, request)).toEqual([]);
+  expect(differences({}, request)).toEqual([]);
+  const other = { ...request, owner: "@b", description: "Buys." };
+  expect(differences(main, other)).toEqual(["this sentence about it"]);
+  // A comment owns nothing
+  expect(
+    differences({ ...main, codeOwners: "# for @org/team\n/src/ @b" }, request),
+  ).toEqual(["the code owner @org/team"]);
 });
 
 describe("workflows", () => {
@@ -312,15 +327,28 @@ it("otherStaging keeps two projects with one product name apart", () => {
   expect(otherStaging(undefined, "org/shop")).toContain("--github");
 });
 
+it("otherRegistry wants the tag of this repository", () => {
+  const tagged = (Value: string) => [{ Key: registryTag, Value }];
+  const why = (tags?: { Key: string; Value: string }[], exists = true) =>
+    otherRegistry({ tags, exists }, "org/shop");
+  expect(why(undefined, false)).toBeUndefined();
+  expect(why(tagged("Org/Shop"))).toBeUndefined();
+  expect(why(tagged("org/shop-2"))).toContain("belongs to org/shop-2");
+  expect(why([{ Key: "project", Value: "my-shop" }])).toContain("whose it is");
+  expect(why()).toContain("whose it is");
+});
+
 describe("whatIsLeft", () => {
   const nothing = {
     folder: "/a b/shop",
+    template: "/a b/start",
     gatePolicyMissing: false,
     pluginMissing: false,
     envMissing: false,
     senderUnchanged: false,
     guideThere: false,
     staging: "released" as const,
+    emailKeyThere: false,
   };
   const list = (facts: Partial<Parameters<typeof whatIsLeft>[1]>) =>
     whatIsLeft(request, { ...nothing, ...facts }).map(
@@ -330,12 +358,14 @@ describe("whatIsLeft", () => {
   it("names only what is missing", () => {
     expect(list({ staging: "none" })).toHaveLength(1);
     expect(list({ staging: "none", envMissing: true })).toHaveLength(2);
+    expect(list({})).toHaveLength(1);
+    expect(list({ emailKeyThere: true })).toEqual([]);
     expect(list({ gatePolicyMissing: true })[0]).toContain("Gate guard");
   });
 
   it("gives commands that can be copied", () => {
     expect(list({ staging: "none" })[0]).toEndWith(
-      "pnpm new:project org/shop 'My Shop' @org/team 'Sells things.' --aws",
+      "cd '/a b/start' && pnpm new:project org/shop 'My Shop' @org/team 'Sells things.' --aws",
     );
     expect(list({ envMissing: true })[0]).toContain("cd '/a b/shop' &&");
     expect(command("it's", "$x")).toBe(`'it'\\''s' '$x'`);

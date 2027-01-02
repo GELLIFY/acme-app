@@ -15,14 +15,16 @@ pnpm new:project GELLIFY/my-product "My Product" @GELLIFY/my-team "What it does 
 
 The four arguments are the repository to create, the product's name, its code owner and one sentence about
 it. The code owner, a person or a team, must already exist. The repository is private unless you add
-`--public`, and its clone goes next to the template's unless you add `--folder <path>`.
+`--public`, and its clone goes next to the template's unless you add `--folder <path>`. The product's name
+starts with a letter, and not with "AWS" or "SSM", because it also names everything on AWS.
 
 It shows what it will do and asks before the first change. Then, in a few minutes, it:
 
-1. creates the repository and clones it;
+1. creates the repository;
 2. turns off the three workflows that need AWS: `deploy-preview.yml`, `deploy-production.yml` and
    `preview-pool.yml`;
-3. renames the project, runs `pnpm check`, pushes to `main` and waits for `CI`;
+3. renames the project in a fresh clone that it deletes afterwards, runs `pnpm check`, pushes to `main`,
+   makes your clone and waits for `CI`;
 4. creates the labels `preview` and `ready-for-dev`;
 5. on a public repository, lets `Gate guard` run and turns on private vulnerability reporting;
 6. puts the rules of `.github/rulesets/main.json` on `main`, without what the repository can't have.
@@ -34,7 +36,14 @@ At the end each step is `done`, `already done`, `skipped` or `refused`, with the
 what is left to you.
 
 **If it stops, fix what it says and run the same command again.** It goes on from there, and changes nothing
-that is already in place. It refuses a repository that it didn't start.
+that is already in place. If the clone is there already, it stays exactly as it is: nothing in it is pushed,
+and you get the new name with `git pull`.
+
+A repository that is there already must come from this template, and its `package.json` must have either the
+template's name or the one you ask for. Otherwise the command stops. It can't tell who made the repository:
+one that you made by hand from the template and never named gets its name too. The plan says "it is there", so
+read it before you type yes. If `main` has the name already, but another code owner or sentence, the command
+says so and leaves them.
 
 ### With a staging on AWS
 
@@ -46,25 +55,34 @@ export AWS_PROFILE=<profile>
 export AWS_ACCOUNT_ID=<account number>
 ```
 
+Before it asks, it looks for a stage and a registry with your product's name. If they belong to another
+repository, or a registry doesn't say whose it is, it stops and nothing is created. The command marks the registry it makes
+with the tag `repository`. A `pnpm aws push` by hand takes the tag off, which matters only until the stage
+exists: from then on the stage says whose it is.
+
 It puts a first image in the registry, shows the plan of the stage `staging` and asks once more, because
 from there on it [costs](agents/aws.md#cost-and-the-pause). Then it lets GitHub release to it: the next merge
 is the first release. It doesn't touch production or the previews. Without `--aws` it makes no call to AWS.
 
 ## 2. What it leaves to you
 
-The command lists only what your project still needs, each with its command or its page:
+At the end the command prints a list, each entry with its command or its page. It looks at the code owner,
+the plugin, `.env`, the sender, this file and staging, and leaves out what is in place. It can't see
+everything: without `--aws` it doesn't know if staging has its key for emails, so it lists the key anyway. It
+says nothing about production and the previews, see [Connect it to AWS](#3-connect-it-to-aws).
 
 - **Write access for the code owner**, if it has none. GitHub ignores a code owner that can't write.
 - **The Claude plugin**, once per clone. In the cloud, add it to your account at
   [claude.ai/customize/plugins](https://claude.ai/customize/plugins): installing it on your computer
   doesn't carry over.
-- **The secrets** in your `.env`, and the key for emails of each environment on AWS.
+- **The secrets** in your `.env`, and the key for emails of staging.
 - **The sender of the emails**, whose domain has to be verified in Resend.
 - **A first small pull request**, for example the one that deletes this file. Every check must be green or
-  skipped. Add what matters most in your product to `REVIEW.md` too: `/code-review` follows it.
+  skipped.
 
 Good to know:
 
+- Add what matters most in your product to `REVIEW.md`: `/code-review` follows it.
 - Database tables keep the `acme_` prefix.
 - `pnpm install` may end with "Packages awaiting approval". Nothing is missing: some packages offer skills
   for coding agents. Don't approve them now, because that would change `pnpm-workspace.yaml`.
@@ -148,5 +166,18 @@ never changes them afterwards:
   `Deploy preview`. Add them in **Settings → Rules → Rulesets** when you turn it on.
 - **GitHub doesn't read the file from the repo.** After a change, update the ruleset too. The command says
   where the two differ.
+- **By hand**, if the command didn't create them: take out of the file what the repository can't have, the
+  rule `merge_queue` where there is no queue and the two checks above while previews are off. Then import it
+  in **Settings → Rules → Rulesets → New ruleset → Import a ruleset**, or run this in the clone. Don't
+  commit the shorter file:
+
+  ```sh
+  gh api --method POST 'repos/{owner}/{repo}/rulesets' --input .github/rulesets/main.json
+  ```
+
+- **The merge queue later**, for example after a move to a plan that has it. The command leaves a ruleset
+  without a queue as it is, so an admin adds it: **Settings → Rules → Rulesets**, open the ruleset, turn on
+  **Require merge queue** and copy the values of `merge_queue` from the file. On a public repository `Gate guard`
+  also needs its policy to allow `merge_group`, see [above](#when-github-refuses-a-step).
 - If `main` also has an old rule in **Settings → Branches**, delete it once the ruleset is on, because
   GitHub applies both.

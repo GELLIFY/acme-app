@@ -54,7 +54,7 @@ const files = git(
   ":!docs/new-project.md",
   ":!scripts/init-project.ts",
   ":!scripts/lib/init-project*",
-  ":!scripts/new-project.ts",
+  ":!scripts/new-project*",
   ":!scripts/lib/new-project*",
 ).split("\0");
 
@@ -73,6 +73,7 @@ if (!oxfmt()) {
 // template, needs these files, and runs this script itself
 for (const file of [
   "scripts/new-project.ts",
+  "scripts/new-project.test.ts",
   "scripts/lib/new-project.ts",
   "scripts/lib/new-project.test.ts",
   "scripts/init-project.ts",

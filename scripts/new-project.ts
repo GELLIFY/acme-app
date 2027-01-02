@@ -3,15 +3,22 @@
  *
  *   pnpm new:project GELLIFY/my-product "My Product" @GELLIFY/my-team "What it does and who uses it."
  *
- * It looks at what is there before each step, so running it again changes only what is missing. What
- * it decides is in scripts/lib/new-project.ts, and what it leaves to a person in docs/new-project.md.
+ * It looks at what is there before each step, so running it again changes only what is missing. It works in
+ * a fresh clone that it deletes at the end, and never changes one that a person has. What it decides is in scripts/lib/new-project.ts, and what it leaves to a person in docs/new-project.md.
  *
  * To try a change to the template before it is on main, push its branch and set TEMPLATE_BRANCH=<branch>:
  * the new project then starts with the files of that branch.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { join, resolve } from "node:path";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+} from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 
 import { ownerWarning } from "./lib/init-project";
@@ -19,6 +26,7 @@ import {
   adaptRules,
   allowsGateGuard,
   ciState,
+  differences,
   type Found,
   gatePolicy,
   hasPlugin,
@@ -28,10 +36,12 @@ import {
   knowsWorkflows,
   labelsToCreate,
   missingRules,
-  nameFrom,
+  nameRefusal,
   parseRequest,
+  otherRegistry,
   otherStaging,
   planRefusal,
+  registryTag,
   repositoryState,
   type Request,
   type Ruleset,
@@ -84,10 +94,16 @@ function find<T>(ask: () => T): T | undefined {
 }
 
 /** Runs a program that a person watches, and returns what it printed. */
-async function show(program: string, args: string[], cwd: string) {
+async function show(
+  program: string,
+  args: string[],
+  cwd: string,
+  env: Record<string, string> = {},
+) {
   console.log(`\n$ ${[program, ...args].join(" ")}`);
   const child = spawn(program, args, {
     cwd,
+    env: { ...process.env, ...env },
     // It may ask something
     stdio: ["inherit", "pipe", "pipe"],
   });
@@ -143,17 +159,35 @@ function report(name: string, outcome: Outcome, why: string) {
   console.log(`\n${line}`);
 }
 
+/** Folders to delete at the end, also after Ctrl-C. */
+const temporary: string[] = [];
+process.on("exit", () => {
+  for (const path of temporary) {
+    try {
+      rmSync(path, { recursive: true, force: true, maxRetries: 3 });
+    } catch {
+      console.error(`Delete this folder yourself: ${path}`);
+    }
+  }
+});
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  process.on(signal, () => process.exit(130));
+}
+
 const root = resolve(import.meta.dir, "..");
 const packageName = (json: string) =>
   (JSON.parse(json) as { name?: string }).name ?? "";
 
 async function main() {
   const began = Date.now();
+  let work: string | undefined;
   const parsed = parseRequest(process.argv.slice(2));
   if (typeof parsed === "string") return stop(`${parsed}\n\n${usage}`);
   const request = parsed;
   const { repo, slug, owner } = request;
   const [account = "", name = ""] = repo.split("/");
+  const refusal = nameRefusal(slug);
+  if (refusal) stop(refusal);
 
   // ---- Everything that can stop it before the first change ----
 
@@ -295,7 +329,8 @@ async function main() {
       );
     }
   }
-  if (request.aws) await checkAws(request);
+  const aws = request.aws ? await checkAws(request) : undefined;
+  const branchToTry = state === "named" ? "" : process.env.TEMPLATE_BRANCH;
 
   // ---- The question ----
 
@@ -306,8 +341,13 @@ async function main() {
     state === "missing"
       ? `create it, ${visibility}`
       : "it is there, and comes from the template: do only what is missing"
+  }${
+    branchToTry
+      ? `
+  Files    of the branch ${branchToTry} of the template, because TEMPLATE_BRANCH is set`
+      : ""
   }
-  Clone    ${folder}${isCloned ? ", which is there" : ""}
+  Clone    ${folder}${isCloned ? ", which is there and stays as it is" : ""}
   Name     ${request.name} (${slug}), code owner ${owner}${
     state === "named"
       ? ": it has the name already"
@@ -353,15 +393,6 @@ async function main() {
   });
   const facts = get<{ private: boolean }>(`repos/${repo}`);
 
-  if (isCloned) {
-    report("Clone", "already done", folder);
-  } else {
-    gh("repo", "clone", repo, folder, "--", "--quiet");
-    report("Clone", "done", folder);
-  }
-  // As Claude writes it down, for the plugin
-  folder = realpathSync(folder);
-
   const readWorkflows = () =>
     get<{ workflows: Workflow[] }>(
       `repos/${repo}/actions/workflows?per_page=100`,
@@ -401,18 +432,42 @@ async function main() {
   }
 
   if (named) {
-    report("Name", "already done", `main has the name ${slug}`);
+    const lacks = differences(
+      {
+        codeOwners: find(() => readMain(".github/CODEOWNERS")),
+        agents: find(() => readMain("AGENTS.md")),
+      },
+      request,
+    );
+    report(
+      "Name",
+      "already done",
+      lacks.length > 0
+        ? `main has the name ${slug}, but not ${lacks.join(" and ")}. Nothing was changed`
+        : `main has the name ${slug}`,
+    );
   } else {
     await giveName();
     report("Name", "done", `${slug}, with green checks, pushed to main`);
   }
+
+  if (!isCloned) {
+    gh("repo", "clone", repo, folder, "--", "--quiet");
+    await install(folder);
+    report("Clone", "done", folder);
+  } else {
+    const why = named ? "" : ". It is as it was: get the name with git pull";
+    report("Clone", "already done", folder + why);
+  }
+  // As Claude writes it down, for the plugin
+  folder = realpathSync(folder);
 
   // ---- What GitHub does with it ----
 
   // Right after a push GitHub may still answer with the commit before
   const head = named
     ? gh("api", `repos/${repo}/commits/main`, "--jq", ".sha")
-    : read("git", ["rev-parse", "HEAD"], folder);
+    : read("git", ["rev-parse", "HEAD"], await workplace());
   const runs = () =>
     get<{ workflow_runs: Run[] }>(
       `repos/${repo}/actions/workflows/ci.yml/runs?event=push&branch=main&head_sha=${head}`,
@@ -486,7 +541,7 @@ async function main() {
       ? "without --aws nothing looks at AWS. GitHub releases to staging"
       : "nothing was touched there. Later: the same command with --aws";
     report("Staging on AWS", "skipped", why);
-  } else if (staging) {
+  } else if (staging && aws?.isStageThere) {
     report("Staging on AWS", "already done", "GitHub can release to it");
   } else {
     staging = await createStaging();
@@ -494,26 +549,30 @@ async function main() {
 
   // ---- What is left ----
 
-  const isIn = (path: string) => existsSync(join(folder, path));
+  const isIn = (path: string, where = folder) => existsSync(join(where, path));
+  // What main has. The clone of a person can be older
+  const files = work ?? folder;
   const sender = "src/server/services/email-service.ts";
   const left = whatIsLeft(request, {
     folder,
+    template: root,
     // {owner} and {repo} come from the folder
     ownerWarning: ownerWarning(owner, (args) => read("gh", args, folder)),
     gatePolicyMissing,
     pluginMissing: !hasClaudePlugin(),
     envMissing: !isIn(".env"),
     senderUnchanged:
-      isIn(sender) &&
-      readFileSync(join(folder, sender), "utf8").includes(
+      isIn(sender, files) &&
+      readFileSync(join(files, sender), "utf8").includes(
         `noreply@${slug}.gellify.dev`,
       ),
-    guideThere: isIn("docs/new-project.md"),
+    guideThere: isIn("docs/new-project.md", files),
     staging: !staging
       ? "none"
       : get<unknown[]>(`repos/${repo}/deployments?environment=staging`).length
         ? "released"
         : "empty",
+    emailKeyThere: staging && aws !== undefined && (await aws.hasEmailKey()),
   });
   const took = Math.round((Date.now() - began) / 1000);
   console.log(`
@@ -530,62 +589,54 @@ What is left to you:
 
   // ---- The longer steps ----
 
-  /** Gives the clone its name, and pushes it when the checks pass. */
+  async function install(path: string) {
+    const args = ["install", "--frozen-lockfile"];
+    await must("pnpm", args, path, "The packages can't be installed.");
+  }
+
+  /**
+   * A fresh clone of main, with its packages. What a person has in theirs must not end up on main or in
+   * the image, and what a stopped run left must not either.
+   */
+  async function workplace() {
+    if (work) return work;
+    // Next to the clone, because git can have other settings in other places
+    mkdirSync(dirname(folder), { recursive: true });
+    const path = mkdtempSync(join(dirname(folder), `${name}-in-progress-`));
+    temporary.push(path);
+    gh("repo", "clone", repo, path, "--", "--quiet");
+    work = path;
+    return path;
+  }
+
+  /** Gives main its name, when the checks pass. */
   async function giveName() {
-    const git = (...args: string[]) => read("git", args, folder);
-    const branch = git("branch", "--show-current");
-    if (branch !== "main") {
-      stop(`${folder} is on "${branch}". Run there: git switch main`);
-    }
-    let from = nameFrom({
-      committed: packageName(git("show", "HEAD:package.json")) === slug,
-      initDone: !existsSync(join(folder, "scripts/init-project.ts")),
-      dirty: git("status", "--porcelain") !== "",
-    });
-    if (from === "redo") {
-      git("stash", "push", "--include-untracked", "--message", "new:project");
-      console.log(
-        "\nAn earlier run stopped halfway. Its changes are in `git stash list`.",
-      );
-      from = "start";
-    }
-    if (from === "start") {
-      const branchToTry = process.env.TEMPLATE_BRANCH;
-      if (branchToTry) {
-        git("fetch", "--quiet", here.url, branchToTry);
-        git("read-tree", "-u", "--reset", "FETCH_HEAD");
-        if (git("status", "--porcelain")) {
-          git("commit", "--quiet", "--message", `chore: try ${branchToTry}`);
-        }
+    const path = await workplace();
+    const git = (...args: string[]) => read("git", args, path);
+    if (branchToTry) {
+      // After the dashes nothing is an option
+      git("fetch", "--quiet", "--", here.url, branchToTry);
+      git("read-tree", "-u", "--reset", "FETCH_HEAD");
+      if (git("status", "--porcelain")) {
+        git("commit", "--quiet", "--message", `chore: try ${branchToTry}`);
       }
-      await must(
-        "pnpm",
-        ["install", "--frozen-lockfile"],
-        folder,
-        "The packages can't be installed.",
-      );
-      await must(
-        "pnpm",
-        ["init:project", request.name, owner, request.description],
-        folder,
-        "The project has no name yet.",
-      );
     }
-    if (from !== "push") {
-      await must(
-        "pnpm",
-        ["check"],
-        folder,
-        `The checks fail. Fix them in ${folder}, without a commit.`,
-      );
-      git("add", "--all");
-      git(
-        "commit",
-        "--quiet",
-        "--message",
-        `chore: start ${request.name} from the template`,
-      );
-    }
+    await install(path);
+    await must(
+      "pnpm",
+      ["init:project", request.name, owner, request.description],
+      path,
+      "The project has no name yet.",
+    );
+    await must(
+      "pnpm",
+      ["check"],
+      path,
+      "The checks fail with this name, so nothing was pushed.",
+    );
+    git("add", "--all");
+    const message = `chore: start ${request.name} from the template`;
+    git("commit", "--quiet", "--message", message);
     git("push", "--quiet", "origin", "main");
   }
 
@@ -640,11 +691,12 @@ What is left to you:
         // What GitHub says about a rule it doesn't have here isn't documented, so try without it
         if (!String(error).includes("(HTTP 422)")) throw error;
         send("POST", path, adaptRules(file, { previews, queue: false }));
+        const [reason = ""] = String(error).split("\n");
         report(title, "done", `a pull request and its checks${without}`);
         report(
           "Merge queue",
           "refused",
-          "this repository can't have one. A person merges, see docs/agents/landing.md",
+          `GitHub took the rules only without it (${reason}). A person merges, see docs/agents/landing.md`,
         );
       }
     } catch (error) {
@@ -682,61 +734,57 @@ What is left to you:
     );
   }
 
-  /** Asks with the code of the new project, which knows the name of its own registry. */
-  async function hasImage() {
-    const { newestImage } = (await import(
-      join(folder, "scripts/aws/images.ts")
-    )) as typeof import("./aws/images");
-    try {
-      await newestImage();
-      return true;
-    } catch (error) {
-      if (String(error).includes("Run `pnpm aws push` first")) return false;
-      throw error;
-    }
-  }
-
   /** Returns whether GitHub can release to the stage. */
   async function createStaging() {
     const title = "Staging on AWS";
-    const git = (...args: string[]) => read("git", args, folder);
-    git("fetch", "--quiet", "origin", "main");
-    if (
-      git("status", "--porcelain") ||
-      git("rev-parse", "HEAD") !== git("rev-parse", "FETCH_HEAD")
-    ) {
+    // Only a run that gave the name has the packages already
+    const isNew = !work;
+    const path = await workplace();
+    if (isNew) await install(path);
+    // The code of the project, which knows the names it uses on AWS
+    const load = (file: string) => import(join(path, "scripts/aws", file));
+    const { project } = (await load(
+      "shared.ts",
+    )) as typeof import("./aws/shared");
+    // Whose the names on AWS are was looked up for this one
+    if (project !== slug) {
       stop(
-        `The image is built from ${folder}, which isn't what main has. Run there: git switch main && git pull`,
+        `The project is called ${project} on AWS, in scripts/aws/shared.ts, and not ${slug}.`,
       );
     }
-    if (!existsSync(join(folder, "node_modules"))) {
-      await must(
-        "pnpm",
-        ["install", "--frozen-lockfile"],
-        folder,
-        "The packages can't be installed.",
-      );
-    }
-    const aws = (...args: string[]) => show("pnpm", ["aws", ...args], folder);
-    const up = () =>
-      aws(
-        "up",
-        "staging",
-        "--github",
-        "--cloudfront",
-        ...(request.yes ? ["--yes"] : []),
-      );
+    const { newestImage } = (await load(
+      "images.ts",
+    )) as typeof import("./aws/images");
+    const hasImage = await newestImage().then(
+      () => true,
+      (error) => {
+        if (String(error).includes("Run `pnpm aws push` first")) return false;
+        throw error;
+      },
+    );
+    const aws = (args: string[], env = {}) =>
+      show("pnpm", ["aws", ...args], path, env);
     // A stage can't be planned without an image. The question at the start was also about this one
-    if (await hasImage()) {
+    if (hasImage) {
       report("Image on AWS", "already done", "the registry has one");
     } else {
       console.log("\nThe stage needs an image first. This takes some minutes.");
-      if (!(await aws("push", "--yes")).ok) {
+      // So that a later run knows whose the registry is, if this one stops before the stage is there
+      const tags = [process.env.STAGE_TAGS, `${registryTag}=${repo}`];
+      const env = { STAGE_TAGS: tags.filter(Boolean).join(",") };
+      if (!(await aws(["push", "--yes"], env)).ok) {
         stop("The image isn't in the registry.");
       }
       report("Image on AWS", "done", "a first one is in the registry");
     }
-    const stage = await up();
+    const answer = request.yes ? ["--yes"] : [];
+    const stage = await aws([
+      "up",
+      "staging",
+      "--github",
+      "--cloudfront",
+      ...answer,
+    ]);
     if (!stage.ok) stop("The stage isn't ready.");
     // `up` has asked, and this is what it says after a no
     if (saidNo(stage.text)) {
@@ -744,7 +792,7 @@ What is left to you:
       report(title, "skipped", why);
       return false;
     }
-    if (!(await aws("github", "staging")).ok) {
+    if (!(await aws(["github", "staging"])).ok) {
       stop("GitHub can't release to the stage.");
     }
     report(title, "done", "the next merge is released by Deploy staging");
@@ -762,8 +810,10 @@ async function checkAws({ repo, slug }: Request) {
     Promise.all([
       import("@aws-sdk/client-sts"),
       import("@aws-sdk/client-cloudformation"),
+      import("@aws-sdk/client-ecr"),
+      import("@aws-sdk/client-ssm"),
     ]);
-  const [sts, cloudFormation] = await load().catch(() =>
+  const [sts, cloudFormation, ecr, ssm] = await load().catch(() =>
     stop("Run `pnpm install` here first. --aws needs it."),
   );
   const region = "eu-central-1";
@@ -776,25 +826,59 @@ async function checkAws({ repo, slug }: Request) {
   if (Account !== wanted) {
     stop("AWS_PROFILE signs in to another account than AWS_ACCOUNT_ID.");
   }
-  const { Stacks } = await new cloudFormation.CloudFormationClient({ region })
-    .send(
-      new cloudFormation.DescribeStacksCommand({
-        StackName: `${slug}-stage-staging`,
-      }),
-    )
-    .catch((error) => {
+  const stacks = new cloudFormation.CloudFormationClient({ region });
+  const findStack = async (StackName: string) => {
+    const command = new cloudFormation.DescribeStacksCommand({ StackName });
+    const { Stacks } = await stacks.send(command).catch((error) => {
       if (String(error).includes("does not exist")) return { Stacks: [] };
       throw error;
     });
-  const [stack] = Stacks ?? [];
-  // A question that nobody answered leaves one with nothing in it
-  if (!stack || stack.StackStatus === "REVIEW_IN_PROGRESS") return;
-  const other = otherStaging(
-    stack.Parameters?.find((p) => p.ParameterKey === "GitHubSubject")
-      ?.ParameterValue,
-    repo,
-  );
-  if (other) stop(other);
+    // A question that nobody answered leaves one with nothing in it
+    return Stacks?.find((s) => s.StackStatus !== "REVIEW_IN_PROGRESS");
+  };
+
+  const stage = await findStack(`${slug}-stage-staging`);
+  if (stage) {
+    const trusted = stage.Parameters?.find(
+      (p) => p.ParameterKey === "GitHubSubject",
+    )?.ParameterValue;
+    const other = otherStaging(trusted, repo);
+    if (other) stop(other);
+  } else {
+    // The registry of a stage that is ours is ours too
+    const registry = process.env.STAGE_REGISTRY || `${slug}-images`;
+    const exists = await new ecr.ECRClient({ region })
+      .send(
+        new ecr.DescribeRepositoriesCommand({ repositoryNames: [registry] }),
+      )
+      .then(
+        () => true,
+        (error) => {
+          if (error instanceof ecr.RepositoryNotFoundException) return false;
+          throw error;
+        },
+      );
+    const stack = await findStack(registry);
+    const there = { tags: stack?.Tags, exists: exists || stack !== undefined };
+    const other = otherRegistry(there, repo);
+    if (other) stop(other);
+  }
+
+  return {
+    isStageThere: stage !== undefined,
+    /** Only for the list at the end, so a question that fails must not fail the run. */
+    hasEmailKey: () =>
+      new ssm.SSMClient({ region })
+        .send(
+          new ssm.GetParameterCommand({
+            Name: `/${slug}-stage-staging/RESEND_API_KEY`,
+          }),
+        )
+        .then(
+          () => true,
+          () => false,
+        ),
+  };
 }
 
 async function confirm(question: string) {
