@@ -11,25 +11,23 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-// Runs the real script with a fake `gh` that gives these answers. Their shape is recorded from
-// GitHub: the pull request and its checks from this repo, the rules from one that has a queue
+// Runs the real script with a fake `gh` that gives these answers, and that refuses GraphQL like a
+// cloud session. The shape of the pull request, its checks and the rules is recorded from GitHub's
+// REST API. The answers of the merge are written from its documentation
 const head = "7d62d00cdddc94843193fb5ccc6002c5f97dcd9f";
 const otherCommit = "a".repeat(40);
 
+/** A check run with the workflow run it belongs to, or a commit status. */
 type Check = {
   name?: string;
   status?: string;
   conclusion?: string | null;
+  app?: { id: number };
+  check_suite?: { id: number };
+  /** Not in GitHub's answer: `land` puts it in the list of workflow runs */
+  run?: { event: string; workflow_id: number | null };
   context?: string;
   state?: string;
-  checkSuite?: {
-    databaseId: number;
-    app: { databaseId: number };
-    workflowRun: {
-      event: string;
-      workflow: { databaseId: number | null };
-    } | null;
-  };
 };
 // GitHub tells workflows apart by a number: two files can have the same `name:`
 const workflows = ["CI", "Gate guard", "Deploy preview", "Security", "Other"];
@@ -40,25 +38,27 @@ const job = (
   conclusion: string | null,
   run = 1,
   event = "pull_request",
-): Check => ({
-  name,
-  status: conclusion ? "COMPLETED" : "IN_PROGRESS",
-  conclusion,
-  checkSuite: {
-    databaseId: run,
-    app: { databaseId: 15368 },
-    workflowRun: {
-      event,
-      workflow: { databaseId: workflows.indexOf(workflow) },
+): Check => {
+  const workflow_id = workflows.indexOf(workflow);
+  return {
+    name,
+    status: conclusion ? "completed" : "in_progress",
+    conclusion,
+    app: { id: 15368 },
+    // Every run has a suite of its own
+    check_suite: {
+      id: run * 100 + workflow_id * 10 + (event === "push" ? 1 : 0),
     },
-  },
-});
+    run: { event, workflow_id },
+  };
+};
 /** The same check from another app. GitHub Actions is app 15368. */
-const fromApp = (name: string, databaseId = 1): Check => ({
+const fromApp = (name: string, id = 1): Check => ({
   name,
-  status: "COMPLETED",
-  conclusion: "SUCCESS",
-  checkSuite: { databaseId, app: { databaseId: 99 }, workflowRun: null },
+  status: "completed",
+  conclusion: "success",
+  app: { id: 99 },
+  check_suite: { id },
 });
 /** A job of a workflow that GitHub gives no number for. */
 const jobWithoutWorkflowId = (
@@ -66,33 +66,29 @@ const jobWithoutWorkflowId = (
   conclusion: string,
   run: number,
 ): Check => ({
-  name,
-  status: "COMPLETED",
-  conclusion,
-  checkSuite: {
-    databaseId: run,
-    app: { databaseId: 15368 },
-    workflowRun: { event: "pull_request", workflow: { databaseId: null } },
-  },
+  ...job("CI", name, conclusion, run),
+  run: { event: "pull_request", workflow_id: null },
 });
-const lint = job("CI", "Lint", "SUCCESS");
+const lint = job("CI", "Lint", "success");
 const others = [
-  job("Gate guard", "Gate guard", "SUCCESS"),
-  job("Deploy preview", "Deploy preview", "SKIPPED"),
+  job("Gate guard", "Gate guard", "success"),
+  job("Deploy preview", "Deploy preview", "skipped"),
   // Not required, so it doesn't count
-  job("Security", "Audit", "FAILURE"),
+  job("Security", "Audit", "failure"),
 ];
 
+const repo: { id?: number; default_branch: string } = {
+  id: 798269217,
+  default_branch: "main",
+};
 const pullRequest = {
-  id: "PR_kwDOL5SfIc8AAAABb8qFIA",
-  state: "OPEN",
-  isDraft: false as boolean | null,
-  isCrossRepository: false as boolean | null,
-  mergeable: "MERGEABLE",
-  headRefOid: head,
-  baseRefName: "main",
-  isInMergeQueue: false,
-  isMergeQueueEnabled: true as boolean | null,
+  number: 7,
+  state: "open",
+  merged: false,
+  draft: false as boolean | null,
+  mergeable: true as boolean | null,
+  head: { sha: head, repo: { id: repo.id } as { id?: number } | null },
+  base: { ref: "main", repo },
 };
 const requiredChecks = {
   type: "required_status_checks",
@@ -115,43 +111,56 @@ const mergeQueue = {
   parameters: { merge_method: "SQUASH" },
 };
 
+const uuid = "4f1b1b0e-3c0d-4a57-9d0e-0f6f4f0f8f11";
+const pending = {
+  status: "pending",
+  details: {
+    message: "The merge is running in the background.",
+    uuid,
+    merge_action: "merge_queue",
+    expected_head_sha: head,
+  },
+};
+const enqueued = {
+  status: "enqueued",
+  details: { message: "The pull request was added to the merge queue." },
+};
+const failed = {
+  status: "failed",
+  details: { message: "The head commit changed." },
+};
+
 type Answers = {
   pr?: Partial<typeof pullRequest>;
-  defaultBranch?: string;
-  /** `null` is a commit without any check */
-  checks?: Check[] | null;
+  checks?: Check[];
   checksOf?: string;
-  moreChecks?: boolean;
+  statusesOf?: string;
+  /** How many GitHub says there are, whatever it lists */
+  totals?: { checks?: number; statuses?: number; runs?: number };
   /** Whole answers. `null` is a `gh` that fails, and "" one that says nothing */
-  prAnswer?: string | null;
+  prAnswer?: "" | null;
   rules?: unknown[] | "" | null;
+  checkRuns?: "" | null;
+  statuses?: "" | null;
+  runs?: object | "" | null;
   queued?: object | "" | null;
+  /** What GitHub says when asked how the merge went */
+  outcome?: object | "" | null;
 };
 
 // The exact calls, so one more on any path fails the tests
-const readPullRequest = [
-  "api graphql -F owner={owner} -F repo={repo} -F number=7 -f query=",
-  "query($owner: String!, $repo: String!, $number: Int!) {",
-  "repository(owner: $owner, name: $repo) {",
-  "defaultBranchRef { name }",
-  "pullRequest(number: $number) {",
-  "id state isDraft isCrossRepository mergeable headRefOid baseRefName",
-  "isInMergeQueue isMergeQueueEnabled",
-  "commits(last: 1) { nodes { commit { oid statusCheckRollup {",
-  "contexts(first: 100) { pageInfo { hasNextPage } nodes {",
-  "... on CheckRun { name status conclusion",
-  "checkSuite { databaseId app { databaseId }",
-  "workflowRun { event workflow { databaseId } } } }",
-  "... on StatusContext { context state }",
-  "} } } } } } } } }",
-].join(" ");
-const readRules = "api repos/{owner}/{repo}/rules/branches/main?per_page=100";
-const enqueue = [
-  `api graphql -f id=${pullRequest.id} -f head=${head} -f query=`,
-  "mutation($id: ID!, $head: GitObjectID!) {",
-  "enqueuePullRequest(input: { pullRequestId: $id, expectedHeadOid: $head }) {",
-  "mergeQueueEntry { position } } }",
-].join(" ");
+const api = "api repos/{owner}/{repo}";
+const readPullRequest = `${api}/pulls/7`;
+const readRules = `${api}/rules/branches/main?per_page=100`;
+const readChecks = [
+  `${api}/commits/${head}/check-runs?per_page=100`,
+  `${api}/commits/${head}/status?per_page=100`,
+  `${api}/actions/runs?head_sha=${head}&per_page=100`,
+];
+const readAll = [readPullRequest, readRules, ...readChecks];
+const version = "-H X-GitHub-Api-Version: 2026-03-10";
+const enqueue = `api -X PUT repos/{owner}/{repo}/pulls/7/merge-async ${version} -f merge_action=merge_queue -f sha=${head}`;
+const readOutcome = `${api}/pulls/7/merge-async/${uuid} ${version}`;
 
 let folder: string;
 let bin: string;
@@ -165,14 +174,21 @@ beforeAll(() => {
     `printf '%s ' "$@" >>"${folder}/calls"
 printf '\\0' >>"${folder}/calls"
 case "$*" in
-  *mutation*) answer=queued ;;
-  "api graphql"*) answer=pr ;;
+  "api graphql"* | pr* | issue*) echo "gh: GitHub GraphQL is not available" >&2; exit 1 ;;
+  "api -X PUT repos/{owner}/{repo}/pulls/7/merge-async "*) answer=queued ;;
+  "api repos/{owner}/{repo}/pulls/7/merge-async/"*) answer=outcome ;;
+  "api repos/{owner}/{repo}/pulls/7") answer=pr ;;
   "api repos/{owner}/{repo}/rules/branches/"*) answer=rules ;;
+  *"/check-runs?"*) answer=checkRuns ;;
+  *"/status?"*) answer=statuses ;;
+  *"/actions/runs?"*) answer=runs ;;
   *) answer=none ;;
 esac
 [ -e "${folder}/$answer" ] || { echo "gh: HTTP 502" >&2; exit 1; }
 cat "${folder}/$answer"`,
   );
+  // The script waits between two questions about the merge
+  writeTool(bin, "sleep", "exit 0");
 });
 afterAll(() => rmSync(folder, { recursive: true, force: true }));
 
@@ -189,38 +205,49 @@ function land(
   answers: Answers = {},
   { path = `${bin}:${process.env.PATH}`, script = "scripts/land.sh" } = {},
 ) {
-  const {
-    checks = [lint, ...others],
-    rules = [mergeQueue, requiredChecks],
-    queued = {
-      data: { enqueuePullRequest: { mergeQueueEntry: { position: 2 } } },
+  const { checks = [lint, ...others], totals = {} } = answers;
+  const jobs = checks.filter((check) => check.name);
+  const commitStatuses = checks.filter((check) => check.context);
+  const workflowRuns = new Map(
+    jobs.flatMap(({ run, check_suite }) =>
+      run && check_suite
+        ? [[check_suite.id, { ...run, check_suite_id: check_suite.id }]]
+        : [],
+    ),
+  );
+  const files = {
+    pr: { ...pullRequest, ...answers.pr },
+    rules: [mergeQueue, requiredChecks],
+    checkRuns: {
+      total_count: totals.checks ?? jobs.length,
+      check_runs: jobs.map(({ run: _run, ...check }) => ({
+        ...check,
+        head_sha: answers.checksOf ?? head,
+      })),
     },
-  } = answers;
-  const rollup = checks && {
-    contexts: {
-      pageInfo: { hasNextPage: answers.moreChecks ?? false },
-      nodes: checks,
+    statuses: {
+      sha: answers.statusesOf ?? head,
+      total_count: totals.statuses ?? commitStatuses.length,
+      statuses: commitStatuses,
     },
+    runs: {
+      total_count: totals.runs ?? workflowRuns.size,
+      workflow_runs: [...workflowRuns.values()],
+    },
+    queued: enqueued,
+    outcome: enqueued,
+    ...Object.fromEntries(
+      Object.entries({
+        pr: answers.prAnswer,
+        rules: answers.rules,
+        checkRuns: answers.checkRuns,
+        statuses: answers.statuses,
+        runs: answers.runs,
+        queued: answers.queued,
+        outcome: answers.outcome,
+      }).filter(([, answer]) => answer !== undefined),
+    ),
   };
-  const commit = {
-    oid: answers.checksOf ?? head,
-    statusCheckRollup: rollup,
-  };
-  const {
-    prAnswer = {
-      data: {
-        repository: {
-          defaultBranchRef: { name: answers.defaultBranch ?? "main" },
-          pullRequest: {
-            ...pullRequest,
-            ...answers.pr,
-            commits: { nodes: [{ commit }] },
-          },
-        },
-      },
-    },
-  } = answers;
-  const files = { pr: prAnswer, rules, queued };
   rmSync(join(folder, "calls"), { force: true });
   for (const [name, content] of Object.entries(files)) {
     rmSync(join(folder, name), { force: true });
@@ -256,9 +283,9 @@ const refused = (reason: string, calls: string[]) => ({
 });
 const landed = {
   exitCode: 0,
-  stdout: `#7 is in the merge queue at ${head}, position 2\n`,
+  stdout: `#7 is in the merge queue at ${head}\n`,
   stderr: "",
-  calls: [readPullRequest, readRules, enqueue],
+  calls: [...readAll, enqueue],
 };
 const stopped = (calls: string[]) => ({
   exitCode: expect.any(Number),
@@ -277,82 +304,129 @@ describe("pnpm land", () => {
     expect(land(["7", "--head", head])).toEqual(landed);
   });
 
-  it("leaves a pull request that is already in the queue where it is", () => {
-    expect(land(["7"], { pr: { isInMergeQueue: true } })).toEqual({
-      exitCode: 0,
-      stdout: "#7 is already in the merge queue\n",
-      stderr: "",
-      calls: [readPullRequest],
+  it("waits until GitHub says that it is in the queue", () => {
+    expect(land(["7"], { queued: pending })).toEqual({
+      ...landed,
+      calls: [...landed.calls, readOutcome],
+    });
+  });
+
+  it("never reports success when the merge failed, then or later", () => {
+    const reason =
+      "GitHub didn't accept #7 in the merge queue: The head commit changed.";
+    expect(land(["7"], { queued: failed })).toEqual(
+      refused(reason, landed.calls),
+    );
+    expect(land(["7"], { queued: pending, outcome: failed })).toEqual(
+      refused(reason, [...landed.calls, readOutcome]),
+    );
+  });
+
+  it("never reports success for an answer that is not the queue", () => {
+    for (const status of ["merged", "ENQUEUED", "later"]) {
+      const answer = { status, details: { message: "?" } };
+      const reason = `GitHub answered "${status}" for #7, not "enqueued". Look at the pull request before you try again`;
+      expect(land(["7"], { queued: answer })).toEqual(
+        refused(reason, landed.calls),
+      );
+      expect(land(["7"], { queued: pending, outcome: answer })).toEqual(
+        refused(reason, [...landed.calls, readOutcome]),
+      );
+    }
+  });
+
+  it("gives up when GitHub never says how the merge went", () => {
+    const calls = [...landed.calls, ...Array(30).fill(readOutcome)];
+    const unknown = refused(
+      "GitHub hasn't said yet if #7 is in the merge queue. Look at the pull request before you try again",
+      calls,
+    );
+    expect(land(["7"], { queued: pending, outcome: pending })).toEqual(unknown);
+    // One that fails is asked again too
+    expect(land(["7"], { queued: pending, outcome: null })).toEqual({
+      ...unknown,
+      stderr: "gh: HTTP 502\n".repeat(30) + unknown.stderr,
     });
   });
 
   it("reads the rules of the default branch, whatever its name", () => {
-    const answers = { defaultBranch: "team/x", pr: { baseRefName: "team/x" } };
-    expect(land(["7"], answers)).toEqual({
+    const base = { ref: "team/x", repo: { ...repo, default_branch: "team/x" } };
+    expect(land(["7"], { pr: { base } })).toEqual({
       ...landed,
-      calls: [readPullRequest, readRules.replace("main", "team%2Fx"), enqueue],
+      calls: landed.calls.map((call) =>
+        call === readRules ? call.replace("main", "team%2Fx") : call,
+      ),
     });
   });
 
   const notKnownYet =
     "GitHub doesn't know yet if #7 can be merged. Try again in a moment";
-  const queueOff =
-    "the merge queue is off for main. An admin turns it on, see docs/new-project.md";
   const fork =
     "#7 comes from a fork. A person has to bring its commits into a branch of this repo";
   it.each<[string, Answers, string]>([
-    ["a closed one", { pr: { state: "CLOSED" } }, "#7 is CLOSED, not open"],
-    ["a merged one", { pr: { state: "MERGED" } }, "#7 is MERGED, not open"],
-    ["a fork", { pr: { isCrossRepository: true } }, fork],
-    ["an unknown origin", { pr: { isCrossRepository: null } }, fork],
+    ["a closed one", { pr: { state: "closed" } }, "#7 is CLOSED, not open"],
+    [
+      "a merged one",
+      { pr: { state: "closed", merged: true } },
+      "#7 is MERGED, not open",
+    ],
+    ["a fork", { pr: { head: { sha: head, repo: { id: 1 } } } }, fork],
+    ["an unknown origin", { pr: { head: { sha: head, repo: null } } }, fork],
+    [
+      "an origin and a base that are both unknown",
+      {
+        pr: {
+          head: { sha: head, repo: null },
+          base: { ref: "main", repo: { default_branch: "main" } },
+        },
+      },
+      fork,
+    ],
     [
       "another base branch",
-      { pr: { baseRefName: "release" } },
+      { pr: { base: { ref: "release", repo } } },
       "#7 goes into release, not into main",
     ],
-    ["a queue that is off", { pr: { isMergeQueueEnabled: false } }, queueOff],
-    ["an unknown queue", { pr: { isMergeQueueEnabled: null } }, queueOff],
-    ["a draft", { pr: { isDraft: true } }, "#7 is a draft"],
-    ["an unknown draft", { pr: { isDraft: null } }, "#7 is a draft"],
-    [
-      "a conflict",
-      { pr: { mergeable: "CONFLICTING" } },
-      "#7 has conflicts with main",
-    ],
-    ["an unknown merge", { pr: { mergeable: "UNKNOWN" } }, notKnownYet],
-    [
-      "checks of another commit",
-      { checksOf: otherCommit },
-      "GitHub is still reading the last push to #7. Try again in a moment",
-    ],
+    ["a draft", { pr: { draft: true } }, "#7 is a draft"],
+    ["an unknown draft", { pr: { draft: null } }, "#7 is a draft"],
+    ["a conflict", { pr: { mergeable: false } }, "#7 has conflicts with main"],
+    ["an unknown merge", { pr: { mergeable: null } }, notKnownYet],
   ])("refuses %s", (_, answers, reason) => {
     expect(land(["7"], answers)).toEqual(refused(reason, [readPullRequest]));
   });
 
-  it("refuses when the last commit is not the reviewed one, even in the queue", () => {
-    for (const isInMergeQueue of [false, true]) {
-      expect(
-        land(["7", "--head", otherCommit], { pr: { isInMergeQueue } }),
-      ).toEqual(
-        refused(
-          `#7 is now at ${head}, not at the reviewed commit ${otherCommit}. Review the new commits`,
-          [readPullRequest],
-        ),
-      );
-    }
+  it("refuses a queue that is off", () => {
+    expect(land(["7"], { rules: [requiredChecks] })).toEqual(
+      refused(
+        "the merge queue is off for main. An admin turns it on, see docs/new-project.md",
+        [readPullRequest, readRules],
+      ),
+    );
   });
 
+  it("refuses when the last commit is not the reviewed one", () => {
+    expect(land(["7", "--head", otherCommit])).toEqual(
+      refused(
+        `#7 is now at ${head}, not at the reviewed commit ${otherCommit}. Review the new commits`,
+        [readPullRequest],
+      ),
+    );
+  });
+
+  const tooMany = "it has more than 100 checks, and this script reads 100";
+  const anotherCommit =
+    "GitHub gave the checks of another commit. Try again in a moment";
   const missing = (...lines: string[]) =>
     `these checks have to pass first:\n${lines.map((line) => `  ${line}`).join("\n")}`;
   it.each<[string, Answers, string]>([
     [
       "a failed check",
-      { checks: [job("CI", "Lint", "FAILURE"), ...others] },
+      { checks: [job("CI", "Lint", "failure"), ...others] },
       missing("Lint: failure"),
     ],
     [
       "a cancelled check",
-      { checks: [job("CI", "Lint", "CANCELLED"), ...others] },
+      { checks: [job("CI", "Lint", "cancelled"), ...others] },
       missing("Lint: cancelled"),
     ],
     [
@@ -367,12 +441,12 @@ describe("pnpm land", () => {
     ],
     [
       "a failed commit status",
-      { checks: [{ context: "Lint", state: "ERROR" }, ...others] },
+      { checks: [{ context: "Lint", state: "error" }, ...others] },
       missing("Lint: error"),
     ],
     [
       "a commit without any check",
-      { checks: null },
+      { checks: [] },
       missing(
         "Deploy preview: did not start",
         "Gate guard: did not start",
@@ -381,7 +455,7 @@ describe("pnpm land", () => {
     ],
     [
       "a failure in the last run of a workflow",
-      { checks: [job("CI", "Lint", "FAILURE", 2), lint, ...others] },
+      { checks: [job("CI", "Lint", "failure", 2), lint, ...others] },
       missing("Lint: failure"),
     ],
     [
@@ -391,15 +465,15 @@ describe("pnpm land", () => {
     ],
     [
       "a failure in another workflow with the same check",
-      { checks: [lint, job("Other", "Lint", "FAILURE"), ...others] },
+      { checks: [lint, job("Other", "Lint", "failure"), ...others] },
       missing("Lint: failure"),
     ],
     [
       "a failure hidden by a later run of another workflow",
       {
         checks: [
-          job("CI", "Lint", "FAILURE"),
-          job("Other", "Lint", "SUCCESS", 2),
+          job("CI", "Lint", "failure"),
+          job("Other", "Lint", "success", 2),
           ...others,
         ],
       },
@@ -409,8 +483,8 @@ describe("pnpm land", () => {
       "a failure hidden by a later run for another event",
       {
         checks: [
-          job("CI", "Lint", "FAILURE"),
-          job("CI", "Lint", "SUCCESS", 2, "push"),
+          job("CI", "Lint", "failure"),
+          job("CI", "Lint", "success", 2, "push"),
           ...others,
         ],
       },
@@ -418,7 +492,7 @@ describe("pnpm land", () => {
     ],
     [
       "a commit status in place of the job",
-      { checks: [{ context: "Lint", state: "SUCCESS" }, ...others] },
+      { checks: [{ context: "Lint", state: "success" }, ...others] },
       missing("Lint: did not start"),
     ],
     [
@@ -426,7 +500,7 @@ describe("pnpm land", () => {
       {
         checks: [
           lint,
-          { context: "Gate guard", state: "SUCCESS" },
+          { context: "Gate guard", state: "success" },
           ...others.slice(1),
         ],
       },
@@ -446,17 +520,29 @@ describe("pnpm land", () => {
       "a failure hidden by a later run of a workflow without an id",
       {
         checks: [
-          jobWithoutWorkflowId("Lint", "FAILURE", 1),
-          jobWithoutWorkflowId("Lint", "SUCCESS", 2),
+          jobWithoutWorkflowId("Lint", "failure", 1),
+          jobWithoutWorkflowId("Lint", "success", 2),
           ...others,
         ],
       },
       "some checks have no workflow id, so a failure could hide behind a later pass",
     ],
+    ["more checks than it reads", { totals: { checks: 101 } }, tooMany],
+    ["more statuses than it reads", { totals: { statuses: 101 } }, tooMany],
+    ["more workflow runs than it reads", { totals: { runs: 101 } }, tooMany],
+    ["checks of another commit", { checksOf: otherCommit }, anotherCommit],
+    ["statuses of another commit", { statusesOf: otherCommit }, anotherCommit],
     [
-      "more checks than it reads",
-      { moreChecks: true },
-      "it has more than 100 checks, and this script reads 100",
+      "a failure before a later pass when no workflow run is known",
+      {
+        checks: [
+          job("CI", "Lint", "failure"),
+          job("CI", "Lint", "success", 2),
+          ...others,
+        ],
+        runs: { total_count: 0, workflow_runs: [] },
+      },
+      missing("Lint: failure"),
     ],
     [
       "a branch that requires no checks",
@@ -465,24 +551,24 @@ describe("pnpm land", () => {
     ],
   ])("refuses %s", (_, answers, reason) => {
     expect(land(["7"], answers)).toEqual(
-      refused(`#7 is not ready: ${reason}`, [readPullRequest, readRules]),
+      refused(`#7 is not ready: ${reason}`, readAll),
     );
   });
 
   it("counts only the last run of a workflow", () => {
-    const checks = [job("CI", "Lint", "CANCELLED"), ...others];
-    checks.push(job("CI", "Lint", "SUCCESS", 2));
+    const checks = [job("CI", "Lint", "cancelled"), ...others];
+    checks.push(job("CI", "Lint", "success", 2));
     expect(land(["7"], { checks })).toEqual(landed);
   });
 
   it("accepts a neutral check", () => {
-    const checks = [job("CI", "Lint", "NEUTRAL"), ...others];
+    const checks = [job("CI", "Lint", "neutral"), ...others];
     expect(land(["7"], { checks })).toEqual(landed);
   });
 
   it("accepts a check of any app when the rule names none", () => {
     const rules = [mergeQueue, requiredChecks, requireAlso("Extra")];
-    const status = { context: "Extra", state: "SUCCESS" };
+    const status = { context: "Extra", state: "success" };
     for (const extra of [status, fromApp("Extra")]) {
       const checks = [lint, ...others, extra, fromApp("Unrelated", 2)];
       expect(land(["7"], { checks, rules })).toEqual(landed);
@@ -499,10 +585,7 @@ describe("pnpm land", () => {
     const both = [lint, fromApp("Lint")];
     for (const only of both) {
       expect(land(["7"], { checks: [only, ...others], rules })).toEqual(
-        refused(`#7 is not ready: ${missing("Lint: did not start")}`, [
-          readPullRequest,
-          readRules,
-        ]),
+        refused(`#7 is not ready: ${missing("Lint: did not start")}`, readAll),
       );
     }
     expect(land(["7"], { checks: [...both, ...others], rules })).toEqual(
@@ -514,7 +597,7 @@ describe("pnpm land", () => {
     [
       "the pull request",
       { prAnswer: null },
-      "can't read pull request #7 and its checks",
+      "can't read pull request #7",
       [readPullRequest],
     ],
     [
@@ -522,6 +605,24 @@ describe("pnpm land", () => {
       { rules: null },
       "can't read the rules of main",
       [readPullRequest, readRules],
+    ],
+    [
+      "the checks",
+      { checkRuns: null },
+      "can't read the checks of #7",
+      readAll.slice(0, 3),
+    ],
+    [
+      "the statuses",
+      { statuses: null },
+      "can't read the commit statuses of #7",
+      readAll.slice(0, 4),
+    ],
+    [
+      "the workflow runs",
+      { runs: null },
+      "can't read the workflow runs of #7",
+      readAll,
     ],
     [
       "the queue",
@@ -540,11 +641,20 @@ describe("pnpm land", () => {
   it.each<[string, Answers, string[]]>([
     ["the pull request", { prAnswer: "" }, [readPullRequest]],
     ["the rules", { rules: "" }, [readPullRequest, readRules]],
+    ["the checks", { checkRuns: "" }, readAll],
+    ["the statuses", { statuses: "" }, readAll],
+    ["the workflow runs", { runs: "" }, readAll],
     ["the queue", { queued: "" }, landed.calls],
+    ["the state of the merge", { queued: { details: {} } }, landed.calls],
     [
-      "the place in the queue",
-      { queued: { data: { enqueuePullRequest: null } } },
+      "where to ask how it went",
+      { queued: { status: "pending", details: {} } },
       landed.calls,
+    ],
+    [
+      "how it went",
+      { queued: pending, outcome: "" },
+      [...landed.calls, readOutcome],
     ],
   ])("stops on an empty answer about %s", (_, answers, calls) => {
     const result = land(["7"], answers);
@@ -603,13 +713,13 @@ describe("pnpm land", () => {
   });
 
   it("never runs a tool from node_modules or from the repo", () => {
-    const repo = join(folder, "repo");
-    const script = join(repo, "scripts/land.sh");
-    mkdirSync(join(repo, "scripts"), { recursive: true });
+    const copy = join(folder, "repo");
+    const script = join(copy, "scripts/land.sh");
+    mkdirSync(join(copy, "scripts"), { recursive: true });
     copyFileSync("scripts/land.sh", script);
     const shadows = [
-      join(repo, "tools"),
-      join(repo, "node_modules/.bin"),
+      join(copy, "tools"),
+      join(copy, "node_modules/.bin"),
       join(folder, "node_modules/.bin"),
     ];
     for (const directory of shadows) {

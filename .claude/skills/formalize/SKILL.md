@@ -29,15 +29,28 @@ becomes an issue, and if that issue is ready.
 - Change nothing in the checkout. Drafts go in your scratch folder.
 - If a permission rule or auto mode refuses a command, give the person the exact command. Don't get
   the same effect another way.
+- Use `gh api` with REST paths for GitHub, and quote them. In a cloud session `gh pr`, `gh issue` and
+  GraphQL are refused.
 
 ## 1. Understand the request
 
-For an issue number, read `gh issue view <number> --json number,title,body,comments,url`. If there is
-no request, ask for one.
+For an issue number, read the issue and its comments. If there is no request, ask for one.
+
+```sh
+gh api 'repos/{owner}/{repo}/issues/<number>' --jq '.number, .html_url, .title, .body'
+gh api --paginate 'repos/{owner}/{repo}/issues/<number>/comments?per_page=100' \
+  --jq '.[] | .user.login, .body'
+```
 
 Look at how it is today: run `git fetch origin main` and read the code and docs of `origin/main` that
 it touches, with `git show origin/main:<file>` if the checkout is somewhere else. Look for an issue
-that already asks for the same: `gh issue list --state all --search "<words>"`.
+that already asks for the same, with a few words that it could use:
+
+```sh
+gh api --paginate 'repos/{owner}/{repo}/issues?state=all&per_page=100' --jq '.[]
+  | select(.pull_request == null and ("\(.title) \(.body)" | test("<word>|<other word>"; "i")))
+  | "#\(.number) \(.state) \(.title)"'
+```
 
 Ask the person, in one message and each with the answer you recommend, what only they can decide and
 what would change "Done when". Settle the rest from the code. Go on when you can name the files that
@@ -106,7 +119,8 @@ If they want a change, go back to step 3 and show the new text.
 For a request:
 
 ```sh
-gh issue create --title "$(cat <title file>)" --body-file <body file>
+gh api 'repos/{owner}/{repo}/issues' -f title="$(cat <title file>)" -F body=@<body file> \
+  --jq '.number, .html_url'
 ```
 
 With two issues, create first the one that lands first, and put its number in the second where the

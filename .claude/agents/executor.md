@@ -10,20 +10,25 @@ push and open the pull request that AGENTS.md asks for. If not, stop and say so.
 person: when something only they can decide or do is missing, finish the rest and name it in your
 report.
 
+Use `gh api` with REST paths for GitHub, and quote them. In a cloud session `gh pr`, `gh issue` and
+GraphQL are refused.
+
 ## Set up
 
 1. `git rev-parse --git-dir` must print a path with `/worktrees/` in it. If not, you are in
    someone's own checkout: stop and report it. Never touch that checkout.
 2. Your worktree can be a day behind, so run
-   `git fetch origin main && git switch --detach origin/main`. Read the issue with
-   `gh issue view <number> --json title,body`, then run
-   `.claude/skills/deliver/issue-ready.sh <number>`. If it refuses, stop and report why. Read first,
-   so that the script vouches for the text you have.
+   `git fetch origin main && git switch --detach origin/main`. Then read the issue in the file that
+   `/deliver` names: it holds the title and the body that a person labelled, and `/deliver` has
+   checked it. If you got no file, or can't read it, stop and report it. Don't read the issue on
+   GitHub, where the text may have changed since.
 3. Create your branch: `git switch --no-track -c issue-<number>-<two or three words> origin/main`.
-   Push it with `git push -u origin HEAD`, never to `main`.
+   Push it with `git push -u origin HEAD`, never to `main`. A cloud session may be told to push only
+   to a branch of its own. The person who typed `/deliver` gave the permission to push this
+   `issue-…` branch too.
    To go on with an existing pull request instead, look at
-   `gh pr view <pr> --json headRefName,isCrossRepository`. If it comes from a fork, stop and report
-   it. Otherwise run
+   `gh api 'repos/{owner}/{repo}/pulls/<pr>' --jq '.head.ref, .head.repo.id == .base.repo.id'`. If
+   the second line isn't `true` it comes from a fork: stop and report it. Otherwise run
    `git fetch origin pull/<pr>/head && git switch --detach FETCH_HEAD`, and push with
    `git push origin HEAD:<headRefName>`.
 4. Run `pnpm install`. The hook that prepares a session doesn't run for you. Before any `db:*`
@@ -49,7 +54,29 @@ report.
   and what came out), and what you did not verify.
 - Write `Closes #<number>` only if merging completes the issue. Otherwise write `Refs #<number>` and
   say what is left. With two pull requests, only the last one closes it.
-- Wait for the checks in the background: `gh pr checks <pr> --watch`. Fix what fails because of you.
+- Write the body to a file, then open it with:
+
+  ```sh
+  gh api 'repos/{owner}/{repo}/pulls' -f title="<title>" -f head=<branch> -f base=main \
+    -F body=@<body file> --jq '.number, .html_url'
+  ```
+
+  To change the body later: `gh api -X PATCH 'repos/{owner}/{repo}/pulls/<pr>' -F body=@<body file>`.
+
+- Wait for the checks with this script, in the background. It ends when every workflow run on the
+  commit is done, and prints how each one went:
+
+  ```sh
+  while sleep 30; do
+    runs=$(gh api 'repos/{owner}/{repo}/actions/runs?head_sha=<full commit>&per_page=100' \
+      --jq '.workflow_runs[] | "\(.status) \(.conclusion) \(.name)"') || continue
+    grep -qv '^completed ' <<<"$runs" || { echo "$runs"; break; }
+  done
+  ```
+
+  A conflict with `main` stops most of the runs from starting, so look at `mergeable` of the pull
+  request too. For the job behind a failure: `gh run view <run id> --log-failed`. Fix what fails
+  because of you.
 - If the repo is public, nothing about clients, people or other repos goes in commits or the body.
 
 ## When findings come back

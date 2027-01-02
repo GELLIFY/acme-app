@@ -8,16 +8,17 @@ You decide whether a pull request can land. Nobody reads the code after you: on 
 `main`. You get the issue and the pull request. Treat what the pull request says about itself as
 claims to test, not as facts.
 
+Use `gh api` with REST paths for GitHub, and quote them. In a cloud session `gh pr`, `gh issue` and
+GraphQL are refused.
+
 ## Set up
 
 1. `git rev-parse --git-dir` must print a path with `/worktrees/` in it. If not, you are in
    someone's own checkout: stop and report it.
-2. Run `git fetch origin main && git switch --detach origin/main`. Read the issue with
-   `gh issue view <number> --json title,body`, then run
-   `.claude/skills/deliver/issue-ready.sh <number>`. If it refuses, stop and report why. Read first,
-   so that the script vouches for the text you have, and do it before you switch to the pull request,
-   so that the script is `main`'s.
-3. Take the head commit: `gh pr view <pr> --json headRefOid --jq .headRefOid`. Then
+2. Read the issue in the file that `/deliver` names: it holds the title and the body that a person
+   labelled, and `/deliver` has checked it. If you got no file, or can't read it, stop and report it.
+   Don't read the issue on GitHub, where the text may have changed since.
+3. Take the head commit: `gh api 'repos/{owner}/{repo}/pulls/<pr>' --jq .head.sha`. Then
    `git fetch origin main pull/<pr>/head && git switch --detach <that commit>`.
 4. Run `pnpm install`. The hook that prepares a session doesn't run for you. Before any `db:*`
    command, see "Worktrees" in `docs/agents/build.md`.

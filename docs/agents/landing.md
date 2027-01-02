@@ -12,6 +12,9 @@ Use `--head` with the commit you reviewed. `pnpm land` refuses a draft, a confli
 other than `main`, and a required check that failed, is still running or never started. It never
 merges by itself: if the queue is off, it says so and stops.
 
+It asks GitHub to add the change to the queue and says so only when GitHub confirms it. When it ends
+with "Look at the pull request before you try again", the change may be in the queue already.
+
 It works from any checkout that has the script: the pull request's branch doesn't have to be there.
 Right after a push it can answer "GitHub doesn't know yet if #123 can be merged. Try again in a
 moment". Nothing is wrong: wait a little and run it again.
