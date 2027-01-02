@@ -40,7 +40,9 @@ const read = (file: string) =>
 const { Resources } = read("infra/nightly.yaml");
 const stage = read("infra/stage.yaml");
 const role = Resources.GitHub!.Properties;
-const rights = role.Policies.flatMap((p) => p.PolicyDocument.Statement);
+const statements = role.Policies.flatMap((p) => p.PolicyDocument.Statement);
+const rights = statements.filter(({ Effect }) => Effect !== "Deny");
+const refusals = statements.filter(({ Effect }) => Effect === "Deny");
 const boundary = Resources.Boundary!.Properties.PolicyDocument.Statement;
 const all = <T>(value: T | T[]) => [value].flat() as T[];
 const giving = (action: string) =>
@@ -179,7 +181,51 @@ describe("the role that GitHub runs the trial with", () => {
     ]);
   });
 
-  it("names every right, and refuses nothing it would have to refuse", () => {
+  it("reaches only roles whose own name is a trial's, and no role with a path", () => {
+    // As IAM reads a pattern: `*` is any text, also with a slash in it
+    const fits = (action: string, arn: string) => (statement: Statement) => {
+      const isIn = (patterns: string | string[], text: string) =>
+        all(patterns).some((pattern) =>
+          new RegExp(
+            `^${pattern
+              .split("*")
+              .map((text) => RegExp.escape(text))
+              .join(".*")}$`,
+          ).test(text),
+        );
+      return isIn(statement.Action, action) && isIn(statement.Resource, arn);
+    };
+    const arn = (name: string) =>
+      `arn:\${AWS::Partition}:iam::\${AWS::AccountId}:role/${name}`;
+    const ofRoles = rights
+      .flatMap(({ Action }) => all(Action))
+      .filter((action) => action.startsWith("iam:"));
+    expect(ofRoles).toContain("iam:CreateRole");
+    for (const action of ofRoles) {
+      const may = (name: string) =>
+        rights.some(fits(action, arn(name))) &&
+        !refusals.some(fits(action, arn(name)));
+      expect(may("${Trials}a-app")).toBe(true);
+      for (const name of [
+        "${Trials}a/anything",
+        "${Trials}/anything",
+        "${Trials}a/b/${Trials}a-app",
+        "path/${Trials}a-app",
+        "aws-service-role/rds.amazonaws.com/AWSServiceRoleForRDS",
+        "anything",
+      ]) {
+        expect([action, name, may(name)]).toEqual([action, name, false]);
+      }
+    }
+    // AWS makes this one for the first database of an account. The role may not ask for it, because
+    // nothing allows it: no refusal stands in the way of a right that somebody adds
+    const own = arn("aws-service-role/rds.amazonaws.com/AWSServiceRoleForRDS");
+    const asking = fits("iam:CreateServiceLinkedRole", own);
+    expect(statements.some(asking)).toBe(false);
+  });
+
+  it("names every right, and refuses only roles with a path", () => {
+    expect(refusals).toHaveLength(1);
     for (const { Effect, Action } of [...rights, ...boundary]) {
       expect(Effect).toBe("Allow");
       for (const action of all(Action)) expect(action).not.toContain("*");

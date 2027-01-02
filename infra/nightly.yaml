@@ -211,6 +211,12 @@ Resources:
                 Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${Trials}*"
                 Condition:
                   StringEquals: { iam:PassedToService: lambda.amazonaws.com }
+              # In the patterns above `*` is also a slash, so they fit a role with a path too: its name
+              # comes after the path, and could be anything. No narrower pattern exists, so this refuses
+              # them. It leaves alone the roles that AWS makes for itself, under role/aws-service-role/
+              - Effect: Deny
+                Action: iam:*
+                Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${Trials}*/*"
 
               # ---------------------------------------------------- CloudFront
               - Effect: Allow
