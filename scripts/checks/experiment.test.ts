@@ -6,6 +6,7 @@ import {
   expect,
   it,
 } from "bun:test";
+import { randomBytes } from "node:crypto";
 import {
   cpSync,
   existsSync,
@@ -23,23 +24,26 @@ import { dirname, join } from "node:path";
 
 // Runs the real script in a repo of its own, with a fake `docker`: the checks have none
 const script = ".claude/agents/experiment.sh";
-const real = "postgres://real:secret@db.example.com:5432/real";
+// In every real value. Random, because the output also holds paths, and a folder can have any name
+const mark = `real-${randomBytes(8).toString("hex")}`;
+const host = `${mark}.example.com`;
+const real = `postgres://${mark}:secret@${host}:5432/${mark}`;
 const hostile = {
   DATABASE_URL: real,
-  POSTGRES_BASE_URL: "postgres://real:secret@db.example.com:5432",
-  DSQL_ENDPOINT: "real.dsql.example.com",
+  POSTGRES_BASE_URL: `postgres://${mark}:secret@${host}:5432`,
+  DSQL_ENDPOINT: `${mark}.dsql.example.com`,
   DB_AUTH: "aws-iam",
-  PGHOST: "db.example.com",
-  AWS_PROFILE: "real",
-  AWS_CONFIG_FILE: "/real",
-  AWS_ACCESS_KEY_ID: "real",
-  RESEND_API_KEY: "real",
-  OTEL_EXPORTER_OTLP_ENDPOINT: "https://real.example.com",
-  OTEL_EXPORTER_OTLP_HEADERS: "Authorization=real",
-  ALLOW_DB_RESET_HOST: "db.example.com",
+  PGHOST: host,
+  AWS_PROFILE: mark,
+  AWS_CONFIG_FILE: `/${mark}`,
+  AWS_ACCESS_KEY_ID: mark,
+  RESEND_API_KEY: mark,
+  OTEL_EXPORTER_OTLP_ENDPOINT: `https://${host}`,
+  OTEL_EXPORTER_OTLP_HEADERS: `Authorization=${mark}`,
+  ALLOW_DB_RESET_HOST: host,
 };
 
-const secret = `DATABASE_URL=${real}\nKEY=real\n`;
+const secret = `DATABASE_URL=${real}\nKEY=${mark}\n`;
 const nowhere = "postgres://none:none@127.0.0.1:1/none";
 
 let folder: string;
@@ -142,11 +146,10 @@ const node = ["node", "--env-file=.env", "-p", "process.env.DATABASE_URL"];
 
 describe("experiment.sh", () => {
   it("hides the shell and the real files from a command without a database", () => {
-    writeFileSync(at(".env.local"), "DSQL_ENDPOINT=real\nPGHOST=real\n");
+    writeFileSync(at(".env.local"), `DSQL_ENDPOINT=${mark}\nPGHOST=${mark}\n`);
     const { exitCode, out } = run(show);
     expect(exitCode).toBe(0);
-    expect(out).not.toContain("real");
-    expect(out).not.toContain("example.com");
+    expect(out).not.toContain(mark);
     expect(JSON.parse(out)).toMatchObject({
       DATABASE_URL: nowhere,
       AWS_CONFIG_FILE: "/dev/null",
@@ -164,7 +167,7 @@ describe("experiment.sh", () => {
       `Database: 127.0.0.1:55555/main_${name}, in the container experiment-my-agent-${count}`,
     );
     expect(exitCode).toBe(0);
-    expect(out).not.toContain("example.com");
+    expect(out).not.toContain(mark);
     expect(JSON.parse(out).DATABASE_URL).toBe(url);
     expect(asked()).toContain(
       `--label experiment=${worktree} -e POSTGRES_PASSWORD=postgres -p 127.0.0.1::5432 `,

@@ -68,7 +68,9 @@ describe("tagsFor", () => {
 describe("registryName", () => {
   it("is one for every stage, or the one asked for", () => {
     expect(registryName({})).toBe(`${project}-images`);
-    expect(registryName({ STAGE_REGISTRY: "try-images" })).toBe("try-images");
+    // Never this project's own name, which is refused
+    const other = `try-${project}-images`;
+    expect(registryName({ STAGE_REGISTRY: other })).toBe(other);
   });
 
   it("is never the project's own stack or a stage", () => {
@@ -92,6 +94,8 @@ describe("registryName", () => {
 });
 
 describe("whose a stack is", () => {
+  // Never this project's own name, whatever that is
+  const other = `not-${project}`;
   const tags = (pairs: Record<string, string>) =>
     Object.entries(pairs).map(([Key, Value]) => ({ Key, Value }));
 
@@ -115,7 +119,7 @@ describe("whose a stack is", () => {
       tags({ project }),
       tags({ project, stage: "a" }),
       tags({ ...own, stage: "b" }),
-      tags({ ...own, project: "other" }),
+      tags({ ...own, project: other }),
       tagsFor(undefined, {}),
     ];
     for (const Tags of others) {
@@ -129,7 +133,7 @@ describe("whose a stack is", () => {
       undefined,
       tags({ project }),
       tagsFor("a", {}),
-      tags({ project: "other", kind: "registry" }),
+      tags({ project: other, kind: "registry" }),
     ]) {
       expect(() => checkOurs({ Tags })).toThrow("Nothing changed");
     }
