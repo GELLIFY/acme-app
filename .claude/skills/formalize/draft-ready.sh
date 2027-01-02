@@ -24,16 +24,17 @@ folder=$(mktemp -d)
 trap 'rm -rf "$folder"' EXIT
 
 jq -n --rawfile title "$1" --rawfile body "$2" '
-  { data: { repository: { issue: {
-    number: 1, title: ($title | rtrimstr("\n")), state: "OPEN", body: $body, lastEditedAt: null,
-    labels: { nodes: [{ name: "ready-for-dev" }] },
-    timelineItems: { nodes: [{
-      __typename: "LabeledEvent", createdAt: "2000-01-01T00:00:00Z", label: { name: "ready-for-dev" }
-    }] }
-  } } } }' >"$folder/answer.json"
+  { number: 1, title: ($title | rtrimstr("\n")), state: "open", body: $body,
+    updated_at: "2000-01-01T00:00:00Z", labels: [{ name: "ready-for-dev" }] }' >"$folder/issue.json"
+cat >"$folder/events.json" <<'JSON'
+[{ "event": "labeled", "created_at": "2000-01-01T00:00:00Z", "label": { "name": "ready-for-dev" } }]
+JSON
 cat >"$folder/gh" <<'GH'
 #!/bin/sh
-cat "$(dirname "$0")/answer.json"
+case "$*" in
+  *"/issues/1/events?"*) cat "$(dirname "$0")/events.json" ;;
+  *) cat "$(dirname "$0")/issue.json" ;;
+esac
 GH
 chmod +x "$folder/gh"
 

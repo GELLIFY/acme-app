@@ -101,8 +101,13 @@ One issue is one change. If "Done when" has two unrelated halves, write two issu
 
 Read the issue once more, comments included, and add **ready-for-dev**. `/deliver` refuses an issue
 without it. In a public repo anyone can write an issue, and agents follow its text: the label says
-that someone with access has read it. If the title or body changes after that, `/deliver` stops: read
-it again, then remove the label and add it back. Ticking a "Done when" box counts as a change too.
+that someone with access has read it. If the issue changes after that, `/deliver` refuses to start:
+read it again, then remove the label and add it back. GitHub says when an issue last changed, not
+what changed, so a comment, a ticked "Done when" box or a pull request that refers to it counts too.
+Add the label last.
+
+`/deliver` checks this once, when it starts, and keeps a copy of the text. Comments don't stop a run.
+Before it lands the change, the issue has to be open, with its label and the same title and body.
 
 An issue can hold text that the page doesn't show: HTML comments, link definitions, attributes, the
 alt text of images, collapsed blocks. Choose **Edit** to see them. `/deliver` refuses HTML comments
@@ -127,6 +132,24 @@ so you can keep using yours. You can ask how it is going at any time.
 To stop it, tell Claude to stop the run. To stop one agent, open `/tasks`, select it and press `x`.
 The pull request stays open. If it is already in the queue, see
 [Taking a change out of the queue](landing.md#taking-a-change-out-of-the-queue).
+
+### In a cloud session
+
+The same commands work in a
+[Claude Code cloud session](https://code.claude.com/docs/en/claude-code-on-the-web), so your computer
+can be off:
+
+1. Connect GitHub once, as in
+   [GitHub authentication options](https://code.claude.com/docs/en/claude-code-on-the-web#github-authentication-options).
+   You need write access to the repo.
+2. Open a session on this one repository, at [claude.ai/code](https://claude.ai/code) or from the other
+   places on that page. Not a thread of a Claude project: there the repo's hooks and deny rules
+   [don't apply](https://code.claude.com/docs/en/claude-projects#what-threads-pick-up-from-your-repositories).
+3. Type `/formalize …` or `/deliver 123`, as on your computer.
+
+[GitHub's GraphQL is refused there](https://code.claude.com/docs/en/cloud-environments#github-proxy),
+and with it `gh pr` and `gh issue`. So the scripts and the agents use `gh api` with REST paths. Keep it
+so when you change them. The researcher and `pnpm measures` don't run there.
 
 ## What you will be asked
 
@@ -174,7 +197,7 @@ How it goes over time, such as reverts, refusals, rounds and how long each step 
 | `.claude/skills/formalize/SKILL.md`       | how a request becomes an issue, and when to ask                 |
 | `.claude/skills/formalize/draft-ready.sh` | tries `issue-ready.sh` on a draft, before there is an issue     |
 | `.claude/skills/deliver/SKILL.md`         | the loop: who starts, how many rounds, when to stop             |
-| `.claude/skills/deliver/issue-ready.sh`   | what makes an issue ready: label, no later edits, sections      |
+| `.claude/skills/deliver/issue-ready.sh`   | what makes an issue ready: label, no later change, sections     |
 | `.claude/agents/executor.md`              | how to build: own worktree, checks, pull request, never merges  |
 | `.claude/agents/reviewer.md`              | how to judge: clean context, runs it, attacks it, only reads    |
 
