@@ -197,6 +197,7 @@ describe("the role GitHub releases to a stage with", () => {
   // stage would also show that stage's secrets
   it("has nothing that names another stage, so a promotion needs no new right", () => {
     expect(Object.keys(stageTemplate.Parameters).sort()).toEqual([
+      "Boundary",
       "GitHubSubject",
       "Image",
       "OriginSecret",

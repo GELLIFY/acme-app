@@ -28,8 +28,13 @@ Parameters:
     Default: ""
     NoEcho: true
     Description: CloudFront adds it to every request, and the app refuses requests without it. Empty means no CloudFront
+  Boundary:
+    Type: String
+    Default: ""
+    Description: The most that the function's role can ever do, as the ARN of a policy. Only for a trial, see infra/nightly.yaml
 
 Conditions:
+  HasBoundary: !Not [!Equals [!Ref Boundary, ""]]
   HasCloudFront: !Not [!Equals [!Ref OriginSecret, ""]]
   HasGitHub: !Not [!Equals [!Ref GitHubSubject, ""]]
 
@@ -60,6 +65,11 @@ Resources:
     Type: AWS::IAM::Role
     Properties:
       Description: !Sub "The app in ${AWS::StackName}"
+      # With a boundary GitHub creates this role, and may only give it a name that starts with the
+      # stack's. AWS cuts the start short when it makes up a name for a long one
+      RoleName:
+        !If [HasBoundary, !Sub "${AWS::StackName}-app", !Ref AWS::NoValue]
+      PermissionsBoundary: !If [HasBoundary, !Ref Boundary, !Ref AWS::NoValue]
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:

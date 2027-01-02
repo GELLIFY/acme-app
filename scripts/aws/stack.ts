@@ -8,6 +8,7 @@ import {
   DescribeStackEventsCommand,
   DescribeStacksCommand,
   ExecuteChangeSetCommand,
+  ListChangeSetsCommand,
   type Parameter,
   type Stack,
   type Tag,
@@ -18,7 +19,7 @@ import {
 } from "@aws-sdk/client-cloudformation";
 import { describeChange } from "./setup";
 import { cfn } from "./shared";
-import { checkOurs, nameOf } from "./stage-names";
+import { checkOurs, nameOf, type Purpose } from "./stage-names";
 
 const waiting = { client: cfn, minDelay: 2, maxDelay: 5, maxWaitTime: 1800 };
 
@@ -38,7 +39,7 @@ export async function confirm(question: string, wanted = "yes") {
 }
 
 /** What AWS has under a name, whoever made it. */
-async function describeStack(StackName: string) {
+export async function describeStack(StackName: string) {
   const { Stacks } = await cfn
     .send(new DescribeStacksCommand({ StackName }))
     .catch((error) => {
@@ -52,14 +53,39 @@ async function describeStack(StackName: string) {
 const isEmpty = (stack?: Stack) => stack?.StackStatus === "REVIEW_IN_PROGRESS";
 
 /**
- * The stack of a stage, or without one that of the registry. Undefined when there is none. Every
+ * The stack for a purpose, by default the registry. Undefined when there is none. Every
  * command finds its stack here, so none of them gets one that something else made.
  */
-export async function findStack(stage?: string) {
-  const stack = await describeStack(nameOf(stage));
+export async function findStack(purpose?: Purpose) {
+  const stack = await describeStack(nameOf(purpose));
   if (isEmpty(stack)) return undefined;
-  checkOurs(stack, stage);
+  checkOurs(stack, purpose);
   return stack;
+}
+
+/**
+ * The change sets that wait for an answer in an empty stack, or undefined when there is no such stack.
+ * They have the tags that the stack would get, so they say whose it is.
+ */
+export async function findWaitingChanges(purpose?: Purpose) {
+  const StackName = nameOf(purpose);
+  if (!isEmpty(await describeStack(StackName))) return undefined;
+  const { Summaries = [] } = await cfn.send(
+    new ListChangeSetsCommand({ StackName }),
+  );
+  return Promise.all(
+    Summaries.map(({ ChangeSetName }) =>
+      cfn.send(new DescribeChangeSetCommand({ StackName, ChangeSetName })),
+    ),
+  );
+}
+
+/** Deletes an empty stack, if there is one. Look at whose it is first. */
+export async function deleteEmptyStack(purpose?: Purpose) {
+  const StackName = nameOf(purpose);
+  if (!isEmpty(await describeStack(StackName))) return;
+  await cfn.send(new DeleteStackCommand({ StackName }));
+  await waitUntilStackDeleteComplete(waiting, { StackName });
 }
 
 /**
@@ -67,7 +93,8 @@ export async function findStack(stage?: string) {
  * Without a template it keeps the one the stack has.
  */
 export async function planStack(change: {
-  stage?: string;
+  /** What the stack is for, by default the registry. */
+  stage?: Purpose;
   template?: string;
   parameters?: Parameter[];
   tags: Tag[];
@@ -156,10 +183,10 @@ async function failures(StackName: string) {
     .map((e) => `${e.LogicalResourceId}: ${e.ResourceStatusReason}`);
 }
 
-export async function deleteStack(stage?: string) {
-  const StackName = nameOf(stage);
+export async function deleteStack(purpose?: Purpose) {
+  const StackName = nameOf(purpose);
   // Checks whose it is
-  await findStack(stage);
+  await findStack(purpose);
   await cfn.send(new DeleteStackCommand({ StackName }));
   try {
     await waitUntilStackDeleteComplete(waiting, { StackName });

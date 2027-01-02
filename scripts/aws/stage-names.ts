@@ -45,40 +45,55 @@ export function registryName(env = process.env, own = project) {
   return name;
 }
 
-/** The stack of a stage, or without one that of the registry. */
-export const nameOf = (stage?: string) =>
-  stage === undefined ? registryName() : stackName(stage);
+/** Stands for the stack of infra/nightly.yaml where the others have the name of their stage. */
+export const nightly = Symbol("nightly");
+
+/** What a stack is for: a stage, or the nightly trial. Without either it is the registry. */
+export type Purpose = string | typeof nightly;
+
+/** "-nightly" keeps it apart from every stage, and so from what the role in it may change. */
+export const nameOf = (purpose?: Purpose) =>
+  purpose === undefined
+    ? registryName()
+    : purpose === nightly
+      ? `${project}-nightly`
+      : stackName(purpose as string);
 
 export const registryHost = (account: string) =>
   `${account}.dkr.ecr.${region}.amazonaws.com`;
 
-/** What says that a stack is a stage of this project, or without one its registry. */
-const ownTags = (stage?: string): Record<string, string> =>
-  stage === undefined
+/** What says that a stack of this project is for this purpose. */
+const ownTags = (purpose?: Purpose): Record<string, string> =>
+  purpose === undefined
     ? { project, kind: "registry" }
-    : { project, kind: "stage", stage };
+    : purpose === nightly
+      ? { project, kind: "nightly" }
+      : { project, kind: "stage", stage: purpose as string };
 
 /**
  * Whether these commands made a stack for this very purpose. The name alone doesn't say it: another
  * project can have a stack with the same one.
  */
-export const isOurs = (tags: Tag[] | undefined, stage?: string) =>
-  Object.entries(ownTags(stage)).every(([key, value]) =>
+export const isOurs = (tags: Tag[] | undefined, purpose?: Purpose) =>
+  Object.entries(ownTags(purpose)).every(([key, value]) =>
     tags?.some((tag) => tag.Key === key && tag.Value === value),
   );
 
 /** Stops before anything touches a stack that isn't ours. Without a stack there is nothing to check. */
-export function checkOurs(stack: { Tags?: Tag[] } | undefined, stage?: string) {
-  if (!stack || isOurs(stack.Tags, stage)) return;
-  const wanted = Object.entries(ownTags(stage)).map((pair) => pair.join("="));
+export function checkOurs(
+  stack: { Tags?: Tag[] } | undefined,
+  purpose?: Purpose,
+) {
+  if (!stack || isOurs(stack.Tags, purpose)) return;
+  const wanted = Object.entries(ownTags(purpose)).map((pair) => pair.join("="));
   throw new Error(
-    `AWS has a stack ${nameOf(stage)} that these commands didn't make for this: it doesn't have the tags ${wanted.join(", ")}. Nothing changed`,
+    `AWS has a stack ${nameOf(purpose)} that these commands didn't make for this: it doesn't have the tags ${wanted.join(", ")}. Nothing changed`,
   );
 }
 
-/** The tags of a stage, or without one those of the registry. */
-export function tagsFor(stage?: string, env = process.env) {
-  const tags = ownTags(stage);
+/** The tags of a stack, and of what it makes. */
+export function tagsFor(purpose?: Purpose, env = process.env) {
+  const tags = ownTags(purpose);
   for (const pair of env.STAGE_TAGS?.split(",") ?? []) {
     const [key, value, ...rest] = pair.split("=");
     if (!key || !value || rest.length > 0) {
