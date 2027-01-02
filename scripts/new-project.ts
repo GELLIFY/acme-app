@@ -520,7 +520,7 @@ async function main() {
 What happened, in ${Math.floor(took / 60)} min ${took % 60} s:
 
 ${steps.join("\n")}
-${steps.some((line) => /^(done|refused)/.test(line)) ? "" : "\nEverything was in place: nothing changed.\n"}
+${steps.some((line) => line.startsWith("done")) ? "" : "\nThis run changed nothing.\n"}
 What is left to you:
 `);
   for (const [i, { what, how }] of left.entries()) {
@@ -753,7 +753,10 @@ async function checkAws({ repo, slug }: Request) {
   const region = "eu-central-1";
   const { Account } = await new sts.STSClient({ region })
     .send(new sts.GetCallerIdentityCommand({}))
-    .catch((error) => stop(`You are not signed in to AWS. ${error}`));
+    .catch((error) => {
+      const [reason = ""] = String(error).split("\n");
+      return stop(`You are not signed in to AWS. ${reason}`);
+    });
   if (Account !== wanted) {
     stop("AWS_PROFILE signs in to another account than AWS_ACCOUNT_ID.");
   }

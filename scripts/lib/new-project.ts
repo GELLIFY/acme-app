@@ -354,8 +354,8 @@ export function whatIsLeft(
       how: `aws ssm put-parameter --region eu-central-1 --type SecureString --overwrite --name /${slug}-stage-staging/RESEND_API_KEY --value <key>`,
     },
     facts.guideThere && {
-      what: "When nothing above is left, delete the guide in a first small pull request, and see its checks green or skipped",
-      how: `${inFolder} && git switch -c docs/first-change && git rm docs/new-project.md`,
+      what: "Open a first small pull request, such as this one, for when you don't need the guide any more. Every check must be green or skipped",
+      how: `${inFolder} && git switch -c docs/remove-guide && git rm docs/new-project.md && git commit -m "docs: remove the guide of the template" && git push -u origin HEAD && gh pr create --fill`,
     },
   ];
   return left.filter((item) => item !== false);
