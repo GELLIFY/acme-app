@@ -117,6 +117,8 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
     steps:
       # The commit of the image, also when main has moved since
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -162,3 +164,18 @@ jobs:
         env:
           DIGEST: ${{ steps.push.outputs.digest }}
         run: pnpm aws release staging "$DIGEST"
+
+  # Only where a project asks for it. It gets the digest of this run, whatever staging runs by then.
+  # The next merge waits for it, because it belongs to this run
+  promote:
+    name: Promote
+    needs: release
+    if: ${{ vars.AUTO_PROMOTE == 'true' }}
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/promote.yml
+    with:
+      digest: ${{ needs.release.outputs.digest }}
+    # Or its jobs wouldn't see the secret of their own environment
+    secrets: inherit

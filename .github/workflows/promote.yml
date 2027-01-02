@@ -1,0 +1,136 @@
+name: Promote
+
+# Releases to the stage `production` the image that the stage `staging` runs: the same digest, with
+# nothing built here. Until the project has a stage `production`, nothing happens.
+# See "Promoting to production" in docs/agents/aws.md. Its test is scripts/aws/promote.test.ts
+on:
+  workflow_dispatch:
+  # By deploy-staging.yml, where AUTO_PROMOTE is on
+  workflow_call:
+    inputs:
+      digest:
+        description: The image that staging has just got
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# One promotion after the other, and none stops halfway. It starts before staging is read, or one that
+# waited could bring back an older image. With the branch in the name, a start from another branch
+# can't make one of main wait
+concurrency:
+  group: promote-${{ github.ref }}
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  # Has no `environment`. That `production` exists says nothing, because the production of
+  # infra/template.yaml has it too. `pnpm aws github production` sets the variable as its last step
+  ready:
+    name: Production exists
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      ready: ${{ steps.look.outputs.ready }}
+      attempt: ${{ github.run_attempt }}
+    steps:
+      - name: Look for the variable
+        id: look
+        env:
+          PRODUCTION_STAGE: ${{ vars.PRODUCTION_STAGE }}
+        run: |
+          if [ "$PRODUCTION_STAGE" = "true" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Nothing was promoted, because this project has no stage production yet. To create it, run: pnpm aws up production, pnpm aws up production --github, pnpm aws github production. See docs/agents/aws.md"
+          fi
+
+  # With the role of staging, so that the role of production doesn't have to read another stage
+  source:
+    name: What staging runs
+    needs: ready
+    if: ${{ needs.ready.outputs.ready == 'true' && inputs.digest == '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: staging
+      deployment: false # it releases nothing there
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      digest: ${{ steps.running.outputs.digest }}
+      attempt: ${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+
+      - name: Install dependencies & tooling
+        uses: ./.github/workflows/setup
+
+      - name: Sign in to AWS
+        uses: ./.github/workflows/aws-sign-in
+        with:
+          account: ${{ secrets.AWS_ACCOUNT_ID }}
+          role: stage-staging-github
+
+      - name: Read the digest
+        id: running
+        run: pnpm aws running staging
+
+  release:
+    name: Release to production
+    needs: [ready, source]
+    # `source` is skipped when the digest is given
+    if: ${{ !cancelled() && needs.ready.outputs.ready == 'true' && (needs.source.result == 'success' || inputs.digest != '') }}
+    # Like the function: for arm64, because the migrations run here from the image
+    runs-on: ubuntu-24.04-arm
+    # As in deploy-staging.yml
+    timeout-minutes: 50
+    environment:
+      name: production
+      url: ${{ steps.release.outputs.url }}
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      DIGEST: ${{ inputs.digest || needs.source.outputs.digest }}
+    steps:
+      # "Re-run failed jobs" keeps the digest of the first attempt, and production may have got a newer
+      # image since
+      - name: Refuse a digest from an earlier attempt
+        env:
+          READ_IN: ${{ needs.source.outputs.attempt || needs.ready.outputs.attempt }}
+        run: |
+          if [ "$READ_IN" != "$GITHUB_RUN_ATTEMPT" ]; then
+            echo "::error::Nothing was promoted, because this digest is from an earlier attempt. To promote what staging runs now, run: gh workflow run promote.yml --ref $GITHUB_REF_NAME"
+            exit 1
+          fi
+
+      # The branch as it is now: this run may have waited for another one
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+
+      - name: Install dependencies & tooling
+        uses: ./.github/workflows/setup
+
+      - name: Sign in to AWS
+        uses: ./.github/workflows/aws-sign-in
+        with:
+          account: ${{ secrets.AWS_ACCOUNT_ID }}
+          role: stage-production-github
+
+      - name: Say what goes where
+        run: echo "Promoting \`$DIGEST\` from **staging** to **production**" >> "$GITHUB_STEP_SUMMARY"
+
+      # Writes the digest and the address in the run's summary
+      - name: Release
+        id: release
+        run: pnpm aws release production "$DIGEST"
